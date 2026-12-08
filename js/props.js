@@ -602,51 +602,72 @@ export const LIGHT_KINDS = {
   sconce: { name: 'Wall sconce', mount: 'wall', color: 0xffcf8a, lamp: [255, 226, 176], power: 3.5, range: 6 },
   pendant: { name: 'Hanging lantern', mount: 'ceil', color: 0xffd08e, lamp: [255, 228, 180], power: 6, range: 9 } };
 export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41), K = LIGHT_KINDS[kind] || LIGHT_KINDS.panel, L = K.lamp;
-  const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { cond, ...o }); const g = new THREE.Group(); let m;
+  // condition 0-1 clean (repaired), 2 worn, 3 damaged (cracked lenses, missing pieces, still works), 4 wrecked (dead: no glow, no light)
+  const dead = cond >= 4, HOLE = [52, 50, 46], dmg = b => { if (cond < 3) return b; const out = []; let k = 300;
+    for (const q of b) { if (q[7] !== 2) { out.push(q); continue; } out.push(dead ? [...q.slice(0, 6), mix(mul(q[6], .42), [70, 66, 58], .5), 0] : q);
+      const n = Math.max(1, Math.round((q[3] - q[0] + 1) * (q[4] - q[1] + 1) * (q[5] - q[2] + 1) * (dead ? .28 : .12))); // knocked-out pieces showing the dark housing
+      for (let i = 0; i < n; i++) { const x = q[0] + Math.floor(r(k++) * (q[3] - q[0] + 1)), y = q[1] + Math.floor(r(k++) * (q[4] - q[1] + 1)), z = q[2] + Math.floor(r(k++) * (q[5] - q[2] + 1)), w = r(k++) < .4 ? 1 : 0;
+        out.push([x, y, z, Math.min(q[3], x + w), y, Math.min(q[5], z + (1 - w) * (r(k++) < .5 ? 1 : 0)), HOLE]); } }
+    return out; };
+  const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, dmg(b), seed, { cond, ...o }); const g = new THREE.Group(); let m;
   const IV = [214, 208, 194], WS = [200, 200, 196], DK = [38, 36, 34], BR = [168, 136, 72], CH = [70, 70, 72];
+  const swing = (mm, px, pz, rx, rz) => { const piv = new THREE.Group(); piv.position.set(px, mm.position.y + 0, pz); mm.position.x -= px; mm.position.z -= pz; mm.position.y = 0; piv.add(mm); piv.rotation.x = rx; piv.rotation.z = rz || 0; return piv; };
+  const wires = (x, z, len, seedK) => { const b = []; let wx = 0, wz = 0; for (let y = 0; y < len; y++) { if (r(seedK + y) < .3) wx += r(seedK + 50 + y) < .5 ? 1 : -1; b.push([wx + 1, len - 1 - y, wz + 1, wx + 1, len - 1 - y, wz + 1, y % 4 ? [40, 38, 36] : [150, 60, 40]]); } const w = boxModel(5, len, 3, b, seed, { cond }); w.position.set(x, -len / 16, z); return w; };
   if (kind === 'panel') { // 2 x 4 ft troffer with a prismatic diffuser in a T-bar grid
     const b = [[0, 0, 0, 9, 1, 18, WS], [1, 0, 1, 8, 0, 17, L, 2], [1, 0, 6, 8, 0, 6, [170, 170, 166]], [1, 0, 12, 8, 0, 12, [170, 170, 166]], [4, 0, 1, 5, 0, 17, mul(L, .9), 2]];
     m = bm(10, 2, 19, b); m.position.y = -2 / 16; g.add(m);
-    if (cond >= 3 && r(1) < .5) { m.position.set(0, -2 / 16, 0); const piv = new THREE.Group(); piv.position.z = -9.5 / 16; m.position.z = 9.5 / 16; piv.add(m); piv.rotation.x = .5 + r(2) * .5; g.add(piv); } }
+    if (dead && r(4) < .5) { g.remove(m); // diffuser fallen out: open housing with two tubes, one broken, and loose wires
+      const b2 = [[0, 0, 0, 9, 1, 18, WS], [1, 0, 1, 8, 0, 17, [60, 58, 54]], [2, 0, 2, 3, 0, 16, [206, 206, 200]], [6, 0, 2, 7, 0, 8, [206, 206, 200]], [6, 0, 9, 7, 0, 16, null], [1, 0, 1, 1, 0, 1, [190, 60, 40]]];
+      m = boxModel(10, 2, 19, b2, seed, { cond }); m.position.y = -2 / 16; g.add(m); g.add(wires(2 / 16, 2 / 16, 6 + Math.floor(r(5) * 6), 400)); }
+    else if (cond >= 3 && r(1) < (dead ? 1 : .5)) { m.position.set(0, -2 / 16, 0); const piv = new THREE.Group(); piv.position.z = -9.5 / 16; m.position.z = 9.5 / 16; piv.add(m); piv.rotation.x = dead ? 1.15 + r(2) * .35 : .5 + r(2) * .5; g.add(piv); if (dead) g.add(wires(-3 / 16, 8 / 16, 8, 420)); } }
   else if (kind === 'tube') { const hang = 6 + Math.floor(r(1) * 5); const b = [[0, 0, 0, 2, 2, 19, WS], [1, 0, 1, 1, 0, 18, L, 2], [0, 0, 0, 2, 0, 0, DK], [0, 0, 19, 2, 0, 19, DK]];
     for (const z of [3, 16]) for (let y = 3; y < 3 + hang; y++) b.push([1, y, z, 1, y, z, (y & 1) ? CH : [96, 96, 98]]);
-    m = bm(3, 3 + hang, 20, b); m.position.y = -(3 + hang) / 16; if (cond >= 3 && r(2) < .45) { m.rotation.x = .35; m.position.y += .1; } g.add(m); }
+    m = bm(3, 3 + hang, 20, b); m.position.y = -(3 + hang) / 16; if (dead) { const piv = new THREE.Group(), cz = (16.5 - 10) / 16; piv.position.set(0, 0, cz); m.position.set(0, -(3 + hang) / 16, -cz); piv.add(m); piv.rotation.x = -1.05 - r(3) * .3; g.add(piv); m = null; } // one chain snapped: hangs from the other
+    else if (cond >= 3 && r(2) < .45) { m.rotation.x = .35; m.position.y += .1; } if (m) g.add(m); }
   else if (kind === 'bulb') { const cord = 6 + Math.floor(r(1) * 8), cage = r(2) < .4;
     const b = [[1, 4, 1, 1, 4 + cord, 1, DK], [0, 3, 0, 2, 4, 2, BR], [0, 0, 0, 2, 2, 2, L, 2], [0, 0, 0, 0, 0, 0, null], [2, 0, 2, 2, 0, 2, null], [0, 0, 2, 0, 0, 2, null], [2, 0, 0, 2, 0, 0, null]];
     if (cage) b.push([-1, 0, -1, -1, 2, -1, DK], [3, 0, 3, 3, 2, 3, DK], [-1, 0, 3, -1, 2, 3, DK], [3, 0, -1, 3, 2, -1, DK]);
+    if (dead) { b.splice(2, 5, [1, 1, 1, 1, 2, 1, [150, 146, 130]], [0, 2, 1, 0, 2, 1, [120, 120, 112]]); }
     m = bm(cage ? 5 : 3, 5 + cord, cage ? 5 : 3, cage ? b.map(q => q.length > 6 ? [q[0] + 1, q[1], q[2] + 1, q[3] + 1, q[4], q[5] + 1, ...q.slice(6)] : q) : b); m.position.y = -(5 + cord) / 16; g.add(m); }
   else if (kind === 'emergency') { // twin-head battery unit: ivory box, test button, two round lamp heads aimed down and out
     const b = [[0, 0, 0, 11, 3, 2, IV], [1, 0, 3, 10, 0, 3, [176, 172, 160]], [5, 2, 3, 6, 2, 3, [60, 150, 70]], [2, 1, 3, 3, 1, 3, [150, 40, 30]],
       [0, 4, 1, 2, 5, 3, IV], [9, 4, 1, 11, 5, 3, IV], [0, 3, 4, 2, 5, 4, L, 2], [9, 3, 4, 11, 5, 4, L, 2], [0, 5, 4, 0, 5, 4, null], [2, 5, 4, 2, 5, 4, null], [9, 5, 4, 9, 5, 4, null], [11, 5, 4, 11, 5, 4, null]];
-    m = bm(12, 6, 5, b); m.position.z = 2.5 / 16; g.add(m); }
+    if (cond >= 3) b.push([9, 3, 1, 11, 5, 4, null], [10, 3, 2, 10, 3, 2, [40, 38, 36]]); if (dead) b.push([0, 3, 1, 2, 5, 4, null], [1, 0, 3, 10, 2, 3, [70, 66, 60]], [3, 1, 3, 3, 1, 3, [190, 60, 40]], [7, 0, 3, 7, 1, 3, [200, 180, 40]]);
+    m = bm(12, 6, 5, b); m.position.z = 2.5 / 16; if (dead) { m.rotation.z = (r(6) - .5) * .5; } g.add(m); }
   else if (kind === 'beacon') { // caged red warning lamp on a wall bracket
     const b = [[2, 0, 0, 5, 1, 2, DK], [3, 1, 2, 4, 1, 4, DK], [1, 2, 2, 6, 2, 7, [60, 58, 56]], [2, 3, 3, 5, 6, 6, L, 2], [3, 7, 4, 4, 7, 5, L, 2],
       [1, 3, 2, 1, 7, 2, DK], [6, 3, 2, 6, 7, 2, DK], [1, 3, 7, 1, 7, 7, DK], [6, 3, 7, 6, 7, 7, DK], [1, 5, 2, 6, 5, 7, DK], [1, 8, 2, 6, 8, 7, DK]];
+    if (dead) b.push([1, 6, 2, 6, 8, 7, null], [3, 6, 4, 4, 6, 5, [90, 30, 24]], [6, 3, 7, 6, 8, 7, null]); // cage bent away, dome smashed
     m = bm(8, 9, 8, b); m.position.z = 4 / 16; g.add(m); }
   else if (kind === 'exit') { const b = [[0, 0, 0, 11, 5, 1, [190, 186, 176]], [1, 1, 1, 10, 4, 1, [40, 80, 50]]]; m = bm(12, 6, 2, b); m.position.z = 1 / 16; g.add(m);
     const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32; const c = cv.getContext('2d'); c.fillStyle = '#0c2414'; c.fillRect(0, 0, 64, 32); c.fillStyle = '#7dff9a'; c.font = '700 17px Oswald, Impact, sans-serif'; c.textAlign = 'center'; c.fillText('EXIT', 28, 23);
-    c.beginPath(); c.moveTo(50, 10); c.lineTo(60, 16); c.lineTo(50, 22); c.fill(); for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(0,0,0,${.15 + r(10 + i) * .3})`; c.fillRect(r(100 + i) * 64, r(200 + i) * 32, 2, 1); }
+    c.beginPath(); c.moveTo(50, 10); c.lineTo(60, 16); c.lineTo(50, 22); c.fill();
+    if (cond >= 3) { c.strokeStyle = 'rgba(10,20,12,.9)'; c.lineWidth = 1; let x = 8 + r(20) * 40, y = 0; c.beginPath(); c.moveTo(x, y); while (y < 32) { x += (r(21 + y) - .5) * 14; y += 4 + r(40 + y) * 6; c.lineTo(x, y); } c.stroke(); c.fillStyle = 'rgba(6,14,8,.9)'; c.fillRect(r(22) * 50, r(23) * 22, 7, 6); }
+    if (dead) { c.fillStyle = 'rgba(8,16,10,.78)'; c.fillRect(0, 0, 64, 32); }
+    for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(0,0,0,${.15 + r(10 + i) * .3})`; c.fillRect(r(100 + i) * 64, r(200 + i) * 32, 2, 1); }
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(10 / 16, 4 / 16), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1, roughness: .6 }));
-    face.position.set(0, 3 / 16, 2.05 / 16); face.userData.lamp = true; g.add(face); }
+    face.position.set(0, 3 / 16, 2.05 / 16); if (!dead) face.userData.lamp = true; else face.material.emissiveIntensity = 0; g.add(face); if (dead) { g.rotation.z = (r(24) < .5 ? 1 : -1) * (.25 + r(25) * .3); } }
   else if (kind === 'surgical') { // ceiling hub, drop tube, elbow arm and a wide dish head of lamp cells
     const b = [[6, 30, 6, 11, 31, 11, WS], [8, 20, 8, 9, 29, 9, WS], [8, 19, 8, 18, 20, 9, WS], [17, 13, 8, 18, 18, 9, WS], [16, 12, 8, 19, 13, 9, CH]];
     for (let x = 9; x <= 26; x++) for (let z = 0; z <= 17; z++) { const d = Math.hypot(x - 17.5, z - 8.5); if (d > 9) continue; b.push([x, d > 7.6 ? 9 : 10, z, x, 11, z, WS]); if (d < 7.2) b.push([x, 8, z, x, 8, z, (Math.round(x) % 3 === 0 || z % 3 === 0) ? [150, 150, 148] : L, (Math.round(x) % 3 === 0 || z % 3 === 0) ? 0 : 2]); }
     b.push([17, 6, 8, 18, 8, 9, CH], [17, 6, 8, 18, 6, 9, [60, 60, 62]]); // sterile handle
-    m = bm(27, 26, 18, b.map(q => [q[0], q[1] - 6, q[2], q[3], q[4] - 6, ...q.slice(5)])); m.position.y = -26 / 16; m.position.x = -(17.5 - 13.5) / 16; g.add(m); }
+    m = bm(27, 26, 18, b.map(q => [q[0], q[1] - 6, q[2], q[3], q[4] - 6, ...q.slice(5)])); m.position.y = -26 / 16; m.position.x = -(17.5 - 13.5) / 16; if (cond >= 3) { const piv = new THREE.Group(); piv.position.y = -6 / 16; m.position.y += 6 / 16; piv.add(m); piv.rotation.z = dead ? .7 : .25; g.add(piv); } else g.add(m); }
   else if (kind === 'sconce') { // brass back plate, short arm, frosted glass box shade
     const b = [[2, 0, 0, 4, 7, 0, BR], [3, 3, 1, 3, 3, 2, BR], [1, 2, 3, 5, 2, 6, BR], [1, 3, 3, 5, 7, 6, L, 2], [1, 3, 3, 1, 7, 3, BR], [5, 3, 3, 5, 7, 3, BR], [1, 3, 6, 1, 7, 6, BR], [5, 3, 6, 5, 7, 6, BR], [1, 8, 3, 5, 8, 6, BR]];
-    m = bm(7, 9, 7, b); m.position.z = 3.5 / 16; m.position.y = -4 / 16; g.add(m); }
+    if (dead) { b.splice(3); b.push([3, 3, 4, 3, 4, 4, [150, 146, 130]], [2, 2, 3, 2, 2, 3, null]); } else if (cond >= 3) b.push([1, 6, 3, 2, 7, 3, null], [5, 7, 6, 5, 7, 6, null]);
+    m = bm(7, 9, 7, b); m.position.z = 3.5 / 16; m.position.y = -4 / 16; if (dead) m.rotation.z = (r(7) - .5) * .4; g.add(m); }
   else if (kind === 'pendant') { // ceiling canopy, two drop rods, a bronze box lantern with glowing panes (the lobby lights)
     const drop = 10 + Math.floor(r(1) * 10), BZ = [64, 50, 36], b = [[1, drop + 8, 1, 6, drop + 8, 6, BZ]];
     for (const x of [2, 5]) b.push([x, 8, 3, x, drop + 7, 3, CH]); b.push([0, 7, 0, 7, 7, 7, BZ], [0, 0, 0, 7, 0, 7, BZ], [1, 1, 1, 6, 6, 6, L, 2]);
     for (const [x, z] of [[0, 0], [7, 0], [0, 7], [7, 7]]) b.push([x, 0, z, x, 7, z, BZ]); for (const y of [3]) b.push([0, y, 0, 7, y, 0, BZ], [0, y, 7, 7, y, 7, BZ], [0, y, 0, 0, y, 7, BZ], [7, y, 0, 7, y, 7, BZ]);
-    if (cond >= 3 && r(3) < .5) b.push([1, 1, 0, 3, 3, 0, null]); m = bm(8, drop + 9, 8, b); m.position.y = -(drop + 9) / 16; if (cond >= 3 && r(2) < .4) { m.rotation.z = .12; } g.add(m); }
+    if (cond >= 3 && r(3) < .5) b.push([1, 1, 0, 3, 3, 0, null]); if (dead) { b.push([1, 1, 0, 6, 6, 0, null], [0, 1, 1, 0, 6, 6, null], [5, 8, 3, 5, drop + 7, 3, null], [5, 8, 3, 5, 10, 3, CH]); }
+    m = bm(8, drop + 9, 8, b); m.position.y = -(drop + 9) / 16; if (dead) { const piv = new THREE.Group(); m.position.set(1.5 / 16, -(drop + 9) / 16, .5 / 16); piv.position.set(-1.5 / 16, 0, -.5 / 16); piv.add(m); piv.rotation.z = .28 + r(8) * .14; g.add(piv); m = null; } else if (cond >= 3 && r(2) < .4) { m.rotation.z = .12; } if (m) g.add(m); }
   else { // worklight: tripod, mast and a caged halogen head
     const b = [[3, 0, 3, 4, 22, 4, [50, 50, 52]], [0, 0, 0, 1, 1, 1, DK], [7, 0, 0, 7, 1, 1, DK], [3, 0, 7, 4, 1, 7, DK], [1, 2, 1, 2, 4, 2, DK], [6, 2, 1, 6, 4, 2, DK], [3, 2, 5, 4, 4, 6, DK],
       [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];
-    m = bm(8, 27, 8, b); g.add(m); }
-  g.userData.kind = kind; return g; }
+    if (cond >= 3) b.push([3, 23, 6, 3, 24, 6, [40, 38, 36]]); m = bm(8, 27, 8, b); if (dead) { m.rotation.z = Math.PI / 2 - .08; m.position.set(-.06, .26, 0); } g.add(m); }
+  g.userData.kind = kind; g.userData.dead = dead; return g; }
 
 // ================= HOSPITAL FURNITURE =================
 // Box models at 1/16 m like the rest of the furniture. Variants (rails up/down, stripped, blood, overturned...) are a
@@ -884,7 +905,8 @@ function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if 
     case 'vitals': { const b = [[0, 3, 0, 3, 9, 0, P_STEEL], [1, 5, 1, 2, 6, 7, P_STEEL], [1, 5, 7, 4, 6, 8, P_STEEL], [3, 4, 8, 4, 6, 9, [60, 60, 62]], [0, 1, 10, 11, 11, 13, [58, 60, 62]], [1, 2, 13, 10, 9, 13, [14, 18, 16]]];
       if (r(2) < .3) b.push([2, 5, 13, 9, 5, 13, [40, 110, 60]], [2, 6, 13, 3, 6, 13, [40, 110, 60]]); else if (r(3) < .5) b.push([3, 3, 13, 6, 7, 13, [160, 170, 168]]); // dead, or a cracked screen
       b.push([1, 10, 13, 2, 10, 13, [140, 40, 30]], [8, 10, 13, 10, 10, 13, [70, 70, 72]], [3, 0, 11, 3, 1, 11, P_DK], [3, -6, 11, 3, 0, 11, P_DK]);
-      return bm(12, 12, 14, b); }
+      if (cond >= 4) b.push([3, 3, 13, 7, 7, 13, [36, 34, 32]], [4, 4, 13, 6, 6, 13, null], [9, 1, 10, 11, 3, 13, null]); // screen punched in, a corner broken off
+      const m = bm(12, 12, 14, b); if (cond >= 4) m.rotation.x = .18; return m; }
     case 'headwall': { const b = [[0, 0, 0, 13, 5, 1, [196, 190, 172]], [0, 5, 0, 13, 5, 1, [150, 146, 136]], [2, 2, 2, 3, 3, 2, [60, 140, 80]], [5, 2, 2, 6, 3, 2, [220, 200, 60]], [8, 2, 2, 9, 3, 2, P_DK], [11, 1, 2, 12, 4, 3, [210, 220, 224], 1], [11, 4, 2, 12, 4, 3, P_W]];
       b.push([2, 0, 2, 3, 1, 3, [214, 210, 196]], [2, -3, 2, 2, 0, 2, [200, 214, 214]]); if (r(1) < .4) b.push([11, 2, 3, 12, 2, 3, P_BLD]); return bm(14, 6, 4, b, { rust: .1 }); }
     case 'callcord': { const b = [[0, 7, 0, 2, 9, 1, [210, 206, 194]], [1, 8, 2, 1, 8, 2, [190, 40, 30]]]; for (let y = 0; y < 7; y++) b.push([1 + (y % 2), y, 1, 1 + (y % 2), y, 1, [196, 192, 180]]); b.push([0, 0, 0, 2, 1, 2, [200, 50, 40]]); return bm(3, 10, 3, b); }
@@ -906,7 +928,9 @@ function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if 
       for (let i = 0; i < 6; i++) { const x = 1 + Math.floor(r(i) * 10), y = 1 + Math.floor(r(i + 7) * 6), w = 2 + Math.floor(r(i + 3) * 2), h = 2 + Math.floor(r(i + 5) * 2); b.push([x, y, 2, Math.min(14, x + w), Math.min(9, y + h), 2, PAP[i % 4]], [x + 1, Math.min(9, y + h), 2, x + 1, Math.min(9, y + h), 2, [190, 40, 30]]); }
       return bm(16, 11, 3, b, { rust: 0 }); }
     case 'roomplate': return bm(5, 3, 2, [[0, 0, 0, 4, 2, 0, [40, 70, 110]], [1, 1, 1, 1, 1, 1, P_W], [3, 1, 1, 3, 1, 1, P_W], [2, 2, 1, 2, 2, 1, P_W]], { rust: 0 });
-    case 'pcmonitor': return bm(8, 8, 5, [[2, 0, 1, 5, 0, 3, P_DK], [3, 1, 2, 4, 2, 2, P_DK], [0, 2, 1, 7, 7, 3, [196, 190, 176]], [1, 3, 4, 6, 6, 4, [20, 24, 26]], [0, 2, 0, 7, 7, 0, mul([196, 190, 176], .9)]], { rust: 0 });
+    case 'pcmonitor': { const b = [[2, 0, 1, 5, 0, 3, P_DK], [3, 1, 2, 4, 2, 2, P_DK], [0, 2, 1, 7, 7, 3, [196, 190, 176]], [1, 3, 4, 6, 6, 4, [20, 24, 26]], [0, 2, 0, 7, 7, 0, mul([196, 190, 176], .9)]];
+      if (cond >= 3) b.push([2, 4, 4, 2, 6, 4, [150, 156, 156]], [3, 4, 4, 4, 4, 4, [150, 156, 156]], [5, 5, 4, 5, 5, 4, [90, 96, 96]]); // cracked glass
+      const m = bm(8, 8, 5, b, { rust: 0 }); if (cond >= 4) { const g = new THREE.Group(); m.rotation.x = -Math.PI / 2 + .05; m.position.set(0, .06, .14); g.add(m); return g; } return m; }
     case 'keyboard': { const b = [[0, 0, 0, 7, 0, 2, [190, 184, 170]]]; for (let x = 0; x < 8; x += 2) for (let z = 0; z < 3; z++) if (r(x * 3 + z) < .85) b.push([x, 1, z, x, 1, z, [150, 146, 136]]); return bm(8, 2, 3, b, { rust: 0 }); }
     case 'papers': { const PAP = [[226, 222, 206], [214, 208, 186], [200, 214, 222], [230, 220, 160]], b = [];
       for (let i = 0; i < 9; i++) { const x = Math.floor(r(i) * 10), z = Math.floor(r(i + 20) * 9), w = 3 + Math.floor(r(i + 3) * 2), d = 4 + Math.floor(r(i + 5) * 2), c = PAP[i % 4]; b.push([x, 0, z, x + w - 1, 0, z + d - 1, c]); if (r(i + 40) < .5) b.push([x + 1, 0, z + 1, x + w - 2, 0, z + 1, [70, 66, 60]]); }
@@ -1032,16 +1056,24 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
           ['REPORT ALL', 'BITES AND', 'SCRATCHES', 'TO STAFF', 'IMMEDIATELY'].forEach((l, i) => { fitText(c, l, w - 24, 24); c.fillText(l, w / 2, 80 + i * 28); }); c.font = '500 11px Oswald, sans-serif'; c.fillText('Do not wait for symptoms.', w / 2, h - 34); c.fillText('County Health Authority', w / 2, h - 18); }
         c.fillStyle = 'rgba(120,90,40,.25)'; c.beginPath(); c.arc(w * .8, h * .75, 22, 0, 6.28); c.fill(); }); // water stain
       const g = new THREE.Group(), b = [[0, 0, 0, pw - 1, ph - 1, 0, [226, 220, 200]], [0, ph - 1, 0, 1, ph - 1, 0, [200, 196, 170]], [pw - 2, ph - 1, 0, pw - 1, ph - 1, 0, [200, 196, 170]]]; g.add(bm(pw, ph, 1, b, { rust: 0 }));
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .95 })); face.position.set(0, ph / 32, 1 / 32 + .002); face.rotation.z = (r(3) - .5) * .05; face.receiveShadow = true; g.add(face);
+      let alphaMap = null; if (cond >= 3) { const cv = document.createElement('canvas'); cv.width = 44; cv.height = 60; const c = cv.getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 44, 60); c.fillStyle = '#000'; c.beginPath(); // a torn-off part with a ragged edge
+        if (cond >= 4) { c.moveTo(0, 60); let x = 0, y = 14 + r(11) * 10; c.lineTo(0, y); while (x < 44) { x += 3 + r(x + 12) * 5; y += (r(x + 13) - .45) * 10; c.lineTo(x, Math.max(8, Math.min(40, y))); } c.lineTo(44, 60); }
+        else { const fx = r(11) < .5; c.moveTo(fx ? 0 : 44, 60); let t = 0, x = fx ? 0 : 44, y = 30 + r(12) * 14; c.lineTo(x, y); while (t < 8) { t++; x += (fx ? 1 : -1) * (2 + r(t + 14) * 3); y += 2 + r(t + 20) * 3; c.lineTo(x, Math.min(60, y)); } }
+        c.closePath(); c.fill(); alphaMap = new THREE.CanvasTexture(cv); b.length = 0; b.push([0, ph - 1, 0, 1, ph - 1, 0, [200, 196, 170]]); if (cond < 4) b.push([pw - 2, ph - 1, 0, pw - 1, ph - 1, 0, [200, 196, 170]]); g.children.length = 0; g.add(bm(pw, ph, 1, b, { rust: 0 })); }
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .95, alphaMap, alphaTest: alphaMap ? .5 : 0, side: alphaMap ? THREE.DoubleSide : THREE.FrontSide })); face.position.set(0, ph / 32, 1 / 32 + .002); face.rotation.z = (r(3) - .5) * .05; face.receiveShadow = true; g.add(face);
       if (r(4) < .5 + cond * .1) { const curl = new THREE.Mesh(new THREE.PlaneGeometry(3 / 16, 3 / 16), new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, side: THREE.DoubleSide })); curl.position.set((pw - 3) / 32, (ph - 1.5) / 16, 1 / 32 + .03); curl.rotation.set(-.7, .3, .785); g.add(curl); }
       return g; }
     case 'hclock': { const b = [], c0 = 5, ang = r(1) * 6.28, ang2 = r(2) * 6.28; for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) { const d = Math.hypot(x - c0, y - c0); if (d > 5.4) continue; b.push([x, y, 0, x, y, 0, [40, 40, 42]]); b.push([x, y, 1, x, y, 1, d > 4.5 ? [40, 40, 42] : [232, 230, 222]]); }
       for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28, x = Math.round(c0 + Math.sin(a) * 4), y = Math.round(c0 + Math.cos(a) * 4); b.push([x, y, 1, x, y, 1, i % 3 ? [120, 120, 118] : [30, 30, 32]]); }
       for (let t = 0; t <= 3.2; t += .5) { const x = Math.round(c0 + Math.sin(ang) * t), y = Math.round(c0 + Math.cos(ang) * t); b.push([x, y, 1, x, y, 1, [24, 24, 26]]); } for (let t = 0; t <= 2.2; t += .5) { const x = Math.round(c0 + Math.sin(ang2) * t), y = Math.round(c0 + Math.cos(ang2) * t); b.push([x, y, 1, x, y, 1, [24, 24, 26]]); }
-      b.push([c0, c0, 1, c0, c0, 1, [170, 40, 30]]); if (cond >= 3) b.push([c0 + 1, c0 - 3, 1, c0 + 3, c0 - 1, 1, [190, 196, 196], 1]); return bm(11, 11, 2, b, { rust: .1 }); }
+      b.push([c0, c0, 1, c0, c0, 1, [170, 40, 30]]); if (cond >= 3) b.push([c0 + 1, c0 - 3, 1, c0 + 3, c0 - 1, 1, [190, 196, 196], 1]);
+      if (cond >= 4) { for (let i = 0; i < 9; i++) { const x = 1 + Math.floor(r(i + 30) * 9), y = 1 + Math.floor(r(i + 40) * 9); if (Math.hypot(x - c0, y - c0) < 4.4) b.push([x, y, 1, x, y, 1, i % 3 ? [70, 66, 58] : [150, 146, 130]]); } b.push([c0 - 1, 0, 1, c0 + 1, 0, 1, null]); } // face smashed, a chunk of rim gone
+      const m = bm(11, 11, 2, b, { rust: .1 }); if (cond >= 4) m.rotation.z = (r(5) < .5 ? -1 : 1) * (.2 + r(6) * .3); return m; }
     case 'towelpaper': { const B0 = [204, 204, 200], b = [[0, 3, 0, 7, 11, 3, B0], [1, 8, 4, 6, 8, 4, [60, 64, 66]], [3, 10, 4, 4, 10, 4, [120, 124, 126]], [1, 3, 1, 6, 3, 2, [36, 36, 38]], [0, 11, 0, 7, 11, 3, mul(B0, .92)]];
-      if (r(1) < .7) b.push([2, 0, 2, 5, 2, 2, [232, 228, 216]], [2, 0, 1, 5, 0, 1, [232, 228, 216]]); return bm(8, 12, 5, b, { rust: .05 }); }
+      if (cond >= 3) b.push([1, 4, 3, 6, 10, 3, [70, 68, 62]], [1, 8, 4, 6, 10, 4, null]); // front cover gone: empty roll holder
+      else if (r(1) < .7) b.push([2, 0, 2, 5, 2, 2, [232, 228, 216]], [2, 0, 1, 5, 0, 1, [232, 228, 216]]); const m = bm(8, 12, 5, b, { rust: .05 }); if (cond >= 4) m.rotation.z = .25 + r(3) * .2; return m; }
     case 'switchplate': { const b = [[0, 0, 0, 2, 3, 0, IVORY]]; if (lk === 0) b.push([1, 1, 1, 1, 2, 1, mul(IVORY, .88)]); else for (const y of lk === 1 ? [1] : [1, 2]) b.push([0, y, 1, 0, y, 1, [40, 38, 36]], [2, y, 1, 2, y, 1, [40, 38, 36]]);
+      if (cond >= 4) { b.length = 0; b.push([0, 0, 0, 2, 3, 0, [46, 42, 38]], [1, 1, 1, 1, 1, 1, [190, 60, 40]], [1, 2, 1, 1, 2, 1, [200, 180, 40]], [1, 0, 1, 1, 0, 1, [40, 120, 60]]); } // plate pulled off, wires out
       return bm(3, 4, 2, b, { rust: 0, dirtY: 1 }); }
     case 'donorwall': { const WD = [110, 74, 46], b = [[0, 0, 0, 23, 15, 0, WD], [0, 15, 0, 23, 15, 0, mul(WD, .8)], [3, 13, 1, 20, 14, 1, BRASS], [5, 14, 1, 18, 14, 1, mul(BRASS, .7)]];
       for (let i = 0; i < 16; i++) { const x = 1 + (i % 4) * 6 - (i % 4 === 3 ? 0 : 0), y = 2 + Math.floor(i / 4) * 3; if (r(i + 10) < .12 + cond * .03) { b.push([x, y, 1, x + 3, y + 1, 1, mul(WD, 1.18)]); continue; } b.push([x, y, 1, x + 3, y + 1, 1, BRASS], [x + 1, y + 1, 1, x + 2, y + 1, 1, mul(BRASS, .6)]); }
@@ -1053,20 +1085,26 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
         [0, 15, 0, 23, 24, 1, ST], [0, 24, 0, 23, 24, 2, mul(ST, .9)]];
       for (const [x, z] of [[0, 1], [22, 1], [0, 8], [22, 8]]) b.push([x, 0, z, x + 1, 8, z, mul(ST, .85)]); b.push([1, 2, 1, 22, 2, 8, mul(ST, .8)]);
       for (const x of [5, 17]) { b.push([x, 16, 2, x, 22, 2, ST], [x, 22, 2, x, 22, 5, ST], [x, 20, 5, x, 21, 5, ST], [x - 1, 4, 9, x + 1, 6, 10, [60, 62, 64]]); if (r(x) < .6) b.push([x - 2, 10, 4, x + 2, 10, 7, [130, 70, 36]]); }
-      b.push([11, 18, 2, 12, 21, 3, IVORY], [11, 17, 3, 12, 17, 3, [60, 62, 64]], [5, 10, 4, 6, 10, 5, [30, 30, 30]], [17, 10, 4, 18, 10, 5, [30, 30, 30]]); return bm(24, 25, 11, b, { rust: .45, dirtY: 4 }); }
+      b.push([11, 18, 2, 12, 21, 3, IVORY], [11, 17, 3, 12, 17, 3, [60, 62, 64]], [5, 10, 4, 6, 10, 5, [30, 30, 30]], [17, 10, 4, 18, 10, 5, [30, 30, 30]]);
+      if (cond >= 3) b.push([17, 16, 2, 17, 22, 5, null], [17, 16, 2, 17, 17, 2, [150, 90, 50]], [11, 18, 2, 12, 21, 3, null]); // tap snapped off, soap gone
+      if (cond >= 4) { b.push([1, 2, 1, 22, 2, 8, null], [0, 8, 8, 1, 8, 9, null]); for (let x = 2; x < 22; x += 3) b.push([x, 10, 2 + (x % 5), x + 1, 10, 2 + (x % 5), [70, 52, 36]]); } // shelf gone, grime and rust in the troughs
+      return bm(24, 25, 11, b, { rust: .45 + (cond >= 4 ? .12 : 0), dirtY: 4 }); }
     case 'pscreen': { const F = [[120, 160, 186], [132, 170, 140], [214, 210, 198]][lk], b = [];
       for (let p = 0; p < 3; p++) { const x0 = p * 8, z = p === 1 ? 3 : 0; b.push([x0, 2, z, x0, 28, z, ST], [x0 + 7, 2, z, x0 + 7, 28, z, ST], [x0, 28, z, x0 + 7, 28, z, ST], [x0, 3, z, x0 + 7, 3, z, ST], [x0 + 1, 0, z, x0 + 1, 1, z, [40, 40, 42]], [x0 + 6, 0, z, x0 + 6, 1, z, [40, 40, 42]]);
         for (let x = x0 + 1; x < x0 + 7; x++) { const bot = lk === 2 && p === 2 ? 4 + Math.floor(r(x) * 18) : 4; b.push([x, bot, z, x, 27, z, (x + p) % 3 ? F : mul(F, .9)]); } if (p) b.push([x0 - 1, 10, Math.min(z, 3 - z), x0, 10, Math.max(z, 3 - z), ST], [x0 - 1, 22, Math.min(z, 3 - z), x0, 22, Math.max(z, 3 - z), ST]); }
-      if (r(9) < .4) b.push([10, 6, 3, 12, 9, 3, [92, 24, 20]]); return bm(24, 29, 4, b, { rust: .2, dirtY: 5 }); }
+      if (r(9) < .4) b.push([10, 6, 3, 12, 9, 3, [92, 24, 20]]);
+      if (cond >= 3) for (let i = 0; i < (cond >= 4 ? 7 : 3); i++) { const x = 1 + Math.floor(r(i + 60) * 22), y = 5 + Math.floor(r(i + 70) * 20); if (x % 8 && x % 8 !== 7) b.push([x, y, 0, x, y + 1 + Math.floor(r(i + 80) * 4), 3, null]); } // torn fabric
+      const m = bm(24, 29, 4, b, { rust: .2, dirtY: 5 }); if (cond >= 4) { const g = new THREE.Group(); m.rotation.z = -.32; m.position.x = -.12; g.add(m); return g; } return m; }
     case 'cplanter': { const CON = [150, 146, 138], b = [[0, 0, 0, 31, 9, 11, CON], [1, 7, 1, 30, 9, 10, null], [1, 7, 1, 30, 7, 10, [56, 44, 32]], [0, 9, 0, 31, 9, 0, mul(CON, 1.06)], [0, 9, 11, 31, 9, 11, mul(CON, 1.06)]];
-      const C = lk === 1 ? [[150, 130, 80], [130, 110, 64], [170, 150, 96]] : GRN; for (let i = 0; i < 26; i++) { const x = 1 + Math.floor(r(i) * 30), z = 1 + Math.floor(r(i + 30) * 10), h = 3 + Math.floor(r(i + 60) * (lk === 1 ? 6 : 14)); b.push([x, 8, z, x, 8 + h, z, C[i % C.length]]); if (h > 8 && r(i + 90) < .5) b.push([x + (x < 16 ? -1 : 1), 8 + h - 2, z, x + (x < 16 ? -1 : 1), 8 + h - 1, z, C[(i + 1) % C.length]]); }
+      const C = lk === 1 || cond >= 4 ? [[150, 130, 80], [130, 110, 64], [170, 150, 96]] : GRN; if (cond >= 4) b.push([0, 9, 0, 6, 9, 0, null], [0, 6, 0, 3, 9, 0, null]); for (let i = 0; i < 26; i++) { const x = 1 + Math.floor(r(i) * 30), z = 1 + Math.floor(r(i + 30) * 10), h = 3 + Math.floor(r(i + 60) * (lk === 1 ? 6 : 14)); b.push([x, 8, z, x, 8 + h, z, C[i % C.length]]); if (h > 8 && r(i + 90) < .5) b.push([x + (x < 16 ? -1 : 1), 8 + h - 2, z, x + (x < 16 ? -1 : 1), 8 + h - 1, z, C[(i + 1) % C.length]]); }
       for (let i = 0; i < 4; i++) { const x = 2 + Math.floor(r(i + 120) * 28); b.push([x, 4 + i, i % 2 ? 11 : 0, x, 9, i % 2 ? 11 : 0, C[i % C.length]]); } return bm(32, 24, 12, b, { rust: 0, dirtY: 3 }); }
-    case 'vent': { const W0 = [206, 204, 198], b = [[0, 1, 0, 9, 1, 9, W0], [1, 1, 1, 8, 1, 8, [30, 30, 32]]]; if (lk === 0) for (let x = 1; x < 9; x += 2) b.push([x, 0, 1, x, 0, 8, mul(W0, .9)]);
+    case 'vent': { if (cond >= 4 && lk === 0) return sceneProp('vent', seed, 3, 1); const W0 = [206, 204, 198], b = [[0, 1, 0, 9, 1, 9, W0], [1, 1, 1, 8, 1, 8, [30, 30, 32]]]; if (lk === 0) for (let x = 1; x < 9; x += 2) b.push([x, 0, 1, x, 0, 8, mul(W0, .9)]);
       const m = bm(10, 2, 10, b, { rust: .3, dirtY: 0 }); if (lk === 0) return m; const g = new THREE.Group(); g.add(m); const gr = bm(10, 1, 10, [[0, 0, 0, 9, 0, 9, mul(W0, .9)], [1, 0, 1, 8, 0, 8, null], ...[1, 3, 5, 7].map(x => [x, 0, 1, x, 0, 8, mul(W0, .85)])], { rust: .4 }); const piv = new THREE.Group(); piv.position.set(0, 0, -5 / 16); gr.position.z = 5 / 16; piv.add(gr); piv.rotation.x = 1.2; g.add(piv); return g; }
     case 'ceilcables': { const b = [], drop = 10 + Math.floor(r(1) * 14), C = [[24, 24, 26], [30, 30, 32], [150, 40, 30], [200, 196, 186]];
       for (let s2 = 0; s2 < 3; s2++) { const x0 = 1 + s2 * 2, x1 = x0 + 3 + Math.floor(r(s2 + 4) * 3), d2 = drop - s2 * 3; for (let y = 0; y <= d2; y++) { b.push([x0, 24 - y, s2, x0, 24 - y, s2, C[s2]]); if (y > d2 - 3) continue; b.push([x1, 24 - y, s2, x1, 24 - y, s2, C[s2]]); } for (let x = x0; x <= x1; x++) b.push([x, 24 - d2 - (x > x0 && x < x1 ? 1 : 0), s2, x, 24 - d2, s2, C[s2]]); }
       b.push([0, 24, 0, 12, 24, 3, [190, 180, 150]], [1, 23, 1, 4, 23, 2, [214, 196, 120]]); return bm(13, 25, 4, b, { rust: 0, dirtY: 0 }); }
-    case 'desklamp': { const SH = [[40, 70, 50], [30, 30, 32], [150, 40, 34]][Math.floor(r(1) * 3)]; return bm(7, 9, 5, [[1, 0, 1, 5, 0, 4, [30, 30, 32]], [3, 1, 2, 3, 5, 2, ST], [3, 5, 2, 3, 6, 2, [60, 60, 62]], [3, 6, 2, 5, 7, 2, ST], [3, 6, 1, 6, 8, 3, SH], [4, 6, 2, 5, 6, 2, [255, 226, 170], 2]], { rust: .1 }); }
+    case 'desklamp': { const SH = [[40, 70, 50], [30, 30, 32], [150, 40, 34]][Math.floor(r(1) * 3)], b = [[1, 0, 1, 5, 0, 4, [30, 30, 32]], [3, 1, 2, 3, 5, 2, ST], [3, 5, 2, 3, 6, 2, [60, 60, 62]], [3, 6, 2, 5, 7, 2, ST], [3, 6, 1, 6, 8, 3, SH], [4, 6, 2, 5, 6, 2, cond >= 3 ? [70, 66, 58] : [255, 226, 170], cond >= 3 ? 0 : 2]];
+      if (cond >= 3) b.push([6, 7, 1, 6, 8, 1, null]); const m = bm(7, 9, 5, b, { rust: .1 }); if (cond >= 4) { const g = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.set(.2, .16, 0); g.add(m); return g; } return m; }
     case 'mug': { const C = [[226, 222, 210], [170, 50, 40], [60, 90, 130], [70, 110, 70]][Math.floor(r(1) * 4)]; return bm(4, 4, 3, [[0, 0, 0, 2, 3, 2, C], [1, 1, 1, 1, 3, 1, [60, 40, 26]], [3, 1, 1, 3, 2, 1, C]], { rust: 0 }); }
     case 'deskset': { const b = [[0, 0, 0, 4, 0, 6, [226, 222, 206]], [0, 1, 0, 4, 1, 6, [214, 208, 190]], [1, 2, 1, 4, 2, 5, [230, 226, 212]], [7, 0, 1, 9, 3, 3, [60, 62, 66]], [8, 4, 2, 8, 6, 2, [40, 60, 140]], [7, 4, 1, 7, 5, 1, [180, 40, 30]], [9, 4, 3, 9, 5, 3, [30, 30, 32]],
         [11, 0, 0, 13, 3, 2, [226, 222, 210]], [12, 1, 1, 12, 3, 1, [60, 40, 26]], [14, 1, 1, 14, 2, 1, [226, 222, 210]], [7, 0, 5, 12, 1, 6, [40, 40, 44]], [7, 2, 5, 12, 2, 6, [140, 140, 140]]]; return bm(15, 7, 8, b, { rust: 0 }); }

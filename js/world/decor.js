@@ -185,13 +185,13 @@ const LIGHT_MODES = ['on', 'dim', 'flicker', 'off'];
 function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2); o.lampMats = [];
   g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: K.color });
     m.material = m.material.slice(); m.material[2] = lm; o.lampMats.push(lm); m.castShadow = false; } });
-  o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
+  o.dead = !!g.userData.dead; o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
 function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } }
 let lightT = 0;
 function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
-  for (const o of LIT) { if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
+  for (const o of LIT) { if (o.dead) continue; if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
     const s = Math.sin(t * 13 + o.sd) + Math.sin(t * 31.7 + o.sd * 3) * .6, off = Math.sin(t * .7 + o.sd) > .55 && s > .2; o.flk = off ? .05 : s > 1.15 ? .25 : 1; setLampGlow(o, o.flk); }
-  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
+  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
     POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
   for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
     const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? 1.5 : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
