@@ -1051,13 +1051,101 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign']);
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign', 'cguard', 'bumper', 'threshold', 'sprinkler', 'smokedet', 'accesspanel', 'vase', 'bpcuff', 'examlight', 'sheet', 'pillow', 'grabrail', 'showerseat', 'handshower', 'showercurtain']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
   if (type === 'shaft') return lightShaft({ v: lk }, seed);
   const P_DK = [36, 34, 32], BEIGE = [196, 186, 160];
   switch (type) {
+    // ---- batch A (2026-12-08): apocalypse looks first; clean versions come later with repairs ----
+    case 'cguard': { // L-shaped corner guard: the wall corner sits in the empty quadrant at the model's centre; stainless or vinyl
+      const C = lk ? [192, 180, 150] : [172, 174, 170], b = [[0, 0, 6, 6, 37, 6, C], [6, 0, 0, 6, 37, 6, C], [0, 37, 6, 6, 37, 6, mul(C, 1.1)], [6, 37, 0, 6, 37, 6, mul(C, 1.1)]];
+      for (const y of [4, 33]) b.push([2, y, 6, 2, y, 6, P_DK], [6, y, 2, 6, y, 2, P_DK]); // screw heads
+      if (cond >= 3) b.push([0, 12, 6, 2, 15, 6, mul(C, .7)], [6, 20, 3, 6, 22, 5, mul(C, .72)]); // dents and scuffs
+      if (cond >= 4) b.push([0, 0, 6, 4, 9, 6, null], [6, 26, 0, 6, 37, 2, null]); // torn off at the foot, top corner ripped
+      const m = bm(13, 38, 13, b, { rust: .35, dirtY: 4 }); m.scale.setScalar(.5); return m; }
+    case 'bumper': { // 2 m crash rail: aluminium retainer, vinyl cover with end returns; torn = cover ripped off and hanging
+      const C = lk === 1 ? [140, 142, 138] : [186, 168, 132], AL = [150, 152, 150], b = [[0, 1, 0, 31, 4, 0, AL]];
+      const torn = lk === 2 || cond >= 4, x1 = torn ? 13 : 31; b.push([0, 1, 1, x1, 4, 1, C], [0, 4, 1, x1, 4, 1, mul(C, 1.1)], [0, 1, 1, x1, 1, 1, mul(C, .8)], [0, 1, 0, 0, 4, 1, C]); if (!torn) b.push([31, 1, 0, 31, 4, 1, C]);
+      for (const x of [2, 10, 18, 26]) b.push([x, 2, 0, x, 3, 0, P_DK]);
+      if (torn) for (let i = 0; i < 7; i++) b.push([14 + i, Math.max(0, 1 - Math.floor(i / 3)), 1, 14 + i, 4 - Math.floor(i / 2), 1, mul(C, .9 - i * .02)]);
+      if (cond >= 3) for (let i = 0; i < 4; i++) { const x = 1 + Math.floor(r(i) * Math.max(1, x1 - 3)); b.push([x, 2, 1, x + 1, 2, 1, mul(C, .55)]); }
+      return bm(32, 5, 2, b, { rust: .2, dirtY: 2 }); }
+    case 'threshold': { // ribbed aluminium threshold strip (1 m); wrecked = one end kicked up
+      const AL = [182, 182, 174], b = [[0, 0, 0, 63, 0, 3, mul(AL, .88)]]; for (let x = 1; x < 63; x += 2) b.push([x, 1, 1, x, 1, 2, AL]);
+      if (cond >= 4) { b.push([56, 0, 0, 63, 0, 3, null]); for (let x = 56; x < 64; x++) b.push([x, 1 + Math.floor((x - 56) / 2), 0, x, 1 + Math.floor((x - 56) / 2), 3, AL]); }
+      const m = bm(64, 6, 4, b, { rust: .2, dirtY: 0 }); m.scale.setScalar(.5); return m; }
+    case 'sprinkler': { // pendant sprinkler head with escutcheon; damaged = green corrosion, wrecked = bulb burst, deflector snapped
+      const BR = cond >= 3 ? [120, 128, 96] : [176, 146, 76], CH = [190, 190, 186], b = [[0, 5, 0, 5, 5, 5, CH], [1, 5, 1, 4, 5, 4, mul(CH, 1.06)], [2, 3, 2, 3, 4, 3, BR], [1, 1, 2, 1, 3, 3, BR], [4, 1, 2, 4, 3, 3, BR], [1, 0, 1, 4, 0, 4, BR]];
+      if (cond < 4) b.push([2, 1, 2, 3, 2, 3, [200, 40, 30], 1]); else b.push([3, 0, 1, 4, 0, 4, null], [2, 1, 2, 2, 1, 2, [210, 220, 220]]);
+      if (cond >= 3) b.push([0, 5, 4, 1, 5, 5, [130, 86, 50]]); const m = bm(6, 6, 6, b, { rust: .5, dirtY: 0 }); m.scale.setScalar(.5); return m; }
+    case 'smokedet': { // ceiling smoke detector; damaged = nicotine yellow, wrecked = cover off, hanging by its wires
+      const C = cond >= 3 ? [204, 190, 150] : [222, 218, 206], b = [];
+      for (let x = 0; x < 10; x++) for (let z = 0; z < 10; z++) { const d = Math.hypot(x - 4.5, z - 4.5); if (d < 4.9) b.push([x, 2, z, x, 2, z, mul(C, .94)]); if (cond < 4 && d < 4.1) b.push([x, 1, z, x, 1, z, d > 3.2 && (x + z) % 2 ? mul(C, .7) : C]); if (cond < 4 && d < 2.6) b.push([x, 0, z, x, 0, z, mul(C, 1.04)]); }
+      if (cond < 4) b.push([7, 1, 4, 7, 1, 4, [60, 20, 18]]); else b.push([3, 1, 3, 6, 1, 6, [60, 120, 70]], [4, 0, 4, 4, 1, 4, [200, 40, 30]], [5, 0, 5, 5, 1, 5, [30, 30, 30]]);
+      const m = bm(10, 3, 10, b, { rust: 0, dirtY: 0 }); m.scale.setScalar(.5); if (cond >= 4) { const g = new THREE.Group(), w = bm(1, 10, 1, [[0, 0, 0, 0, 9, 0, [200, 40, 30]]], { rust: 0 }); w.scale.setScalar(.5); w.position.set(.03, -.16, 0); m.rotation.x = 1.25; m.position.set(0, -.2, -.05); g.add(m, w); return g; } return m; }
+    case 'accesspanel': { // 60 cm ceiling access hatch; open = door hanging on its hinge, cables trailing out of the dark
+      const C = [214, 212, 204], b = [[0, 1, 0, 9, 1, 9, C], [1, 1, 1, 8, 1, 8, lk ? [16, 16, 16] : mul(C, .95)]]; if (!lk) b.push([7, 0, 4, 7, 0, 5, P_DK]); else if (cond >= 3) b.push([4, 0, 4, 4, 0, 4, [40, 40, 40]]);
+      const m = bm(10, 2, 10, b, { rust: .3, dirtY: 0 }); if (!lk) return m; const g = new THREE.Group(); g.add(m);
+      const door = bm(8, 1, 8, [[0, 0, 0, 7, 0, 7, mul(C, .95)], [6, 0, 3, 6, 0, 4, P_DK]], { rust: .3 }), piv = new THREE.Group(); piv.position.set(-4 / 16, 1 / 16, 0); door.position.x = 4 / 16; piv.add(door); piv.rotation.z = -1.35; g.add(piv);
+      const cab = bm(3, 14, 3, [[1, 0, 1, 1, 13, 1, [36, 36, 36]], [2, 4, 1, 2, 13, 1, [150, 40, 30]], [0, 7, 2, 0, 13, 2, [210, 200, 60]]], { rust: 0 }); cab.position.set(.08, -12 / 16, .06); g.add(cab); return g; }
+    case 'vase': { // empty glass vase, dusty, a dried water line inside; wrecked = tipped over and cracked
+      const G = [150, 170, 166], b = [], rad = y => y < 2 ? 2.6 : y < 10 ? 3.4 : y < 13 ? 2.1 : 2.7;
+      for (let y = 0; y < 15; y++) for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) { const d = Math.hypot(x - 3.5, z - 3.5); if (d < rad(y) && (y === 0 || d > rad(y) - 1.1)) b.push([x, y, z, x, y, z, y === 4 ? [170, 160, 126] : G, y === 4 ? 0 : 1]); }
+      const m = bm(8, 15, 8, b, { rust: 0, dirtY: 0 }); m.scale.setScalar(.5); if (cond >= 4) { const g = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = .11; g.add(m); return g; } return m; }
+    case 'bpcuff': { // wall blood-pressure gauge: dial, cuff basket, coiled hose; damaged = cracked dial, wrecked = cuff dragged out and hanging
+      const W = [222, 218, 206], CUFF = [70, 96, 140], b = [[1, 14, 0, 10, 23, 0, [150, 150, 146]], [1, 6, 0, 10, 12, 4, [128, 132, 134]], [2, 7, 1, 9, 12, 3, null]];
+      for (let x = 1; x < 11; x++) for (let y = 14; y < 24; y++) { const d = Math.hypot(x - 5.5, y - 18.5); if (d < 4.6) b.push([x, y, 1, x, y, 2, d > 3.8 ? [186, 188, 186] : W]); if (d > 3.3 && d < 3.9 && y > 16) b.push([x, y, 3, x, y, 3, [96, 96, 96]]); }
+      b.push([5, 18, 3, 5, 18, 3, [30, 30, 30]], [4, 17, 3, 4, 17, 3, [30, 30, 30]], [3, 16, 3, 3, 16, 3, [30, 30, 30]], [8, 21, 3, 9, 21, 3, [170, 40, 30]]); // needle resting at zero, red zone at the top of the scale
+      if (cond >= 3) b.push([3, 16, 3, 3, 20, 3, [196, 206, 206]], [4, 20, 3, 6, 20, 3, [196, 206, 206]]);
+      b.push([5, 12, 2, 6, 13, 3, [30, 30, 30]], [6, 10, 3, 6, 13, 3, [30, 30, 30]]);
+      if (cond < 4) b.push([2, 9, 1, 9, 12, 3, CUFF], [3, 12, 2, 8, 12, 2, mul(CUFF, .8)]); else b.push([2, 9, 1, 9, 10, 3, CUFF], [3, 0, 4, 6, 9, 4, CUFF], [4, 0, 4, 5, 0, 4, [190, 190, 186]], [3, 2, 4, 3, 7, 4, mul(CUFF, .7)]);
+      const m = bm(12, 24, 5, b, { rust: .2, dirtY: 3 }); m.scale.setScalar(.5); return m; }
+    case 'examlight': { // wall exam light: plate, two arm sections, round head; wrecked = arm sagging, lens smashed
+      const C = [214, 212, 204], AR = [180, 182, 180], drop = cond >= 4, b = [[0, 6, 0, 3, 12, 0, C], [1, 9, 1, 2, 10, 9, AR], [1, 9, 9, 2, 11, 10, P_DK]];
+      if (!drop) b.push([1, 6, 10, 2, 10, 11, AR], [0, 2, 10, 3, 5, 13, C], [1, 2, 13, 2, 3, 14, C], [1, 2, 11, 2, 2, 12, [230, 226, 200], 1]);
+      else b.push([1, 3, 10, 2, 10, 10, AR], [0, 0, 9, 3, 2, 12, C], [1, 0, 10, 2, 0, 11, [40, 40, 40]]);
+      return bm(4, 13, 15, b, { rust: .25, dirtY: 2 }); }
+    case 'sheet': { // hospital sheet: laid flat and rumpled / folded stack / crumpled heap / pulled half off the edge
+      const S = [214, 210, 196], ST2 = [120, 150, 170], st = cond >= 3 ? [170, 150, 96] : null, b = [];
+      if (lk === 0 || lk === 3) { const w = lk === 3 ? 15 : 29; for (let x = 0; x <= w; x++) for (let z = 0; z < 15; z++) { const bump = (Math.sin(x * .7 + z * .3) + Math.sin(z * 1.1 - x * .2)) > 1.3 ? 1 : 0; b.push([x, 11, z, x, 11 + bump, z, z === 1 ? ST2 : (x + z) % 7 === 0 ? mul(S, .93) : S]); }
+        if (lk === 0) for (let x = 0; x < 30; x++) b.push([x, 7 + (x % 5 === 0 ? 1 : 0), -0, x, 10, 0, mul(S, .9)], [x, 8, 14, x, 10, 14, mul(S, .9)]);
+        else for (let z = 0; z < 15; z++) for (let y = 0; y < 11; y++) b.push([16 + Math.floor(y / 4) * 0 + (y < 3 ? 1 + ((z + y) % 3 === 0 ? 1 : 0) : 0), y, z, 16 + (y < 3 ? 1 : 0), y, z, (z + y) % 6 === 0 ? mul(S, .88) : S]);
+        if (st) b.push([8, 12, 5, 12, 12, 9, st]); if (cond >= 4) b.push([18, 12, 4, 21, 12, 7, P_BLD], [lk === 3 ? 16 : 20, lk === 3 ? 3 : 12, 8, lk === 3 ? 16 : 21, lk === 3 ? 6 : 12, 10, P_BLD]);
+        const m = bm(lk === 3 ? 18 : 30, 13, 15, b, { rust: 0, dirtY: 0 }), g = new THREE.Group(); m.position.y = -11 / 16; g.add(m); return g; }
+      if (lk === 1) { const C = [S, mul(S, .97), [184, 204, 200]]; for (let i = 0; i < 3; i++) b.push([i % 2, i, i % 2, 9 + i % 2, i, 6 + i % 2, C[i]], [i % 2, i, 3 + i % 2, 9 + i % 2, i, 3 + i % 2, mul(C[i], .9)]); return bm(11, 3, 8, b, { rust: 0 }); }
+      for (let i = 0; i < 14; i++) { const x = Math.floor(r(i) * 9), z = Math.floor(r(i + 20) * 9), h = Math.floor(r(i + 40) * 4); b.push([x, 0, z, x + 3, h, z + 3, i % 4 ? S : mul(S, .9)]); }
+      if (st) b.push([4, 3, 4, 6, 3, 6, st]); return bm(12, 5, 12, b, { rust: 0, dirtY: 1 }); }
+    case 'pillow': { // pillow: plain / stained / torn open with stuffing
+      const S = [218, 214, 200], b = [[0, 0, 0, 9, 1, 6, S], [1, 2, 1, 8, 2, 5, mul(S, 1.03)], [0, 0, 0, 0, 1, 0, null], [9, 0, 0, 9, 1, 0, null], [0, 0, 6, 0, 1, 6, null], [9, 0, 6, 9, 1, 6, null]];
+      if (lk === 1 || cond >= 3) b.push([3, 2, 2, 6, 2, 4, [180, 160, 110]]); if (lk === 1 && cond >= 4) b.push([6, 2, 3, 7, 2, 4, P_BLD]);
+      if (lk === 2) { b.push([2, 2, 3, 7, 2, 3, null]); for (const [x, z] of [[2, 3], [4, 3], [6, 3], [8, 1]]) b.push([x, 3, z, x + 1, 3, z, [236, 234, 226]]); }
+      return bm(10, 4, 7, b, { rust: 0, dirtY: 0 }); }
+    case 'grabrail': { // stainless grab rail: straight 60 cm / L-shaped / fold-up (up) / fold-up (down); wrecked = hanging off one screw
+      const CH = [186, 188, 186], b = [], fl = (x, y) => b.push([x - 1, y - 1, 0, x + 1, y + 1, 0, mul(CH, .9)], [x, y, 1, x, y, 1, CH]);
+      let nx = 20, ny = 3, nz = 3;
+      if (lk === 0) { fl(1, 1); fl(18, 1); b.push([1, 1, 2, 18, 1, 2, CH]); }
+      else if (lk === 1) { fl(1, 1); fl(18, 19); b.push([1, 1, 2, 18, 1, 2, CH], [18, 1, 2, 18, 19, 2, CH]); ny = 21; }
+      else if (lk === 2) { b.push([0, 0, 0, 5, 6, 0, mul(CH, .9)], [2, 2, 1, 3, 4, 1, P_DK], [1, 4, 1, 1, 26, 1, CH], [4, 4, 1, 4, 26, 1, CH], [1, 26, 1, 4, 26, 1, CH]); nx = 6; ny = 27; nz = 2; }
+      else { b.push([0, 0, 0, 5, 6, 0, mul(CH, .9)], [2, 2, 1, 3, 4, 1, P_DK], [1, 3, 1, 1, 3, 24, CH], [4, 3, 1, 4, 3, 24, CH], [1, 3, 24, 4, 3, 24, CH], [2, 3, 14, 3, 3, 14, CH]); nx = 6; ny = 7; nz = 25; }
+      const m = bm(nx, ny, nz, b, { rust: cond >= 3 ? .55 : .25, dirtY: 1 }); m.scale.setScalar(.5); if (cond >= 4 && lk < 2) { const g = new THREE.Group(); m.rotation.z = -.55; m.position.set(.06, -.12, 0); g.add(m); return g; } return m; }
+    case 'showerseat': { // wall-hung fold-down shower seat: white slats on a steel frame; mould at damaged, hanging off a hinge when wrecked
+      const SL = cond >= 3 ? [204, 200, 186] : [222, 220, 212], FR = [176, 178, 176], b = [[0, 6, 0, 9, 8, 0, FR]], up = lk === 1;
+      if (!up) { b.push([0, 7, 1, 0, 7, 8, FR], [9, 7, 1, 9, 7, 8, FR]); for (let z = 1; z < 9; z += 2) b.push([1, 7, z, 8, 7, z, SL]); for (let k = 0; k < 5; k++) b.push([0, 6 - k, 1 + Math.floor(k * 1.4), 0, 6 - k, 1 + Math.floor(k * 1.4), FR], [9, 6 - k, 1 + Math.floor(k * 1.4), 9, 6 - k, 1 + Math.floor(k * 1.4), FR]); }
+      else { b.push([0, 7, 1, 0, 15, 1, FR], [9, 7, 1, 9, 15, 1, FR]); for (let y = 8; y < 16; y += 2) b.push([1, y, 1, 8, y, 1, SL]); }
+      if (cond >= 3) for (let i = 0; i < 5; i++) { const x = 1 + Math.floor(r(i) * 8), z = 1 + Math.floor(r(i + 9) * 7) * (up ? 0 : 1); b.push(up ? [x, 8 + Math.floor(r(i + 3) * 7), 1, x, 8 + Math.floor(r(i + 3) * 7), 1, [60, 70, 56]] : [x, 7, z, x, 7, z, [60, 70, 56]]); }
+      const m = bm(10, 16, 9, b, { rust: .4, dirtY: 3 }); if (cond >= 4 && !up) { const g = new THREE.Group(); m.rotation.z = .5; m.position.y = -.14; g.add(m); return g; } return m; }
+    case 'handshower': { // slide bar, hand shower on its holder, hose and mixer valve; wrecked = head torn off its holder, dangling
+      const CH = [190, 192, 190], HO = [150, 152, 150], drop = cond >= 4, b = [[3, 10, 1, 3, 42, 1, CH], [2, 10, 0, 4, 11, 1, CH], [2, 41, 0, 4, 42, 1, CH], [2, 32, 1, 4, 34, 2, CH], [1, 1, 0, 5, 5, 1, CH], [2, 2, 2, 4, 4, 2, mul(CH, 1.05)], [5, 3, 2, 8, 3, 3, CH]];
+      if (!drop) { b.push([2, 33, 3, 4, 38, 3, CH], [1, 38, 3, 5, 41, 4, CH], [2, 38, 5, 4, 40, 5, [110, 112, 110]]); for (let y = 6; y < 33; y++) b.push([6 - (y < 12 ? Math.floor((12 - y) / 2) : 0), y, 2, 6 - (y < 12 ? Math.floor((12 - y) / 2) : 0), y, 2, HO]); b.push([3, 6, 2, 6, 6, 2, HO]); }
+      else { for (let y = 3; y < 6; y++) b.push([3, y, 3, 3, y, 3, HO]); b.push([2, 0, 3, 4, 2, 4, CH], [1, 0, 5, 5, 1, 5, CH]); if (cond >= 4) b.push([2, 2, 1, 4, 4, 2, [140, 90, 52]]); }
+      const m = bm(10, 44, 6, b, { rust: .45, dirtY: 4 }); m.scale.setScalar(.5); return m; }
+    case 'showercurtain': { // vinyl shower curtain on a rod: closed / pushed open / torn down (hanging off two rings, the rest in a heap)
+      const V = [208, 208, 198], b = [[0, 33, 1, 15, 33, 1, [176, 178, 176]], [0, 34, 1, 0, 34, 1, [176, 178, 176]], [15, 34, 1, 15, 34, 1, [176, 178, 176]]];
+      if (lk === 2) { for (let x = 0; x < 4; x++) b.push([x, 32, 1, x, 32, 1, [150, 150, 146]], [x, 18 + x * 2, x % 2 ? 0 : 2, x, 31, x % 2 ? 0 : 2, x % 2 ? mul(V, .9) : V]); for (let i = 0; i < 10; i++) { const x = 2 + Math.floor(r(i) * 11), z = Math.floor(r(i + 9) * 4); b.push([x, 0, z, x + 2, Math.floor(r(i + 5) * 3), z, i % 3 ? V : mul(V, .88)]); } }
+      else { const x1 = lk === 1 ? 4 : 15; for (let x = 0; x <= x1; x++) { const z = lk === 1 ? (x % 2 ? 0 : 3) : (x % 4 < 2 ? 1 : 2); b.push([x, 32, 1, x, 32, 1, [150, 150, 146]], [x, 2, z, x, 31, z, (x % 3 === 0 ? mul(V, .9) : V)]); for (let y = 2; y < 9; y++) if (h3(seed, x * 40 + y, 5) < .55 - (y - 2) * .07) b.push([x, y, z, x, y, z, [74, 82, 62]]); if (x % 3 === 1) b.push([x, 9 + (x % 7), z, x, 9 + (x % 7), z, [180, 170, 130]]); } }
+      return bm(16, 35, 4, b, { rust: .2, dirtY: 4 }); }
     case 'xray': { // wall lightbox with two films clipped on (a chest and a skull); power's out so it's dark unless repaired
       const lit = cond <= 1, b = [[0, 0, 0, 19, 13, 1, [190, 188, 180]], [1, 1, 2, 18, 12, 2, lit ? [226, 232, 236] : [150, 156, 160], lit ? 2 : 0]];
       const film = (x0, skull) => { b.push([x0, 2, 3, x0 + 7, 11, 3, [24, 28, 32]]); if (skull) { for (let y = 4; y <= 9; y++) for (let x = x0 + 1; x <= x0 + 6; x++) if (Math.hypot(x - x0 - 3.5, y - 6.8) < 2.9) b.push([x, y, 3, x, y, 3, [170, 176, 180]]); b.push([x0 + 2, 6, 3, x0 + 2, 6, 3, [24, 28, 32]], [x0 + 5, 6, 3, x0 + 5, 6, 3, [24, 28, 32]], [x0 + 3, 3, 3, x0 + 4, 4, 3, [150, 156, 160]]); }
@@ -1268,4 +1356,11 @@ export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v ===
 Object.assign(HOSP_PROPS, { xray: { name: 'X-ray lightbox', mount: 'wall', d: 5 }, instrack: { name: 'Instrument rack', mount: 'wall', d: 3 }, soap: { name: 'Soap dispenser', mount: 'wall', d: 4 }, crt: { name: 'Old CRT computer', mount: 'surface' },
   archive: { name: 'Archive boxes', mount: 'floor' }, aed: { name: 'AED defibrillator cabinet', mount: 'wall', d: 5 }, ctrack: { name: 'Ceiling curtain track', mount: 'ceil' }, cctv: { name: 'Security camera', mount: 'wall', d: 14 },
   cctvmon: { name: 'CCTV monitor bank', mount: 'surface' }, generator: { name: 'Diesel generator', mount: 'floor', set: 'outside' }, wheelstop: { name: 'Parking wheel stop', mount: 'floor', set: 'outside' }, psign: { name: 'Parking sign (P)', mount: 'floor', set: 'outside' } });
+// batch A (2026-12-08): corridor details, patient room and bathroom pieces. Only worn/broken looks for now; clean (repaired) versions come later.
+Object.assign(HOSP_PROPS, { cguard: { name: 'Corner guard (aim at the wall corner)', mount: 'floor', set: 'detail', looks: ['Stainless steel', 'Beige vinyl'] }, bumper: { name: 'Wall bumper rail (2 m)', mount: 'wall', set: 'detail', d: 2, looks: ['Beige', 'Grey', 'Cover torn off'] },
+  threshold: { name: 'Door threshold strip', mount: 'floor', set: 'detail' }, sprinkler: { name: 'Sprinkler head', mount: 'ceil', set: 'detail' }, smokedet: { name: 'Smoke detector', mount: 'ceil', set: 'detail' }, accesspanel: { name: 'Ceiling access hatch', mount: 'ceil', set: 'detail', looks: ['Shut', 'Hanging open'] },
+  vase: { name: 'Empty vase', mount: 'surface' }, bpcuff: { name: 'Blood pressure gauge (wall)', mount: 'wall', d: 3 }, examlight: { name: 'Wall exam light', mount: 'wall', d: 15 },
+  sheet: { name: 'Bed sheet', mount: 'surface', looks: ['Laid flat, rumpled', 'Folded stack', 'Crumpled heap', 'Pulled half off'] }, pillow: { name: 'Pillow', mount: 'surface', looks: ['Plain', 'Stained', 'Torn open'] },
+  grabrail: { name: 'Grab rail', mount: 'wall', set: 'bath', d: 2, looks: ['Straight', 'L-shaped', 'Fold-up, raised', 'Fold-up, lowered'] }, showerseat: { name: 'Fold-down shower seat', mount: 'wall', set: 'bath', d: 9, looks: ['Folded down', 'Folded up'] },
+  handshower: { name: 'Hand shower on slide bar', mount: 'wall', set: 'bath', d: 3 }, showercurtain: { name: 'Shower curtain and rod', mount: 'floor', set: 'bath', looks: ['Closed', 'Pushed open', 'Torn down'] } });
 Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

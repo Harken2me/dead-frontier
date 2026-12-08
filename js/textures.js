@@ -197,6 +197,31 @@ H.boarded = () => { const n = vnoise(8); return img((x, y) => { const row = Math
   if ((x === 6 || x === 57) && y % 13 === 5) return [40, 38, 36]; if (y % 13 === 0 || y % 13 === 10) c = shade(c, .78); return noisy(c, 10, r()); }); };
 // yellow and black hazard stripes on concrete (helipad and loading edges)
 H.hazardYB = () => { const n = vnoise(8); return img((x, y) => { const yel = Math.floor((x + y) / 11) % 2 === 0, v = n[y * S + x]; if (v > .7) return noisy([120, 116, 108], 16, r()); return noisy(yel ? [206, 166, 40] : [34, 32, 30], 16, v); }); };
+// partition with a vinyl bumper rail: cream wall above, a beige bumper band gouged by trolleys, pale green below
+H.partRail = () => { const n = vnoise(16), m = vnoise(32); return img((x, y) => { const v = n[y * S + x] * .5 + m[y * S + x] * .5;
+  if (y < 5) return noisy([204, 194, 166], 6, v); if (y === 5) return [120, 110, 92];
+  if (y < 13) { let c = noisy([184, 166, 128], 6, v); if (y === 6) c = shade(c, 1.12); if (y === 12) c = shade(c, .72); if ((x * 5 + y * 11) % 23 === 0 && r() < .6) c = shade(c, .7); if (x > 40 && x < 47 && y > 7 && y < 11) c = shade(c, .62); return c; }
+  if (y === 13) return [104, 112, 104]; let c = noisy([164, 186, 166], 6, v); if (y > 30 && y < 44 && (x * 3 + y) % 29 === 0) c = shade(c, .85); return c; }); };
+// rubber cove base: near-black, scuffed grey by mops and trolleys, a corner lifting away from the wall
+H.coveBase = () => { const n = vnoise(8); return img((x, y) => { let c = noisy([48, 46, 44], 8, n[y * S + x]); if (y < 4) c = shade(c, 1.35); if (n[y * S + x] > .74) c = blend(c, [112, 108, 102], .45);
+  if ((x * 7 + y * 3) % 19 === 0 && r() < .5) c = shade(c, 1.5); return c; }); };
+// aluminium end cap: dull anodised metal, scratches, a dent with dirt in it
+H.endCap = () => { const n = vnoise(8); return img((x, y) => { let c = noisy([150, 152, 150], 10, n[y * S + x]); if (x % 16 === 0) c = shade(c, .82); if ((y * 3 + x) % 37 === 0) c = shade(c, 1.2);
+  if (Math.hypot(x - 30, y - 40) < 5) c = blend(c, [92, 86, 76], .5); if (y > 52) c = blend(c, [96, 90, 80], (y - 52) / 24); return c; }); };
+// enamelled aluminium window frame: chalky off-white, black grime in the corners and along the bottom, rust blooms at the screws
+H.winFrame = () => { const n = vnoise(8); return img((x, y) => { let c = noisy([194, 192, 182], 8, n[y * S + x]); if (n[y * S + x] > .7) c = blend(c, [128, 122, 108], .35);
+  if (y > 54) c = blend(c, [70, 66, 58], (y - 54) / 14); if ((x === 8 || x === 55) && y % 32 === 16) return [80, 56, 40]; if ((x === 8 || x === 55) && Math.abs(y % 32 - 16) < 3 && r() < .6) c = blend(c, [140, 86, 52], .5); return c; }); };
+// window sill: speckled grey stone laminate, a film of dust, a dried ring where a cup stood, peeling at the nose
+H.winSill = () => { const n = vnoise(8); return img((x, y) => { let c = r() < .2 ? noisy([120, 118, 112], 18, r()) : noisy([176, 172, 164], 8, n[y * S + x]); c = blend(c, [150, 140, 120], .25 * n[y * S + x]);
+  const d = Math.hypot(x - 22, y - 30); if (Math.abs(d - 5) < .8) c = shade(c, .8); if (y < 2 || y > 61) c = shade(c, .78); return c; }); };
+// window glass (cutout): grime gathered at the foot, rain streaks run down, smears; cracked = a star crack from a stone; taped = an old masking tape X
+H.winGlass = (kind = '') => { const n = vnoise(8); return img((x, y) => { const v = n[y * S + x];
+  if (kind === 'smashed') { const ex = Math.min(x, 63 - x, y, 63 - y), jag = 3 + Math.sin(x * 1.7 + y * .4) * 3 + Math.sin(y * 1.3) * 2 + v * 8; if (ex < jag) return r() < .8 ? (r() < .3 ? [196, 208, 210] : [112, 128, 130]) : [0, 0, 0, 0]; return [0, 0, 0, 0]; }
+  if (kind === 'taped') { const a = Math.abs(x - y), b = Math.abs(x + y - 63); if ((a < 3 || b < 3) && x > 6 && x < 57 && !(x > 26 && x < 30 && y < 36)) return noisy([172, 156, 112], 12, r()); }
+  if (kind === 'cracked') { const dx = x - 40, dy = y - 22, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx); if (d < 3) return [210, 220, 222];
+    if (d < 30 && Math.abs(Math.sin(ang * 4 + d * .03)) < .05 + 1 / (d + 4)) return [196, 206, 208]; if (Math.abs(d - 9) < .5 && Math.sin(ang * 3) > 0) return [182, 194, 196]; }
+  if (y > 59 && r() < .1 + (y - 59) * .1) return noisy([138, 128, 108], 14, r()); if (x % 17 === 4 && v > .6 && r() < .12 + (y / 64) * .15) return [150, 152, 140];
+  if (v > .84 && r() < .2) return [168, 172, 166]; return [0, 0, 0, 0]; }); };
 // glass balcony railing: steel posts at the ends, a steel handrail, a shoe channel and clear glass with edge glints
 H.glassRail = () => img((x, y) => { if (y < 5) return noisy(y === 4 ? [104, 106, 106] : [150, 152, 150], 8, r()); if (x < 6 || x > 57) return noisy(x === 5 || x === 58 ? [104, 106, 106] : [146, 148, 146], 8, r()); if (y > 59) return noisy([86, 88, 90], 6, r());
   if (x < 8 || x > 55 || y < 7 || y > 57) return r() < .7 ? [176, 196, 200] : [0, 0, 0, 0]; const band = x - y * .7; if (band > 10 && band < 12.5) return r() < .4 ? [200, 214, 218] : [0, 0, 0, 0]; if (y > 50 && r() < .12) return [150, 142, 124]; return [0, 0, 0, 0]; });
@@ -227,7 +252,7 @@ export async function buildTextures(load) {
   add('dryGreen', H.drywall([164, 186, 166])); add('dryCream', H.drywall([204, 194, 166])); add('dryWhite', H.drywall([206, 204, 196])); add('wallTile', H.wallTile()); add('wainscot', H.wainscot([164, 186, 166]));
   add('extPanel', H.extPanel()); add('glassBlock', H.glassBlock()); add('column', H.column()); add('primer', H.primer()); add('duct', H.duct()); add('tbar', H.tbar());
   add('ceilBroken', H.ceilBroken(layers[names.ceilTile])); add('roofGravel', H.roofGravel()); add('metalWindow', H.metalWindow()); add('wiredGlass', H.wiredGlass()); add('wiredBroken', H.wiredGlass(true));
-  add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('oldRail', H.oldRail()); add('grate', H.grate()); add('trenchX', H.trench(false, layers[names.smallTile])); add('trenchZ', H.trench(true, layers[names.smallTile])); add('boarded', H.boarded()); add('hazardYB', H.hazardYB()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true));
+  add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('oldRail', H.oldRail()); add('grate', H.grate()); add('trenchX', H.trench(false, layers[names.smallTile])); add('trenchZ', H.trench(true, layers[names.smallTile])); add('boarded', H.boarded()); add('hazardYB', H.hazardYB()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true)); add('partRail', H.partRail()); add('coveBase', H.coveBase()); add('endCap', H.endCap()); add('winFrame', H.winFrame()); add('winSill', H.winSill()); add('winGlass', H.winGlass()); add('winCracked', H.winGlass('cracked')); add('winTaped', H.winGlass('taped')); add('winSmashed', H.winGlass('smashed'));
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;
