@@ -92,6 +92,12 @@ shaped('winJoin', 'win', { all: 'winGlass' }, { hard: .6, label: 'Window, joins 
 shaped('winJoinCracked', 'win', { all: 'winCracked' }, { hard: .5, label: 'Window, joins into one (cracked)', cutout: true, wl: 2, hosp: true, conn: 'win' });
 shaped('winJoinTaped', 'win', { all: 'winTaped' }, { hard: .6, label: 'Window, joins into one (taped X)', cutout: true, wl: 2, hosp: true, conn: 'win' });
 shaped('winJoinSmashed', 'win', { all: 'winSmashed' }, { hard: .3, label: 'Window, joins into one (smashed)', cutout: true, wl: 3, hosp: true, conn: 'win' }); shaped('tilePanel', 'panel', 'wallTile', { hard: 1, label: 'Wall tile facing', wl: 2, hosp: true });
+// plant room (batch C): pipes and ducts that join up on their own (see runMask / pipeBoxes / ductBoxes below). pr = pipe radius, pfam = which pipes join each other
+shaped('pipeSteel', 'pipe', 'pipeSteel', { hard: 3, label: 'Pipe, painted steel (joins up)', wl: 2, hosp: true, conn: 'pipe', pr: .1 }); shaped('pipeFire', 'pipe', 'pipeRed', { hard: 3, label: 'Pipe, red fire main (joins up)', wl: 2, hosp: true, conn: 'pipe', pr: .12 });
+shaped('pipeLagged', 'pipe', 'pipeLag', { hard: 1.5, label: 'Pipe, lagged hot water (joins up)', wl: 2, hosp: true, conn: 'pipe', pr: .15 }); shaped('pipeCopper', 'pipe', 'pipeCopper', { hard: 2, label: 'Pipe, copper medical gas (joins up)', wl: 2, hosp: true, conn: 'pipe', pr: .035, pfam: 'cu' });
+shaped('pipeValve', 'pipe', 'pipeSteel', { hard: 3, label: 'Pipe with gate valve', wl: 2, hosp: true, conn: 'pipe', pr: .1, pfit: 'valve' }); shaped('pipeGauge', 'pipe', 'pipeSteel', { hard: 3, label: 'Pipe with pressure gauge', wl: 2, hosp: true, conn: 'pipe', pr: .1, pfit: 'gauge' });
+shaped('ductRun', 'ductj', 'duct', { hard: 1.5, label: 'Duct, galvanized (joins up)', wl: 2, hosp: true, conn: 'duct' }); shaped('ductLagged', 'ductj', 'ductFoil', { hard: 1.2, label: 'Duct, foil insulated (joins up)', wl: 2, hosp: true, conn: 'duct', lag: true });
+shaped('ductGrille', 'ductj', 'duct', { hard: 1.5, label: 'Duct with supply grille', wl: 2, hosp: true, conn: 'duct', grille: true });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
@@ -121,7 +127,7 @@ export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
-export const SHAPES = { slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+export const SHAPES = { pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
@@ -159,7 +165,44 @@ function winBoxes(id, mask, axisZ, vis) { // local: glass runs along x, wall dep
     if (!Dn) { out.push([-.02, 0, -.06, 1.02, .05, 1.06, sill]); out.push([0, .05, .36, 1, .07, .64, sill]); } // sill board through the wall, nosing on both faces
     }
   return axisZ ? out.map(swapXZ) : out; }
+// 'pipe' and 'duct' runs: arms reach every pipe (same family) or duct in the six cells around. A lone piece runs along the axis it was placed on,
+// a piece with one neighbour carries straight on (into the wall or slab). Fittings come by themselves: a cast fitting where a run turns or tees,
+// a flange every third metre of straight pipe, joint flanges on ducts, a hanger to the slab when a horizontal run sits right under it.
+// mask bits: 1 -x, 2 +x, 4 -z, 8 +z, 16 -y, 32 +y, 64 hanger, 128 flange
+const D6 = [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0]], AX6 = [0, 0, 2, 2, 1, 1];
+function runMask(id, x, y, z) { const d = DEF[id], fam = d.pfam || 'st', same = d.conn === 'pipe' ? nb => nb && DEF[nb].conn === 'pipe' && (DEF[nb].pfam || 'st') === fam : nb => nb && DEF[nb].conn === 'duct'; let m = 0, n = 0;
+  D6.forEach(([dx, dy, dz], i) => { if (same(get(x + dx, y + dy, z + dz))) { m |= 1 << i; n++; } });
+  if (n === 0) m = getState(x, y, z) & 1 ? 12 : 3; else if (n === 1) m |= 1 << (Math.log2(m) ^ 1);
+  const ab = get(x, y + 1, z), str = m === 3 || m === 12; if (!(m & 48) && ab && DEF[ab].solid && !DEF[ab].conn && (!str || (m === 3 ? x : z) % 2 === 0)) m |= 64; // hangers every 2 m, and at every bend
+  if (d.conn === 'pipe' && (m === 3 || m === 12 || m === 48) && (m === 3 ? x : m === 12 ? z : y) % 3 === 0) m |= 128; return m; }
+// a box along axis ax from lo to hi, with the two cross-section ranges given for the other axes (in x, y, z order)
+const axBox = (ax, lo, hi, c, layer) => { const b = [0, 0, 0, 0, 0, 0], o = [0, 1, 2].filter(t => t !== ax); b[ax] = lo; b[ax + 3] = hi; b[o[0]] = c[0]; b[o[0] + 3] = c[1]; b[o[1]] = c[2]; b[o[1] + 3] = c[3]; if (layer) b.push(layer); return b; };
+function pipeBoxes(id, mask, vis) { const d = DEF[id], R = d.pr || .1, k = R * .62, c = .5, out = [], arms = mask & 63, straight = arms === 3 || arms === 12 || arms === 48;
+  const oct = (ax, lo, hi, g = 0, layer) => { out.push(axBox(ax, lo, hi, [c - R - g, c + R + g, c - k - g, c + k + g], layer)); if (vis) out.push(axBox(ax, lo, hi, [c - k - g, c + k + g, c - R - g, c + R + g], layer)); };
+  if (straight) oct(AX6[Math.log2(arms & -arms)], 0, 1); else for (let i = 0; i < 6; i++) if (arms & (1 << i)) oct(AX6[i], i & 1 ? c : 0, i & 1 ? 1 : c);
+  if (!vis) return out; const ax = straight ? AX6[Math.log2(arms & -arms)] : -1, fit = 'pipeFit';
+  if (!straight) { const g = R + Math.max(.025, R * .3); out.push([c - g, c - g, c - g, c + g, c + g, c + g, fit]); }
+  if (straight && (mask & 128) && !d.pfit) { oct(ax, c - .025, c + .025, Math.max(.03, R * .5), fit); }
+  if (straight && d.pfit) { const up = ax === 1 ? 2 : 1, side = ax === 0 ? 2 : 0; oct(ax, c - .15, c + .15, .04, fit); oct(ax, c - .19, c - .15, .07, fit); oct(ax, c + .15, c + .19, .07, fit); // valve body with its end flanges
+    const top = c + R + .04, post = (a0, a1, b0, b1, lo, hi, layer) => { const b = [0, 0, 0, 0, 0, 0]; b[up] = lo; b[up + 3] = hi; b[ax] = a0; b[ax + 3] = a1; b[side] = b0; b[side + 3] = b1; b.push(layer); out.push(b); };
+    if (d.pfit === 'valve') { post(c - .05, c + .05, c - .05, c + .05, top, top + .1, fit); post(c - .018, c + .018, c - .018, c + .018, top + .1, top + .26, 'hanger'); const w = .15, t = top + .22; // bonnet, stem, handwheel
+      post(c - w, c + w, c - w, c - w + .035, t, t + .03, 'valveRed'); post(c - w, c + w, c + w - .035, c + w, t, t + .03, 'valveRed'); post(c - w, c - w + .035, c - w, c + w, t, t + .03, 'valveRed'); post(c + w - .035, c + w, c - w, c + w, t, t + .03, 'valveRed'); post(c - .02, c + .02, c - w, c + w, t, t + .03, 'valveRed'); }
+    else { post(c - .015, c + .015, c - .015, c + .015, top, top + .1, 'hanger'); post(c - .1, c + .1, c - .03, c + .03, top + .1, top + .3, fit); const fz = [0, 0, 0, 0, 0, 0]; fz[up] = top + .11; fz[up + 3] = top + .29; fz[ax] = c - .09; fz[ax + 3] = c + .09; fz[side] = c + .03; fz[side + 3] = c + .034; fz.push('gaugeFace'); out.push(fz); } } // gauge dial faces sideways
+  if (mask & 64) { const ha = (arms & 3) ? 0 : 2, p = straight ? .22 : .5; out.push([...(ha === 0 ? [p - .02, c + R, c - .015, p + .02, 1, c + .015] : [c - .015, c + R, p - .02, c + .015, 1, p + .02]), 'hanger']); if (straight) oct(ha, p - .025, p + .025, .015, 'hanger'); }
+  return out; }
+function ductBoxes(id, mask, vis) { const d = DEF[id], arms = mask & 63, straight = arms === 3 || arms === 12 || arms === 48, out = [], W0 = .1, W1 = .9, H0 = .2, H1 = .8;
+  const sec = ax => ax === 0 ? [H0, H1, W0, W1] : ax === 2 ? [W0, W1, H0, H1] : [W0, W1, .2, .8], grow = (q, g) => [q[0] - g, q[1] + g, q[2] - g, q[3] + g];
+  if (straight) out.push(axBox(AX6[Math.log2(arms & -arms)], 0, 1, sec(AX6[Math.log2(arms & -arms)])));
+  else { out.push([W0, H0, W0, W1, H1, W1]); for (let i = 0; i < 6; i++) if (arms & (1 << i)) { const ax = AX6[i]; out.push(axBox(ax, i & 1 ? .5 : 0, i & 1 ? 1 : .5, sec(ax))); } }
+  if (!vis) return out;
+  for (const i of [1, 3, 5]) if (arms & (1 << i)) { const ax = AX6[i]; out.push(axBox(ax, d.lag ? .9 : .955, 1, grow(sec(ax), d.lag ? .008 : .035), d.lag ? 'foilTape' : 'ductFlange')); } // a joint at each + face, so every joint is drawn once
+  if (d.grille && straight) { if (arms & 48) out.push([.25, .25, .8, .75, .75, .815, 'grille']); else out.push([.2, H0 - .015, .2, .8, H0, .8, 'grille']); }
+  if (mask & 64) { const alongX = (arms & 3) || !(arms & 12), p = straight ? .5 : .5; // trapeze hanger: an angle under the duct, two rods up to the slab
+    if (alongX) out.push([p - .04, H0 - .05, W0 - .07, p + .04, H0, W1 + .07, 'hanger'], [p - .015, H0 - .05, W0 - .055, p + .015, 1, W0 - .025, 'hanger'], [p - .015, H0 - .05, W1 + .025, p + .015, 1, W1 + .055, 'hanger']);
+    else out.push([W0 - .07, H0 - .05, p - .04, W1 + .07, H0, p + .04, 'hanger'], [W0 - .055, H0 - .05, p - .015, W0 - .025, 1, p + .015, 'hanger'], [W1 + .025, H0 - .05, p - .015, W1 + .055, 1, p + .015, 'hanger']); }
+  return out; }
 export function connMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z), axZ = st & 1;
+  if (d.conn === 'pipe' || d.conn === 'duct') return runMask(id, x, y, z);
   if (d.conn === 'win') { const sameW = nb => nb && DEF[nb].conn === 'win'; let m = 0;
     if (axZ) { if (sameW(get(x, y, z - 1))) m |= 1; if (sameW(get(x, y, z + 1))) m |= 2; } else { if (sameW(get(x - 1, y, z))) m |= 1; if (sameW(get(x + 1, y, z))) m |= 2; }
     if (sameW(get(x, y - 1, z))) m |= 4; if (sameW(get(x, y + 1, z))) m |= 8; return m | (axZ ? 256 : 0); }
@@ -170,7 +213,7 @@ export function connMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z
   if (axZ && (isPart(W_) || isPart(E_))) { if (!N_ && isPart(S_)) m &= ~4; else if (!S_ && isPart(N_)) m &= ~8; }
   if ((m & 1) && !W_) m |= 16; if ((m & 2) && !E_) m |= 32; if ((m & 4) && !N_) m |= 64; if ((m & 8) && !S_) m |= 128; const bl = get(x, y - 1, z); if (bl && DEF[bl].conn === 'part') m |= 512; return m; }
 export function connBoxes(id, mask, vis) { const k = (id * 1024 + mask) * 2 + (vis ? 1 : 0); let r = connCache.get(k);
-  if (!r) { r = DEF[id].conn === 'win' ? winBoxes(id, mask & 15, mask & 256, vis) : partBoxes(id, mask, vis); connCache.set(k, r); } return r; }
+  if (!r) { const cn = DEF[id].conn; r = cn === 'win' ? winBoxes(id, mask & 15, mask & 256, vis) : cn === 'pipe' ? pipeBoxes(id, mask, vis) : cn === 'duct' ? ductBoxes(id, mask, vis) : partBoxes(id, mask, vis); connCache.set(k, r); } return r; }
 const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id, x, y, z), vis) : shapeBoxes(id, getState(x, y, z), vis);
 // collision boxes of the block in a cell (null for air and walk-through blocks)
 export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? cellBoxes(id, x, y, z, false) : FULL; }
