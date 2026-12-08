@@ -174,7 +174,10 @@ const dirty = new Set();
 const markDirty = (x, z) => { const cx = Math.floor(x / CS), cz = Math.floor(z / CS); dirty.add(cx + ',' + cz);
   if (x % CS === 0) dirty.add((cx - 1) + ',' + cz); if (x % CS === CS - 1) dirty.add((cx + 1) + ',' + cz); if (z % CS === 0) dirty.add(cx + ',' + (cz - 1)); if (z % CS === CS - 1) dirty.add(cx + ',' + (cz + 1)); };
 // ground beyond the town edge
-const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 900), new THREE.MeshStandardMaterial({ color: 0x4a4a2a, roughness: 1 }));
+// a ring around the plot only: under the world itself it would show through every hole dug in the ground
+const farShape = new THREE.Shape([new THREE.Vector2(-450, -450), new THREE.Vector2(450, -450), new THREE.Vector2(450, 450), new THREE.Vector2(-450, 450)]);
+farShape.holes.push(new THREE.Path([new THREE.Vector2(-W / 2, -D / 2), new THREE.Vector2(-W / 2, D / 2), new THREE.Vector2(W / 2, D / 2), new THREE.Vector2(W / 2, -D / 2)]));
+const far = new THREE.Mesh(new THREE.ShapeGeometry(farShape), new THREE.MeshStandardMaterial({ color: 0x4a4a2a, roughness: 1 }));
 far.rotation.x = -Math.PI / 2;
 far.position.set(W / 2, GY + .98, D / 2);
 far.receiveShadow = true;
