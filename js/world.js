@@ -110,7 +110,7 @@ function addDoor(x, y, z, b, sIn, style, state, num = 0, axis = 'x') { const id 
   set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); return d; }
 const deco = (type, x, y, z, ry = 0, o = {}) => decor.push({ type, x, y, z, ry, ...o });
 
-const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
+export const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
   wardrobe: ['Wardrobe', 1], nightstand: ['Nightstand', 1], vanity: ['Bathroom vanity', 1], toilet: ['Toilet', 0], tub: ['Bathtub', 0], armchair: ['Armchair', 0], coffeetable: ['Coffee table', 0], pump: ['Fuel pump', 0], dumpster: ['Dumpster', 1],
   desk: ['Office desk', 1], cardbox: ['Cardboard boxes', 1], crate2: ['Wooden crate', 1], shower: ['Shower', 0], dryer: ['Clothes dryer', 1], tote: ['Plastic storage bin', 1], mlocker: ['Metal locker', 1], safe: ['Small safe', 1], chest: ['Storage chest', 1], freezer: ['Chest freezer', 1], dishwasher: ['Dishwasher', 1], bookshelf: ['Bookshelf', 1], waterheater: ['Water heater', 0], mcrate: ['Military supply crate', 1], medcrate: ['Medical supply crate', 1], filing: ['Filing cabinet', 1], locker: ['Gun locker', 1], booth: ['Diner booth', 0], stool: ['Bar stool', 0], workbench: ['Workbench', 1] };
 export const TALL = new Set(['fridge', 'shelfunit', 'wardrobe', 'pump', 'locker', 'mlocker', 'bookshelf', 'waterheater', 'shower']);
@@ -126,7 +126,7 @@ function put(type, x, z, ry, o = {}) { const y = GY + 1, cells = [[x, y, z]]; if
 // bed: 2 x 2 cells with the min corner (xmin, zmin), head toward ry (0 = +x, PI = -x, -PI/2 = +z, PI/2 = -z)
 function bedAt(xm, zm, ry) { const org = { 0: [xm, zm], [Math.PI]: [xm + 2, zm + 2], [-Math.PI / 2]: [xm + 2, zm], [Math.PI / 2]: [xm, zm + 2] }[ry];
   const cells = [[xm, zm], [xm + 1, zm], [xm, zm + 1], [xm + 1, zm + 1]]; cells.forEach(([a, c]) => set(a, GY + 1, c, B.bed)); deco('bed', org[0], GY + 1, org[1], ry, { cells }); }
-export const letters = [];
+export const letters = [], markers = []; // markers: named points placed by templates (spawns, quest points, lights)
 const letter = (x, y, z, ry, title, text) => { deco('letter', x, y, z, ry); letters.push({ x, y, z, title, text }); };
 const decal = (kind, x, y, z, ry, w, h, o = {}) => deco('decal', x, y, z, ry, { kind, w, h, ...o });
 const LETTERS = [
@@ -199,7 +199,7 @@ function tree(x, z) { if (!inb(x, GY + 9, z)) return; const h = 4 + Math.floor(h
 const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); };
 
 export function generate() {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = 0;
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;

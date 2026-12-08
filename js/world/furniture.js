@@ -33,7 +33,7 @@ function tagTex(o) { const w = 256, h = Math.round(256 * o.h / o.w); return pxTe
 const FURN = [];
 const furnMap = new Map();
 const furnAt = (x, y, z) => furnMap.get(x + ',' + y + ',' + z);
-function furnVisual(f) { if (f.g) { scene.remove(f.g); f.g.traverse(o => o.geometry && o.geometry.dispose()); } const m = furnModel(f.type, f.idx * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null); const g = new THREE.Group(); g.add(m);
+function furnVisual(f) { if (f.g) { scene.remove(f.g); f.g.traverse(o => o.geometry && o.geometry.dispose()); } const m = furnModel(f.type, f.sd ?? f.idx * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null); const g = new THREE.Group(); g.add(m);
   if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; }
 function buildFurniture() { Wd.furniture.forEach((f, i) => { f.idx = i; furnVisual(f); f.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); }); }
 // ---- universal interactions (asset list section 24): inspect, search, clean, repair, move, rotate, dismantle, destroy ----

@@ -99,7 +99,8 @@ function streetSign(o, sd) { const g = new THREE.Group(), k = o.kind, wide = k =
   const plate = new THREE.Group(); plate.add(plateFace(false), plateFace(true)); if (k !== 'stop') boxM(w + .06, h + .06, .02, signEdge, 0, 0, -.025, plate);
   plate.position.set(0, ph - h / 2 - .05, .16); plate.rotation.z = (Wd.hash(sd, 3) - .5) * .08; g.add(plate);
   for (const dx of wide ? [-1.1, 1.1] : [0]) boxM(.08, .1, .12, signEdge, dx, ph - .25, .04, g), boxM(.08, .1, .12, signEdge, dx, ph - h + .1, .04, g); g.rotation.x = (Wd.hash(sd, 4) - .5) * .06; return g; }
-function buildDecor() { for (const o of Wd.decor) { const sd = (o.x * 7 + o.z * 13) | 0; let m;
+function buildDecor() { for (const o of Wd.decor) decorVisual(o); }
+function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((o.x * 7 + o.z * 13) | 0); let m;
   if (o.type === 'tag') { m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshStandardMaterial({ map: tagTex(o), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; }
   else if (o.type === 'post') m = signPost(o.h, sd);
   else if (o.type === 'rug') { m = rugModel(o.w, o.d, sd); m.castShadow = false; }
@@ -113,7 +114,8 @@ function buildDecor() { for (const o of Wd.decor) { const sd = (o.x * 7 + o.z * 
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; scene.add(m); } }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; scene.add(m); o.g = m; } }
+function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
   for (let i = 0; i < tops.length - 1; i++) for (const off of [-1.1, 0, 1.1]) { const a = tops[i], b = tops[i + 1], pts = [];
@@ -124,4 +126,4 @@ function buildNote() { const [x, y, z] = Wd.spawns.note; noteMesh = new THREE.Me
   speck(g, w, h, [226, 218, 196], 10); g.fillStyle = '#5a4a3a'; for (let r = 3; r < 18; r += 2) g.fillRect(2, r, 6 + (rnd() * 6 | 0), 1); }), emissive: 0x333022 }));
   noteMesh.rotation.x = -Math.PI / 2; noteMesh.rotation.z = .3; noteMesh.position.set(x, y, z); scene.add(noteMesh); }
 
-export { buildDecor, buildPoles, noteMesh, buildNote };
+export { buildDecor, decorVisual, removeDecorVisual, buildPoles, noteMesh, buildNote };

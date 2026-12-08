@@ -29,21 +29,22 @@ const signMeshes = [];
 const signBack = new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: .8, metalness: .4 }), signEdge = new THREE.MeshStandardMaterial({ color: 0x2a2826, roughness: .7, metalness: .5 });
 function signBoard(w, h, d, front, back) { const g = new THREE.Group(); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [signEdge, signEdge, signEdge, signEdge, front, back]); m.castShadow = m.receiveShadow = true; g.add(m);
   const f = .07; for (const [fw, fh, x, y] of [[w + f * 2, f, 0, h / 2 + f / 2], [w + f * 2, f, 0, -h / 2 - f / 2], [f, h, -w / 2 - f / 2, 0], [f, h, w / 2 + f / 2, 0]]) boxM(fw, fh, d + .04, signEdge, x, y, 0, g); return { g, m }; }
-function buildSigns() { for (const s of Wd.signs) { const t = signTex(s), neon = s.style === 'neon';
+function buildSigns() { for (const s of Wd.signs) signVisual(s); }
+function signVisual(s) { { if (s.g) scene.remove(s.g); const t = signTex(s), neon = s.style === 'neon';
   const front = new THREE.MeshStandardMaterial({ map: t, roughness: .9, emissive: neon ? 0xffffff : 0x000000, emissiveMap: neon ? t : null, emissiveIntensity: neon ? 1.6 : 0 });
   const d = s.pylon ? .3 : .12, { g } = signBoard(s.w, s.h, d, front, s.pylon ? front : signBack); g.position.set(s.x, s.y, s.z); g.rotation.y = s.ry;
   if (!s.pylon) g.translateZ(d / 2 + .02); // sit on the wall, not inside it
   else { boxM(.5, .25, .5, signEdge, 0, -s.h / 2 - .2, 0, g); } // collar where the board meets the pole
-  scene.add(g); signMeshes.push({ material: front }); } }
+  scene.add(g); s.g = g; signMeshes.push({ material: front }); } }
 const boxM = (w, h, d, mat, x, y, z, g) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
 const paintMat = (base, rust) => new THREE.MeshStandardMaterial({ roughness: .8, map: pxTex(16, 16, (g, w, h) => { speck(g, w, h, base, 24); for (let i = 0; i < rust * 40; i++) { g.fillStyle = rnd() < .5 ? '#6a3a22' : '#93582f'; g.fillRect(rnd() * 16 | 0, rnd() * 16 | 0, 1 + (rnd() * 3 | 0), 1 + (rnd() * 2 | 0)); } }) });
 const tireM = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 1 }), glassM = new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: .15, metalness: .5 });
 const siren = [];
 const VEHK = new Set(['van', 'ambulance', 'suv', 'bus']);
-function makeCar(c) { const g = VEHK.has(c.kind) ? vehModel(c.kind, (c.x * 31 + c.z * 17) | 0) : carModel(c.kind, (c.x * 31 + c.z * 17) | 0);
-  if (c.flip) { const f = new THREE.Group(); g.rotation.z = Math.PI; g.position.y = 2.35; f.add(g); f.position.set(c.x, GY + 1, c.z); f.rotation.y = c.ry; scene.add(f); return; }
+function makeCar(c) { const sd = c.sd ?? ((c.x * 31 + c.z * 17) | 0), g = VEHK.has(c.kind) ? vehModel(c.kind, sd) : carModel(c.kind, sd);
+  if (c.flip) { const f = new THREE.Group(); g.rotation.z = Math.PI; g.position.y = 2.35; f.add(g); f.position.set(c.x, c.y ?? GY + 1, c.z); f.rotation.y = c.ry; scene.add(f); c.g = f; return; }
   if (c.kind === 'police') { const y = g.userData.lightBarY + .07;
     const r = boxM(.5, .14, .3, new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1a1a, emissiveIntensity: 0 }), -.3, y, -.15, g), b = boxM(.5, .14, .3, new THREE.MeshStandardMaterial({ color: 0x000040, emissive: 0x2244ff, emissiveIntensity: 0 }), .3, y, -.15, g); siren.push([r, b]); }
-  g.position.set(c.x, GY + 1, c.z); g.rotation.y = c.ry; scene.add(g); }
+  g.position.set(c.x, c.y ?? GY + 1, c.z); g.rotation.y = c.ry; scene.add(g); c.g = g; }
 
-export { pxTex, speck, signMeshes, signEdge, buildSigns, boxM, paintMat, siren, makeCar };
+export { pxTex, speck, signMeshes, signEdge, buildSigns, signVisual, boxM, paintMat, siren, makeCar };

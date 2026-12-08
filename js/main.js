@@ -25,6 +25,10 @@ import { closeOv, openOv } from './ui/overlays.js';
 import { spawnPlayer } from './ui/settings.js';
 import { update } from './game/loop.js';
 import { WKEY, applySave, connectDb, deleteWorld, fitView, frame, loadIndex, loadWorldData, nameTaken, saveGame, saveIndex, takeBase } from './game/save.js';
+import * as Tpl from './world/template.js';
+import * as TplWorld from './world/tplworld.js';
+import * as Reg from './data/registry.js';
+window.__tpl = { T: Tpl, W: TplWorld, R: Reg };
 const { GY, B, DEF } = Wd;
 
 // ---------- boot ----------

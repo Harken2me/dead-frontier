@@ -19,6 +19,7 @@ import { WITEMS, addWItem, clearWItems } from './worlditems.js';
 import { animalVisual, animals, carcassVisual } from './creatures.js';
 import { toggleLight } from '../ui/input.js';
 import { clk, update } from './loop.js';
+import { paletteMap } from '../data/registry.js';
 const { B, get } = Wd;
 
 // ---------- save and continue ----------
@@ -27,7 +28,7 @@ let baseVox, baseOvl, baseDec, baseCrack, saveDb = null, saveUid = null, saving 
 function takeBase() { baseVox = Wd.vox.slice(); baseOvl = Wd.ovl.slice(); baseDec = Wd.dec.slice(); baseCrack = Wd.crack.slice(); }
 const diff = (a, b) => { const o = []; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) o.push(i, a[i]); return o; };
 function snapshot() { const sl = []; for (const s of slots) sl.push(s ? s.k : '', s ? s.n : 0);
-  return { v: 2, gv: GEN_V, t: Date.now(), mp: hooks.netSave ? hooks.netSave() : undefined, vd: diff(Wd.vox, baseVox), od: diff(Wd.ovl, baseOvl), dd: diff(Wd.dec, baseDec), kd: diff(Wd.crack, baseCrack), loot: [...Wd.loot], doors: Wd.doors.map(d => d.state),
+  return { v: 2, gv: GEN_V, bp: Wd.DEF.map(d => d.name), t: Date.now(), mp: hooks.netSave ? hooks.netSave() : undefined, vd: diff(Wd.vox, baseVox), od: diff(Wd.ovl, baseOvl), dd: diff(Wd.dec, baseDec), kd: diff(Wd.crack, baseCrack), loot: [...Wd.loot], doors: Wd.doors.map(d => d.state),
     p: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, water: P.water, sleep: P.sleep, am: P.am, mags: P.mags, xp: P.xp, lv: P.lv },
     slots: sl, sel: state.sel, clock: state.clock, day: state.day, stats: { ...stats }, qd: questDone.slice(), light: !!flash.intensity, cont: [...CONT].filter(([k]) => k[0] !== 'z').map(([k, c]) => JSON.stringify([k, c.items.map(i => [i.k, i.n])])), unl: [...unlocked], eq: P.eq, ch: P.char || null, fu: JSON.stringify(Wd.furniture.map(f => [f.cond ?? 2, f.clean ? 1 : 0, f.ry, f.cells, f === P.carry ? 1 : 0, f.tilt ? 1 : 0, f.paint ?? -1, f.locked ? 1 : 0])), dl: Wd.doors.map(d => d.locked ? 1 : 0), an: JSON.stringify(animals.map(a => [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2), Math.round(a.hp), Math.round(a.trust), a.owned ? 1 : 0, a.name, a.cmd, a.gear, a.harvested ? 2 : a.dead ? 1 : 0, a.downed ? 1 : 0, a.fed, +a.home.x.toFixed(1), +a.home.z.toFixed(1), a.hv || 0])), wi: JSON.stringify(WITEMS.map(w => [w.k, w.n, +w.x.toFixed(3), +w.y.toFixed(3), +w.z.toFixed(3), +w.ry.toFixed(2)])) }; }
 async function saveGame(manual) { if (!state.playing || P.dead || saving || !state.curWorld) return; saving = true; const s = snapshot(); let ok = false; s.wid = state.curWorld.id; s.wname = state.curWorld.name;
@@ -60,7 +61,9 @@ async function findSave() { let best = null; try { const j = localStorage.getIte
   try { if (saveDb && saveUid) { const sn = await saveDb.doc(`data/users/${saveUid}/save`).get(); if (sn.exists) { const d = JSON.parse(JSON.stringify(sn.data())); if (!best || d.t > best.t) best = d; } } } catch (_) {}
   return best && best.v >= 1 ? best : null; }
 function applySave(s) { const pairs = (arr, f) => { for (let i = 0; i < arr.length; i += 2) f(arr[i], arr[i + 1]); };
-  if (s.gv === GEN_V) { pairs(s.vd, (i, v) => { Wd.vox[i] = v; }); pairs(s.od, (i, v) => { Wd.ovl[i] = v; }); pairs(s.dd, (i, v) => { Wd.dec[i] = v; }); pairs(s.kd, (i, v) => { Wd.crack[i] = v; });
+  // block numbers in the save follow the save's own name palette (bp), so new or reordered blocks never corrupt it
+  const rm = s.bp ? paletteMap(s.bp) : null, fixK = k => typeof k === 'number' && rm ? rm[k] ?? 0 : k;
+  if (s.gv === GEN_V) { pairs(s.vd, (i, v) => { Wd.vox[i] = rm ? rm[v] ?? 0 : v; }); pairs(s.od, (i, v) => { Wd.ovl[i] = v; }); pairs(s.dd, (i, v) => { Wd.dec[i] = v; }); pairs(s.kd, (i, v) => { Wd.crack[i] = v; });
     Wd.loot.clear(); s.loot.forEach(k => Wd.loot.add(k));
     (s.dl || []).forEach((v, i) => { if (Wd.doors[i]) Wd.doors[i].locked = !!v; });
     s.doors.forEach((st, i) => { const d = Wd.doors[i]; if (!d || st === d.state) return; if (st === 'gone') { doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); scene.remove(d.g); d.state = 'gone'; } else { d.state = st; doorVisual(d); } });
@@ -68,16 +71,16 @@ function applySave(s) { const pairs = (arr, f) => { for (let i = 0; i < arr.leng
     if (s.fu) JSON.parse(s.fu).forEach(([cd, cl, ry, cells, car, tl, pt = -1, lk = 0], i) => { const f = Wd.furniture[i]; if (!f) return; f.locked = !!lk; if (cd === (f.cond ?? 2) && !cl && ry === f.ry && JSON.stringify(cells) === JSON.stringify(f.cells) && !car && !!tl === !!f.tilt && pt === (f.paint ?? -1)) return; f.paint = pt;
       f.cells.forEach(([x, y, z]) => furnMap.delete(x + ',' + y + ',' + z)); f.cond = cd; f.clean = !!cl; f.ry = ry; f.tilt = !!tl; f.cells = cells; [f.x, f.y, f.z] = centerOf(f, cells);
       if (car) { P.carry = f; furnVisual(f); } else if (cells.every(([x, y, z]) => get(x, y, z) === B.furn)) { cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); furnVisual(f); } });
-    if (s.wi) { clearWItems(); JSON.parse(s.wi).forEach(([k, n, x, y, z, ry]) => { if (ITEMS[k] || isBlock(k)) addWItem(k, n, x, y, z, ry); }); }
+    if (s.wi) { clearWItems(); JSON.parse(s.wi).forEach(([k0, n, x, y, z, ry]) => { const k = fixK(k0); if (ITEMS[k] || isBlock(k)) addWItem(k, n, x, y, z, ry); }); }
     syncFurniture(); }
   else toast('Riverside was updated, so the town starts fresh. You keep your gear.');
   if (s.an) JSON.parse(s.an).forEach(([x, y, z, hp, tr, ow, nm, cmd, gear, dead, down, fed, hx, hz, hv], i) => { const a = animals[i]; if (!a) return; a.pos.set(x, y, z); a.hp = hp; a.trust = tr; a.owned = !!ow; a.name = nm; a.cmd = cmd || 'follow'; a.gear = gear || {}; a.fed = fed || 0; a.downed = !!down; a.home.set(hx, 0, hz); if (a.gear.harness) a.maxHp = a.D.hp * 1.3; if (a.cmd !== 'follow') a.stayAt = a.pos.clone(); if (dead) { a.dead = 1; } if (dead === 2) { a.harvested = true; scene.remove(a.R.root); } else if (dead && hv) { a.hv = hv; carcassVisual(a); } if (Object.keys(a.gear).length) animalVisual(a); });
   if (hooks.netLoad) hooks.netLoad(s.mp);
   P.eq = s.eq || {}; if (s.ch) { P.char = s.ch; applyChar(); }
   const p = s.p; if (s.gv === GEN_V) P.pos.set(p.x, p.y, p.z); P.yaw = p.yaw; P.pitch = p.pitch; for (const k of ['hp', 'food', 'water', 'sleep', 'xp', 'lv']) P[k] = p[k]; P.am = p.am || { ammo: p.ammo || 0 }; P.mags = p.mags || { pistol: p.mag ?? 12 };
-  for (let i = 0; i < slots.length; i++) { const k = s.slots[i * 2], n = s.slots[i * 2 + 1]; slots[i] = k === '' || !n ? null : { k, n }; } state.sel = s.sel || 0;
+  for (let i = 0; i < slots.length; i++) { const k = fixK(s.slots[i * 2]), n = s.slots[i * 2 + 1]; slots[i] = k === '' || !n ? null : { k, n }; } state.sel = s.sel || 0;
   state.clock = s.clock; state.day = s.day; Object.assign(stats, s.stats); s.qd.forEach((v, i) => { questDone[i] = v; }); if (stats.noteRead && noteMesh) scene.remove(noteMesh);
-  CONT.clear(); (s.cont || []).forEach(j => { const [k, items] = JSON.parse(j); CONT.set(k, { items: items.map(([k2, n]) => ({ k: k2, n })) }); }); unlocked.clear(); (s.unl || []).forEach(i => unlocked.add(i));
+  CONT.clear(); (s.cont || []).forEach(j => { const [k, items] = JSON.parse(j); CONT.set(k, { items: items.map(([k2, n]) => ({ k: fixK(k2), n })) }); }); unlocked.clear(); (s.unl || []).forEach(i => unlocked.add(i));
   if ((s.v || 1) < 2 && !countOf('flashlight')) give('flashlight', 1, true); if (s.light && countOf('flashlight')) toggleLight(); drawHotbar(); drawQuest(); addXP(0); drawBars(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 function frame() { const dt = Math.min(clk.getDelta(), .05); update(dt); composer.render(); }
