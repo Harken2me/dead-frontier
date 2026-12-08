@@ -3,7 +3,7 @@
 import '../game/tasks.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
-import { furnModel } from '../props.js';
+import { furnModel, HOSP_VARIANTS, hospVariant } from '../props.js';
 import { state } from '../core/state.js';
 import { $, isTouch, rnd } from '../core/util.js';
 import { scene } from '../core/render.js';
@@ -33,12 +33,12 @@ function tagTex(o) { const w = 256, h = Math.round(256 * o.h / o.w); return pxTe
 const FURN = [];
 const furnMap = new Map();
 const furnAt = (x, y, z) => furnMap.get(x + ',' + y + ',' + z);
-function furnVisual(f) { if (f.g) { scene.remove(f.g); f.g.traverse(o => o.geometry && o.geometry.dispose()); } const m = furnModel(f.type, f.sd ?? f.idx * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null); const g = new THREE.Group(); g.add(m);
+function furnVisual(f) { if (f.g) { scene.remove(f.g); f.g.traverse(o => o.geometry && o.geometry.dispose()); } const m = furnModel(f.type, f.sd ?? f.idx * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null, f.v); const g = new THREE.Group(); g.add(m);
   if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; }
 function buildFurniture() { Wd.furniture.forEach((f, i) => { f.idx = i; furnVisual(f); f.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); }); }
 // ---- universal interactions (asset list section 24): inspect, search, clean, repair, move, rotate, dismantle, destroy ----
 const PAINTS = [['Off-white', [226, 220, 204]], ['Sage green', [120, 146, 108]], ['Navy', [60, 78, 116]], ['Barn red', [150, 56, 46]], ['Mustard', [204, 166, 72]], ['Charcoal', [70, 70, 72]]];
-const MAT = { shower: 'ceramic', dryer: 'metal', mlocker: 'metal', safe: 'metal', freezer: 'metal', dishwasher: 'metal', waterheater: 'metal', tote: 'fabric', cardbox: 'fabric', desk: 'metal', filing: 'metal', locker: 'metal', stool: 'metal', booth: 'fabric', fridge: 'metal', stove: 'metal', washer: 'metal', tv: 'metal', pump: 'metal', dumpster: 'metal', toilet: 'ceramic', tub: 'ceramic', vanity: 'ceramic', couch: 'fabric', armchair: 'fabric' };
+const MAT = { hospbed: 'metal', otable: 'metal', ivstand: 'metal', ochair: 'fabric', vchair: 'fabric', chartrack: 'metal', medcart: 'metal', crashcart: 'metal', linencart: 'fabric', wheelchair: 'metal', gurney: 'metal', barricade: 'metal', shower: 'ceramic', dryer: 'metal', mlocker: 'metal', safe: 'metal', freezer: 'metal', dishwasher: 'metal', waterheater: 'metal', tote: 'fabric', cardbox: 'fabric', desk: 'metal', filing: 'metal', locker: 'metal', stool: 'metal', booth: 'fabric', fridge: 'metal', stove: 'metal', washer: 'metal', tv: 'metal', pump: 'metal', dumpster: 'metal', toilet: 'ceramic', tub: 'ceramic', vanity: 'ceramic', couch: 'fabric', armchair: 'fabric' };
 const matOf = f => MAT[f.type] || 'wood';
 const FIXED = new Set(['pump']);
 const MATK = { metal: 'scrap', wood: B.planks, fabric: 'cloth', ceramic: 'scrap' }, MATN = { metal: 'Metal', wood: 'Wood', fabric: 'Fabric and wood', ceramic: 'Porcelain' };
@@ -59,6 +59,8 @@ const PRY_T = { safe: 9, locker: 5, mlocker: 4, chest: 3.5 };
 function actionsFor(f) { const c = f.cond ?? 2, rc = repairCost(f), A = [];
   if (f.box) A.push(f.locked ? { id: 'search', label: 'Pry open', hint: countOf('crowbar') ? `Use your crowbar · about ${PRY_T[f.type] || 3} s, noisy` : 'Locked. Needs a crowbar', ok: !!countOf('crowbar') } : { id: 'search', label: 'Search', hint: 'See what is inside' });
   if (SEATS.has(f.type)) A.push({ id: 'sit', label: 'Sit', hint: 'Rest a while' });
+  if (state.studio && HOSP_VARIANTS[f.type]) { const L = HOSP_VARIANTS[f.type], cur = hospVariant(f.type, f.sd ?? f.idx * 37 + 5, f.v); A.unshift({ id: 'look', label: 'Change look', hint: `${L[cur]} → ${L[(cur + 1) % L.length]}` }); }
+  if (state.studio) A.unshift({ id: 'wear', label: 'Change condition', hint: `${Wd.COND_NAMES[c]} → ${Wd.COND_NAMES[(c + 1) % 5]}` });
   A.push({ id: 'paint', label: 'Paint', hint: countOf('paint') ? `Uses 1 paint can · ${PAINTS[((f.paint ?? -1) + 1) % PAINTS.length][0]}` : 'Needs a paint can', ok: !!countOf('paint') && matOf(f) !== 'ceramic' });
   A.push({ id: 'clean', label: 'Clean', hint: f.clean ? 'Already clean' : 'Uses 1 cloth rag', ok: !f.clean && countOf('cloth') >= 1 });
   const rt = REP_TOOLS[matOf(f)], rtool = !rt.length || haveAny(rt); A.push({ id: 'repair', label: 'Repair', hint: c === 0 ? 'Already pristine' : `${Wd.COND_NAMES[c]} → ${Wd.COND_NAMES[c - 1]} · ${rc.n} ${itemLabel(rc.k)}${rt.length ? ' + ' + orList(rt) : ''}`, ok: c > 0 && countOf(rc.k) >= rc.n && !!rtool });
@@ -76,6 +78,8 @@ function doAction(id) { const f = state.actF; if (!f) return; closeOv('actOv'); 
   const fAt = new THREE.Vector3(f.x, f.y + .7, f.z);
   if (id === 'search' && f.locked) { startTask({ label: `Prying the ${f.name.toLowerCase()} open…`, dur: PRY_T[f.type] || 3, anim: 'pry', tool: 'crowbar', skill: 'str', at: fAt, done: () => { f.locked = false; sfx.brk(); burst(fAt, 0x8a8a84, 8); toast('Pried the ' + f.name.toLowerCase() + ' open'); noiseAt(14); container('f' + f.idx, LOOT[f.type] ? f.type : 'shelf', 1 + Math.floor(rnd() * 3)); openLoot('f' + f.idx, f.name); } }); return; }
   if (id === 'sit') { sitOn(f); return; }
+  if (id === 'look') { const L = HOSP_VARIANTS[f.type]; f.v = (hospVariant(f.type, f.sd ?? f.idx * 37 + 5, f.v) + 1) % L.length; furnVisual(f); sfx.click(); toast(L[f.v]); openActions(f); return; }
+  if (id === 'wear') { f.cond = ((f.cond ?? 2) + 1) % 5; furnVisual(f); sfx.click(); toast(Wd.COND_NAMES[f.cond]); openActions(f); return; }
   if (id === 'paint') { startTask({ label: 'Painting…', dur: 3.5, anim: 'hands', tool: 'paint', at: fAt, col: 0xc8c0a8, done: () => { removeItem('paint', 1); f.paint = ((f.paint ?? -1) + 1) % PAINTS.length; furnVisual(f); sfx.place(); toast(`Painted it ${PAINTS[f.paint][0].toLowerCase()}`); addXP(2); } }); return; }
   if (id === 'search') { container('f' + f.idx, LOOT[f.type] ? f.type : 'shelf', 1 + Math.floor(rnd() * 3)); openLoot('f' + f.idx, f.name); return; }
   if (id === 'clean') { startTask({ label: 'Cleaning…', dur: 2.5, anim: 'hands', tool: 'cloth', at: fAt, col: 0xb0a890, done: () => { removeItem('cloth', 1); f.clean = true; furnVisual(f); sfx.place(); toast(`Cleaned the ${f.name.toLowerCase()}`); } }); return; }
@@ -85,7 +89,7 @@ function doAction(id) { const f = state.actF; if (!f) return; closeOv('actOv'); 
   if (id === 'move') { P.carry = f; f.home = f.cells; clearFurnCells(f); f.tilt = false; furnVisual(f); toast(isTouch ? 'USE to set it down · ↻ to turn it' : 'E to set it down · R to turn it'); return; }
   if (id === 'dismantle') { const tl = hasTool(f), big = /wardrobe|fridge|couch|bookshelf|locker|dumpster|safe|freezer|tub|shower|washer|dryer/.test(f.type); startTask({ label: `Taking the ${f.name.toLowerCase()} apart…`, dur: big ? 7 : 4.5, anim: matOf(f) === 'fabric' ? 'cut' : 'work', tool: tl, skill: 'str', at: fAt, col: matOf(f) === 'metal' ? 0x8a8a84 : 0x8a6a44, done: () => { if (f.gone) return; burst(new THREE.Vector3(f.x, f.y + .5, f.z), blockColor(B.planks), 14); sfx.brk(); breakFurn(f, true); addXP(3); } }); } }
 // sitting: chairs, couches, booths, stools, toilets. Any movement stands you up.
-const SEATS = new Set(['chair', 'couch', 'armchair', 'booth', 'stool', 'toilet']);
+const SEATS = new Set(['vchair', 'ochair', 'wheelchair', 'chair', 'couch', 'armchair', 'booth', 'stool', 'toilet']);
 function sitOn(f) { if (f.tilt) { toast('Set it upright first (Rotate)'); return; } P.sit = { f, from: P.pos.clone(), seat: new THREE.Vector3(f.x, f.y, f.z), eye: f.type === 'stool' ? 1.35 : 1.12 }; P.vel.set(0, 0, 0); toast(isTouch ? 'Resting. Move to stand up' : 'Resting. Move to stand up'); }
 function standUp() { if (!P.sit) return; P.pos.copy(P.sit.from); P.sit = null; }
 // footprints follow the world rules: tall pieces take 2 cells up, long pieces 2 cells along their model x

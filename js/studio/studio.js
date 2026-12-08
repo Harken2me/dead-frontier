@@ -15,7 +15,7 @@ import { drawHotbar } from '../ui/icons.js';
 import { iconURL } from '../ui/bag.js';
 import { ITEMS, isBlock, itemLabel } from '../data/items.js';
 import { P } from '../game/player.js';
-import { furnVisual } from '../world/furniture.js';
+import { furnVisual, furnMap } from '../world/furniture.js';
 import { toast } from '../ui/hud.js';
 import { openOv, closeOv } from '../ui/overlays.js';
 import { applyTime } from '../game/survival.js';
@@ -32,7 +32,7 @@ const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
 export const STUDIO = Wd.BOOT;
-if (STUDIO) window.__bt = BT; // test hook // the open project's boot settings, or null in normal play
+if (STUDIO) window.__bt = { ...BT }; // test hook // the open project's boot settings, or null in normal play
 export const PRESETS = [
   { k: 'room', name: 'Room', W: 32, H: 48, D: 32, GY: 16, note: '32 × 32 m · 31 m tall · 16 m below ground' },
   { k: 'building', name: 'Building', W: 64, H: 96, D: 64, GY: 32, note: '64 × 64 m · 63 m tall · 32 m below ground' },
@@ -313,7 +313,7 @@ hooks.toolPlace = k => { if (state.studio && k === 'st_door') { removeDoor(); re
 // ---------- Hospital tab: every hospital piece in one place, grouped ----------
 const doorIcons = new Map();
 function doorIcon(st) { if (!doorIcons.has(st)) { let u = ''; try { const m = doorModel(st, 7, 1, 0, false); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} doorIcons.set(st, u); } return doorIcons.get(st); }
-export const HOSP = { furniture: [], decor: [], lights: [], decals: [], items: [] }; // filled by the hospital pack files as pieces are added
+export const HOSP = { furniture: Wd.HOSP_FURN, decor: [], lights: [], decals: [], items: [] }; // filled by the hospital pack files as pieces are added
 function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) => { if (list.length) out.push({ head, note, ...extra }, ...list); };
   const blocks = DEF.map((d, id) => ({ id, d })).filter(({ d }) => d.hosp && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   sec('Blocks', 'Floors, walls, ceilings, windows and structure. They come in abandoned; paint wear 0 with the wear brush for the repaired look.', blocks);
@@ -323,3 +323,11 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
   sec('Furniture', 'Goes straight into your hands to set down. R turns it.', HOSP.furniture.filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) })));
   for (const g of ['decor', 'lights', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
   return out; }
+
+// place a piece of furniture directly (templates, tests and scripted scenes): cells like world put(), min corner at (x, y, z)
+export function putFurn(type, x, y, z, ry = 0, o = {}) { const cells = [[x, y, z]]; if (Wd.TALL.has(type)) cells.push([x, y + 1, z]); const alongZ = Math.abs(Math.sin(ry)) > .5;
+  if (Wd.LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (Wd.SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
+  if (cells.some(([a, b, c]) => Wd.get(a, b, c) !== 0 && Wd.get(a, b, c) !== B.plant)) return null;
+  const xs = cells.map(c => c[0]), zs = cells.map(c => c[2]); const f = { type, cells, ry, x: (Math.min(...xs) + Math.max(...xs) + 1) / 2, y, z: (Math.min(...zs) + Math.max(...zs) + 1) / 2, name: Wd.FNAME[type][0], box: !!Wd.FNAME[type][1], cond: o.cond ?? 2, tilt: false, locked: !!o.locked, sd: o.sd ?? ((Math.random() * 1e6) | 0), idx: Wd.furniture.length };
+  if (o.v !== undefined) f.v = o.v; cells.forEach(([a, b, c]) => { Wd.set(a, b, c, B.furn); furnMap.set(a + ',' + b + ',' + c, f); markDirty(a, c); }); Wd.furniture.push(f); furnVisual(f); return f; }
+if (STUDIO) window.__bt.putFurn = putFurn;

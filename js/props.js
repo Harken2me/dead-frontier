@@ -285,7 +285,7 @@ function boxModel(nx, ny, nz, boxes, seed, o = {}) {
     if (k.fade) w = mix(w, [150, 146, 136], k.fade * (o.clean ? .4 : 1)); return w; }, nx / 32, 0, nz / 32);
 }
 const WOOD = [104, 74, 48], DWOOD = [70, 50, 34], APPL = [198, 192, 178], STEEL = [140, 142, 140], DARK = [32, 30, 30], GLASS = [40, 52, 56];
-export function furnModel(type, seed, cond = 2, clean = false, tint = null) { const bm = (nx, ny, nz, b, sd, o = {}) => boxModel(nx, ny, nz, b, sd, { ...o, cond, clean, tint });
+export function furnModel(type, seed, cond = 2, clean = false, tint = null, v) { const bm = (nx, ny, nz, b, sd, o = {}) => boxModel(nx, ny, nz, b, sd, { ...o, cond, clean, tint });
   const r = k => h3(seed, k, 11); const fab = [[96, 110, 82], [120, 84, 60], [86, 92, 112], [140, 118, 86]][Math.floor(r(1) * 4)];
   switch (type) {
     case 'fridge': return bm(16, 31, 15, [[0, 0, 0, 15, 30, 13, APPL], [0, 20, 14, 15, 20, 14, mul(APPL, .7)], [1, 0, 14, 14, 19, 14, APPL], [1, 21, 14, 14, 30, 14, APPL],
@@ -342,7 +342,7 @@ export function furnModel(type, seed, cond = 2, clean = false, tint = null) { co
         [2, 16, 2, 7, 19, 6, [150, 46, 36]], [3, 20, 3, 6, 20, 5, [40, 40, 40]], [24, 16, 3, 29, 17, 9, [70, 72, 74]], [25, 18, 5, 28, 21, 6, [70, 72, 74]], [12, 16, 6, 20, 16, 7, STEEL], [11, 16, 6, 12, 17, 7, [160, 40, 30]], [4, 6, 3, 10, 9, 10, [60, 88, 120]], [18, 6, 2, 26, 8, 11, [150, 120, 80]]];
       return bm(32, 22, 14, b, seed, { rust: .7, dirtY: 5 }); }
     case 'shelfunit': return bm(16, 30, 8, [[0, 0, 0, 15, 29, 7, DWOOD], [1, 1, 1, 14, 28, 7, null], [1, 9, 1, 14, 9, 7, DWOOD], [1, 19, 1, 14, 19, 7, DWOOD], [2, 10, 2, 4, 15, 6, [140, 60, 44]], [5, 10, 2, 6, 14, 6, [70, 90, 110]], [9, 20, 2, 13, 21, 6, [190, 180, 160]], [3, 1, 2, 7, 4, 6, [150, 120, 80]]], seed);
-    default: return extraFurn(type, seed, cond, clean, tint);
+    default: return extraFurn(type, seed, cond, clean, tint, v);
   }
 }
 export function rugModel(w, d, seed) { const c = [[120, 60, 50], [70, 80, 96], [118, 100, 64]][Math.floor(h3(seed, 2, 2) * 3)];
@@ -401,7 +401,7 @@ export function smallProp(type, seed, cond = 2) { const r = k => h3(seed, k, 21)
 // ---- asset list batch 3: storage, appliances, building damage, kitchen clutter, street objects ----
 const CARD = [166, 128, 84], TAPE = [200, 176, 128], OLIVE = [84, 92, 58], WHT = [212, 208, 196], RED2 = [160, 40, 34], CHROME = [176, 178, 176], COPPER = [170, 100, 60], POLE = [96, 98, 96], CONC = [150, 148, 140];
 const BOOKC = [[120, 40, 34], [52, 70, 100], [70, 90, 56], [150, 120, 70], [90, 60, 80], [196, 186, 150], [40, 40, 44], [160, 90, 40]];
-function extraFurn(type, seed, cond, clean, tint) { const r = k => h3(seed, k, 13); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond, clean, tint });
+function extraFurn(type, seed, cond, clean, tint, v) { const r = k => h3(seed, k, 13); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond, clean, tint });
   switch (type) {
     case 'cardbox': { const wet = r(1) < .35, open = r(2) < .4, three = r(3) < .5, b = [[0, 0, 0, 15, 9, 13, CARD], [0, 9, 6, 15, 9, 7, TAPE], [4, 4, 14, 8, 6, 14, [222, 216, 200]], [0, 0, 14, 15, 9, 14, mul(CARD, .94)], [4, 4, 14, 8, 6, 14, [222, 216, 200]]];
       if (wet) b.push([0, 0, 0, 15, 3, 14, mul(CARD, .72)]);
@@ -438,6 +438,7 @@ function extraFurn(type, seed, cond, clean, tint) { const r = k => h3(seed, k, 1
       if (br) b.push([1, 2, 15, 14, 20, 15, null], [2, 2, 3, 14, 2, 14, [190, 180, 150]]); if (h3(seed, 3, 3) < .5) b.push([1, 2, 1, 1, 10, 6, [70, 90, 60]]); return bm(16, 34, 16, b, { rust: .4, dirtY: 6 }); }
     case 'dryer': return bm(16, 16, 15, [[0, 0, 0, 15, 15, 13, APPL], [0, 13, 0, 15, 15, 2, mul(APPL, .9)], [3, 2, 14, 12, 11, 14, mul(APPL, .92)], [4, 3, 14, 11, 10, 14, [70, 70, 72]], [10, 13, 14, 11, 14, 14, DARK], [3, 13, 14, 5, 14, 14, DARK]], { rust: .7, dirtY: 3 });
     case 'medcrate': return bm(16, 12, 15, [[0, 0, 0, 15, 10, 13, [210, 206, 196]], [0, 11, 0, 15, 11, 13, [196, 192, 182]], [7, 2, 14, 8, 9, 14, RED2], [4, 5, 14, 11, 6, 14, RED2], [2, 9, 14, 3, 10, 14, STEEL], [12, 9, 14, 13, 10, 14, STEEL], [6, 11, 5, 9, 11, 8, RED2]], { rust: .1, dirtY: 3 });
+    default: return hospFurn(type, seed, cond, clean, tint, v);
   } }
 function extraProp(type, seed, cond) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PL = [220, 214, 198], FOODC = [[120, 90, 50], [86, 100, 50], [70, 56, 40], [150, 120, 60]];
@@ -623,3 +624,103 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
       [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];
     m = bm(8, 27, 8, b); g.add(m); }
   g.userData.kind = kind; return g; }
+
+// ================= HOSPITAL FURNITURE =================
+// Box models at 1/16 m like the rest of the furniture. Variants (rails up/down, stripped, blood, overturned...) are a
+// setting on the placed piece (f.v), so changing a model later updates every copy that was placed.
+export const HOSP_VARIANTS = { hospbed: ['Rails up', 'Rails down', 'Stripped', 'Blood-stained', 'Head raised'], wheelchair: ['Upright', 'Overturned', 'Folded'], crashcart: ['Drawers shut', 'Drawers spilled'],
+  gurney: ['Made up', 'Stained sheet', 'Bare'], medcart: ['Closed', 'Ransacked'], ochair: ['Upright', 'Tipped over'], linencart: ['Full', 'Spilled'], bedcab: ['Closed', 'Drawer open'], vchair: ['Teal vinyl', 'Brown vinyl'] };
+export const hospVariant = (type, seed, v) => { const L = HOSP_VARIANTS[type]; if (!L) return 0; if (v !== undefined && v !== null) return ((v % L.length) + L.length) % L.length; return Math.floor(h3(seed, 9, 31) * L.length); };
+const H_HF = [178, 180, 176], H_CHR = [190, 192, 192], H_RUB = [40, 40, 40], H_SHEET = [212, 208, 194], H_LAM = [196, 184, 160], H_HG = [118, 122, 124], H_BLD = [92, 24, 20], H_BLD2 = [64, 22, 20], H_TEAL = [64, 112, 116];
+const ring = (b, cx, cy, rad, x0, x1, col) => { for (let a = 0; a < 48; a++) { const t = a / 48 * Math.PI * 2, z = Math.round(cx + Math.cos(t) * rad), y = Math.round(cy + Math.sin(t) * rad); b.push([x0, y, z, x1, y, z, col]); } };
+const caster = (b, x, z) => b.push([x, 0, z, x + 1, 1, z + 1, H_RUB], [x, 2, z, x + 1, 2, z + 1, H_CHR]);
+function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k, 17), v = hospVariant(type, seed, v0); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .25, ...o, cond, clean, tint });
+  switch (type) {
+    case 'hospbed': { const b = [], MAT = r(1) < .5 ? [86, 112, 136] : [92, 124, 104];
+      for (const [x, z] of [[2, 2], [28, 2], [2, 12], [28, 12]]) caster(b, x, z);
+      b.push([1, 3, 2, 30, 4, 13, H_HG], [3, 3, 4, 28, 3, 11, mul(H_HG, .8)], [6, 4, 6, 7, 7, 9, H_CHR], [24, 4, 6, 25, 7, 9, H_CHR], [1, 8, 1, 30, 8, 14, H_HF]); // base, lift columns, deck
+      b.push([0, 3, 0, 1, 18, 15, mul(H_HF, .96)], [0, 18, 0, 1, 18, 15, H_HG], [0, 6, 2, 0, 15, 13, mul(H_HF, 1.04)]); // headboard
+      b.push([30, 3, 0, 31, 14, 15, mul(H_HF, .96)], [30, 14, 0, 31, 14, 15, H_HG], [31, 9, 5, 31, 12, 10, [214, 210, 196]], [31, 12, 6, 31, 12, 9, H_CHR]); // footboard and chart holder
+      const raised = v === 4, top = raised ? 0 : 11;
+      if (raised) { for (let i = 0; i < 10; i++) b.push([2 + i, 9, 2, 2 + i, 11 + Math.round((10 - i) * .7), 13, MAT]); b.push([12, 9, 2, 29, 11, 13, MAT]); }
+      else b.push([2, 9, 2, 29, 11, 13, MAT]);
+      if (v !== 2) { if (!raised) b.push([2, 11, 2, 29, 11, 13, H_SHEET], [2, 12, 4, 6, 13, 11, mul(H_SHEET, 1.03)], [17, 12, 2, 25, 12, 13, [138, 158, 176]], [17, 10, 1, 25, 12, 1, [138, 158, 176]]);
+        else { for (let i = 0; i < 10; i++) b.push([2 + i, 11 + Math.round((10 - i) * .7), 2, 2 + i, 11 + Math.round((10 - i) * .7), 13, H_SHEET]); b.push([12, 11, 2, 29, 11, 13, H_SHEET], [3, 18, 4, 5, 18, 11, mul(H_SHEET, 1.03)], [17, 12, 2, 25, 12, 13, [138, 158, 176]]); } }
+      else b.push([8, 11, 6, 10, 11, 8, [70, 90, 110]], [20, 11, 4, 22, 11, 5, mul(MAT, .8)]); // stripped: a stain and a split in the vinyl
+      if (v === 3) { b.push([10, 12, 4, 17, 12, 11, H_BLD], [12, 12, 3, 15, 12, 12, H_BLD2], [14, 11, 13, 16, 11, 13, H_BLD], [15, 8, 14, 15, 10, 14, H_BLD2], [11, 12, 9, 12, 12, 12, H_BLD2]); }
+      const railY = v === 1 ? 5 : 12, railTop = v === 1 ? 8 : 16; // side rails, half length, up or folded down
+      for (const z of [0, 15]) { b.push([6, railTop, z, 24, railTop, z, H_HF], [6, railY, z, 24, railY, z, H_HF]); for (const x of [6, 12, 18, 24]) b.push([x, railY, z, x, railTop, z, H_HF]); b.push([14, railY + 1, z, 16, railY + 2, z, [60, 96, 128]]); }
+      if (v !== 1) b.push([19, 9, -0, 19, 11, 0, [50, 50, 52]]);
+      return bm(32, 19, 16, b, { rust: .2, dirtY: 4 }); }
+    case 'bedcab': { const b = [[2, 0, 2, 13, 13, 13, H_LAM], [1, 14, 1, 14, 14, 14, [150, 152, 150]], [3, 9, 14, 12, 12, 14, mul(H_LAM, 1.05)], [6, 10, 15, 9, 10, 15, H_CHR], [3, 1, 14, 12, 8, 14, mul(H_LAM, 1.05)], [10, 4, 15, 10, 6, 15, H_CHR], [2, 0, 2, 13, 0, 13, H_HG]];
+      if (v === 1) b.push([3, 9, 14, 12, 12, 18, mul(H_LAM, 1.05)], [4, 10, 15, 11, 12, 17, [40, 34, 28]], [6, 11, 16, 7, 12, 16, [220, 220, 214]], [8, 11, 15, 9, 11, 17, [150, 40, 30]], [6, 10, 19, 9, 10, 19, H_CHR]);
+      b.push([3, 15, 3, 5, 18, 5, [210, 214, 218]], [3, 18, 3, 5, 18, 5, null], [9, 15, 8, 13, 17, 12, [120, 150, 186]], [10, 18, 9, 12, 18, 11, [236, 236, 230]]); // plastic cup, tissue box
+      return bm(16, 19, 20, b, { rust: .1, dirtY: 3 }); }
+    case 'otable': { const b = [[0, 0, 6, 15, 1, 9, H_HG], [1, 2, 7, 2, 12, 8, H_CHR], [0, 12, 6, 3, 12, 9, H_HG], [0, 13, 1, 15, 14, 14, H_LAM], [0, 13, 1, 15, 13, 14, mul(H_LAM, .85)]];
+      caster(b, 0, 6); caster(b, 14, 6); caster(b, 0, 9); caster(b, 14, 9);
+      b.push([3, 15, 3, 7, 15, 6, [176, 166, 120]], [4, 15, 4, 6, 15, 5, null], [10, 15, 7, 11, 18, 8, [214, 216, 220]], [11, 15, 9, 14, 16, 12, [196, 198, 200]], [11, 16, 10, 13, 16, 11, null]); // kidney dish, cup, tray
+      return bm(16, 19, 16, b, { rust: .3 }); }
+    case 'vchair': { const V = v ? [104, 70, 50] : H_TEAL, W2 = [150, 112, 74]; const b = [[3, 0, 3, 3, 6, 3, H_CHR], [12, 0, 3, 12, 6, 3, H_CHR], [3, 0, 12, 3, 6, 12, H_CHR], [12, 0, 12, 12, 6, 12, H_CHR],
+        [3, 6, 3, 12, 8, 12, V], [3, 9, 2, 12, 17, 4, V], [2, 10, 4, 2, 11, 12, W2], [13, 10, 4, 13, 11, 12, W2], [2, 7, 11, 2, 9, 11, H_CHR], [13, 7, 11, 13, 9, 11, H_CHR], [2, 7, 4, 2, 9, 4, H_CHR], [13, 7, 4, 13, 9, 4, H_CHR]];
+      if (r(3) < .6) b.push([6, 8, 6, 9, 8, 9, [206, 182, 92]], [7, 8, 5, 8, 8, 10, [190, 168, 84]]); // split seat, foam showing
+      return bm(16, 18, 16, b, { rust: .3 }); }
+    case 'ivstand': { const b = [[2, 1, 7, 13, 1, 8, H_CHR], [7, 1, 2, 8, 1, 13, H_CHR], [7, 2, 7, 8, 30, 8, H_CHR], [4, 30, 7, 11, 30, 8, H_CHR], [4, 29, 7, 4, 29, 8, H_CHR], [11, 29, 7, 11, 29, 8, H_CHR]];
+      caster(b, 2, 7); caster(b, 12, 7); caster(b, 7, 2); caster(b, 7, 12);
+      const full = r(2), lvl = 22 + Math.round(full * 4); b.push([9, 22, 6, 12, 28, 9, [200, 214, 220], 1], [9, 22, 6, 12, Math.min(27, lvl - 1), 9, [214, 196, 120], 1], [10, 29, 7, 11, 29, 8, [220, 220, 220]], [10, 20, 7, 11, 21, 8, [220, 220, 220]]);
+      for (let y = 6; y < 20; y++) b.push([11 + (y % 3 === 0 ? 1 : 0), y, 8, 11 + (y % 3 === 0 ? 1 : 0), y, 8, [226, 230, 230]]); // drip line hanging loose
+      b.push([8, 14, 5, 11, 18, 10, [210, 210, 204]], [9, 15, 10, 10, 17, 10, [26, 30, 28]], [8, 13, 7, 8, 14, 8, H_HG]); // infusion pump with a dead screen
+      return bm(16, 31, 16, b, { rust: .3, dirtY: 2 }); }
+    case 'nstation': case 'nscorner': { const corner = type === 'nscorner', TOP = [152, 150, 144], STR = [70, 118, 120], KICK = [46, 44, 42];
+      const b = [[0, 0, 10, 15, 17, 14, H_LAM], [0, 18, 8, 15, 18, 15, TOP], [0, 9, 15, 15, 10, 15, STR], [0, 0, 15, 15, 1, 15, KICK], [0, 11, 0, 15, 12, 9, TOP], [0, 0, 0, 15, 10, 1, mul(H_LAM, .9)], [14, 0, 1, 15, 10, 9, mul(H_LAM, .9)]];
+      if (corner) b.push([10, 0, 0, 14, 17, 9, H_LAM], [8, 18, 0, 15, 18, 9, TOP], [15, 9, 0, 15, 10, 9, STR], [15, 0, 0, 15, 1, 9, KICK]);
+      if (r(2) < .6 && !corner) b.push([3, 13, 3, 9, 13, 5, [40, 40, 42]], [5, 14, 4, 7, 15, 4, [40, 40, 42]], [2, 16, 3, 10, 21, 4, [34, 34, 36]], [3, 17, 4, 9, 20, 4, [22, 26, 28], 1], [3, 13, 6, 9, 13, 8, [56, 56, 58]]); // monitor and keyboard
+      if (r(3) < .7) b.push([10, 13, 2, 14, 13, 7, [226, 222, 208]], [11, 13, 3, 14, 13, 8, [214, 208, 190]], [12, 14, 4, 14, 14, 6, [200, 196, 180]]); // charts and loose paper
+      if (r(4) < .4) b.push([1, 13, 6, 3, 14, 8, [50, 50, 50]], [1, 15, 6, 3, 15, 7, [60, 60, 60]]); // desk phone
+      if (r(5) < .3) b.push([4, 19, 9, 8, 19, 13, [226, 222, 208]], [5, 19, 10, 7, 19, 12, H_BLD2]); // bloody form on the ledge
+      return bm(16, 22, 16, b, { rust: .15, dirtY: 3 }); }
+    case 'ochair': { const F = [[52, 60, 84], [60, 60, 62], [90, 50, 46]][Math.floor(r(1) * 3)]; const b = [];
+      for (const [x, z] of [[2, 7], [13, 7], [7, 2], [7, 13], [4, 4]]) b.push([Math.min(x, 7), 1, Math.min(z, 7), Math.max(x, 8), 1, Math.max(z, 8), [40, 40, 42]], [x, 0, z, x, 0, z, H_RUB]);
+      b.push([7, 2, 7, 8, 7, 8, H_CHR], [3, 7, 3, 12, 8, 12, F], [3, 9, 2, 12, 18, 3, F], [4, 10, 3, 11, 17, 3, mul(F, .8)], [7, 7, 2, 8, 9, 3, [40, 40, 42]], [2, 10, 5, 3, 10, 10, [40, 40, 42]], [12, 10, 5, 13, 10, 10, [40, 40, 42]], [2, 8, 7, 2, 9, 8, [40, 40, 42]], [13, 8, 7, 13, 9, 8, [40, 40, 42]]);
+      if (r(2) < .5) b.push([5, 8, 6, 8, 8, 9, [190, 176, 120]]); const m = bm(16, 19, 16, b, { rust: .1 });
+      if (v === 1) { const g = new THREE.Group(); m.rotation.x = -Math.PI / 2; m.position.set(0, .2, .45); g.add(m); return g; } return m; }
+    case 'chartrack': { const b = [[1, 0, 4, 14, 0, 11, H_HG], [1, 0, 4, 1, 20, 11, H_HG], [14, 0, 4, 14, 20, 11, H_HG], [1, 20, 4, 14, 20, 11, H_HG], [1, 0, 11, 14, 20, 11, mul(H_HG, .9)]];
+      for (const y of [5, 10, 15]) b.push([1, y, 4, 14, y, 11, H_HG]);
+      const BC = [[150, 50, 40], [50, 84, 140], [70, 120, 70], [200, 170, 60], [120, 120, 124]]; for (const y of [1, 6, 11, 16]) for (let x = 2; x < 14; x += 2) if (r(x * 3 + y) < .75) { const c = BC[Math.floor(r(x + y * 7) * 5)], hh = 2 + Math.floor(r(x * 5 + y) * 2); b.push([x, y, 5, x + 1, y + hh, 10, c], [x, y + hh, 9, x + 1, y + hh, 9, [220, 216, 200]]); }
+      if (r(9) < .6) b.push([2, 0, 13, 5, 0, 15, [216, 210, 190]], [8, 0, 12, 10, 1, 15, BC[1]]); // a binder on the floor
+      return bm(16, 21, 16, b, { rust: .4 }); }
+    case 'medcart': { const BODY = [[72, 104, 140], [180, 182, 178], [96, 120, 104]][Math.floor(r(1) * 3)], b = [[1, 2, 2, 14, 15, 13, BODY], [0, 16, 1, 15, 16, 14, [150, 152, 150]], [0, 17, 1, 15, 17, 1, H_HG], [0, 17, 14, 15, 17, 14, H_HG], [0, 17, 1, 0, 17, 14, H_HG], [15, 17, 1, 15, 17, 14, H_HG],
+        [-1, 10, 4, -1, 12, 11, H_CHR], [-1, 10, 4, 0, 10, 4, H_CHR], [-1, 10, 11, 0, 10, 11, H_CHR]];
+      caster(b, 2, 2); caster(b, 12, 2); caster(b, 2, 12); caster(b, 12, 12);
+      for (let row = 0; row < 4; row++) for (let col = 0; col < 3; col++) { const y = 3 + row * 3, x = 2 + col * 4, open = v === 1 && r(row * 3 + col + 20) < .45;
+        b.push([x, y, 14, x + 3, y + 2, open ? 18 : 14, mul(BODY, 1.08)], [x + 1, y + 1, open ? 19 : 15, x + 2, y + 1, open ? 19 : 15, H_CHR]); if (open) b.push([x, y + 1, 15, x + 3, y + 2, 17, [30, 30, 32]], [x + 1, y + 2, 16, x + 1, y + 2, 16, [230, 230, 220]]); }
+      b.push([13, 13, 14, 13, 14, 14, [196, 160, 60]]); if (v === 1) b.push([3, 17, 4, 6, 17, 6, [220, 220, 214]], [9, 17, 8, 10, 18, 9, [200, 120, 50]]);
+      return bm(16, 18, 20, b, { rust: .2, dirtY: 3 }); }
+    case 'crashcart': { const RED3 = [168, 44, 38], b = [[1, 2, 2, 14, 15, 13, RED3], [0, 16, 1, 15, 16, 14, [60, 60, 62]], [-1, 10, 4, -1, 12, 11, H_CHR], [-1, 10, 4, 0, 10, 4, H_CHR], [-1, 10, 11, 0, 10, 11, H_CHR]];
+      caster(b, 2, 2); caster(b, 12, 2); caster(b, 2, 12); caster(b, 12, 12);
+      const sp = v === 1; for (let i = 0; i < 5; i++) { const y = 3 + i * 2 + (i > 2 ? i - 2 : 0), h = i > 2 ? 2 : 1, open = sp && (i === 1 || i === 3);
+        b.push([2, y, 14, 13, y + h, open ? 19 : 14, mul(RED3, 1.1)], [6, y + h, open ? 20 : 15, 9, y + h, open ? 20 : 15, [210, 210, 206]]); if (open) b.push([3, y + 1, 15, 12, y + h, 18, [24, 22, 22]], [4, y + h, 16, 6, y + h, 17, [220, 220, 214]], [9, y + h, 15, 11, y + h, 16, [90, 150, 200]]); }
+      b.push([2, 17, 3, 11, 21, 11, [150, 150, 146]], [3, 19, 11, 10, 21, 11, [26, 30, 30]], [4, 20, 11, 6, 20, 11, [60, 140, 90]], [12, 17, 4, 14, 20, 6, [60, 60, 62]], [12, 17, 8, 14, 20, 10, [60, 60, 62]]); // defibrillator and paddles
+      b.push([15, 3, 9, 16, 13, 12, [70, 110, 70]], [15, 14, 10, 16, 15, 11, H_CHR], [15, 2, 9, 16, 2, 12, H_CHR]); // oxygen bottle on the side
+      if (sp) b.push([3, 0, 18, 5, 0, 21, [220, 220, 214]], [8, 0, 20, 9, 0, 22, [90, 150, 200]], [11, 0, 17, 12, 0, 18, [230, 230, 222]]); // supplies on the floor
+      return bm(18, 22, 23, b, { rust: .25, dirtY: 3 }); }
+    case 'linencart': { const BAG = r(1) < .5 ? [96, 120, 150] : [180, 176, 164], b = [[1, 2, 1, 14, 2, 14, H_CHR], [1, 2, 1, 1, 17, 1, H_CHR], [14, 2, 1, 14, 17, 1, H_CHR], [1, 2, 14, 1, 17, 14, H_CHR], [14, 2, 14, 14, 17, 14, H_CHR], [1, 17, 1, 14, 17, 14, H_CHR], [2, 4, 2, 13, 16, 13, BAG], [3, 15, 3, 12, 16, 12, H_SHEET]];
+      caster(b, 1, 1); caster(b, 13, 1); caster(b, 1, 13); caster(b, 13, 13); b.push([4, 16, 4, 10, 17, 10, mul(H_SHEET, 1.03)]);
+      if (v === 1) b.push([5, 0, 15, 13, 1, 22, H_SHEET], [7, 1, 17, 11, 1, 20, mul(H_SHEET, .9)], [6, 12, 14, 9, 16, 16, H_SHEET], [9, 0, 19, 11, 0, 21, H_BLD2]);
+      return bm(16, 18, 23, b, { rust: .3 }); }
+    case 'wheelchair': { const SL = [40, 44, 52], b = []; ring(b, 8, 7, 6.5, 0, 0, [44, 44, 44]); ring(b, 8, 7, 5.5, 1, 1, H_CHR); ring(b, 8, 7, 6.5, 15, 15, [44, 44, 44]); ring(b, 8, 7, 5.5, 14, 14, H_CHR);
+      b.push([0, 7, 8, 15, 7, 8, H_CHR], [2, 7, 2, 13, 7, 13, H_CHR], [2, 8, 3, 13, 8, 12, SL], [2, 9, 12, 13, 17, 12, SL], [2, 8, 12, 2, 19, 13, H_CHR], [13, 8, 12, 13, 19, 13, H_CHR], [2, 18, 13, 2, 18, 15, H_RUB], [13, 18, 13, 13, 18, 15, H_RUB],
+        [2, 11, 4, 2, 11, 11, H_CHR], [13, 11, 4, 13, 11, 11, H_CHR], [2, 8, 4, 2, 11, 4, H_CHR], [13, 8, 4, 13, 11, 4, H_CHR], [3, 1, 0, 4, 7, 1, H_CHR], [11, 1, 0, 12, 7, 1, H_CHR], [3, 1, -2, 5, 1, 0, [60, 60, 60]], [10, 1, -2, 12, 1, 0, [60, 60, 60]], [3, 0, 2, 4, 2, 3, H_RUB], [11, 0, 2, 12, 2, 3, H_RUB]);
+      if (v === 2) b.splice(0, b.length, [0, 0, 6, 15, 1, 10, [44, 44, 44]], [1, 2, 7, 14, 14, 9, H_CHR], [3, 3, 7, 12, 13, 8, SL], [0, 1, 5, 15, 13, 5, [44, 44, 44]], [0, 1, 11, 15, 13, 11, [44, 44, 44]]);
+      const m = bm(16, 20, 17, b, { rust: .3 }); if (v === 1) { const g = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.set(.55, 0, 0); g.add(m); return g; } return m; }
+    case 'gurney': { const b = [], PAD = [56, 74, 96]; for (const [x, z] of [[2, 3], [28, 3], [2, 11], [28, 11]]) { caster(b, x, z); b.push([x, 3, z, x + 1, 9, z + 1, H_CHR]); }
+      b.push([1, 10, 2, 30, 10, 13, H_CHR], [2, 11, 3, 29, 12, 12, PAD], [1, 10, 1, 30, 10, 1, H_CHR], [1, 10, 14, 30, 10, 14, H_CHR], [3, 4, 4, 28, 4, 11, mul(H_HG, .9)], [0, 12, 4, 0, 15, 11, H_CHR], [31, 12, 4, 31, 15, 11, H_CHR]);
+      if (v !== 2) b.push([2, 13, 3, 29, 13, 12, H_SHEET], [2, 14, 5, 6, 15, 10, H_SHEET], [3, 11, 2, 26, 12, 2, mul(H_SHEET, .95)], [3, 11, 13, 26, 12, 13, mul(H_SHEET, .95)]);
+      if (v === 1) b.push([12, 13, 5, 20, 13, 11, H_BLD], [15, 13, 3, 18, 13, 6, H_BLD2], [16, 9, 13, 17, 12, 13, H_BLD2]);
+      for (const x of [8, 22]) b.push([x, 13, 1, x, 16, 1, H_CHR], [x, 13, 14, x, 16, 14, H_CHR]); b.push([8, 16, 1, 22, 16, 1, H_CHR], [8, 16, 14, 22, 16, 14, H_CHR]);
+      return bm(32, 17, 16, b, { rust: .25, dirtY: 3 }); }
+    case 'barricade': { const b = [[0, 0, 2, 31, 15, 3, H_HF], [1, 1, 4, 30, 14, 6, [86, 112, 136]], [0, 0, 1, 31, 0, 6, H_HG], [0, 15, 1, 31, 15, 4, H_HG]]; // a bed on its side, mattress toward you
+      b.push([2, 0, 7, 12, 13, 14, H_LAM], [3, 2, 15, 11, 11, 15, mul(H_LAM, 1.05)], [14, 0, 8, 26, 1, 14, H_CHR], [16, 1, 9, 17, 9, 10, H_CHR], [23, 1, 9, 24, 9, 10, H_CHR], [15, 9, 8, 25, 10, 13, [40, 44, 52]]); // cabinet and a wheelchair wedged in
+      for (const [x0, y0] of [[0, 4], [12, 9], [20, 3]]) b.push([x0, y0, 7, x0 + 10, y0 + 1, 7, [126, 96, 64]]); // planks nailed across
+      b.push([28, 0, 8, 31, 3, 12, [150, 140, 120]], [27, 4, 9, 30, 6, 11, [70, 66, 60]]); // boxes stuffed in the gap
+      return bm(32, 16, 16, b, { rust: .5, dirtY: 4 }); }
+  } }
