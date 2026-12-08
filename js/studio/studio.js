@@ -128,7 +128,8 @@ export async function studioBoot() { state.studio = true; state.enemies = false;
 
 // studio bar: name, position, quick toggles
 function drawStudioBar() { $('stPlay').textContent = playtesting() ? 'Stop test' : 'Play'; $('stPlay').classList.toggle('on', playtesting()); $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
-export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip = false; P.vel.set(0, 0, 0); drawStudioBar(); toast(v ? 'Flying · Space up, C down' : 'Walking'); }
+state.onDoubleJump = () => toggleFly();
+export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip = false; P.vel.set(0, 0, 0); drawStudioBar(); toast(v ? 'Flying · Space up, C down · double jump to land' : 'Walking'); }
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;

@@ -38,6 +38,10 @@ addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT')
   if (e.code === 'KeyC' && !state.fly) setCrouch(!state.crouch); if (e.code === 'KeyV') quickMelee(); if (e.code === 'KeyX') swapWeapon(); if (e.code === 'KeyJ') openJournal(); if (e.code === 'KeyE') interact(); if (e.code === 'KeyR') reload(); if (e.code === 'KeyF') toggleLight(); if (e.code === 'Tab') { e.preventDefault(); openInv(state.invTab === 'craft' ? 'bag' : state.invTab); } if (e.code === 'KeyK') openCraft();
   if (e.code === 'KeyQ') dropItem(e.shiftKey); });
 addEventListener('keyup', e => { keys[e.code] = false; });
+// Developer Studio: two quick jumps turn flying on or off (keyboard Space or the touch jump button)
+let lastJump = 0;
+function jumpTap() { if (!state.studio || state.playtest || !state.playing) return; const t = performance.now(); if (t - lastJump < 350) { lastJump = 0; state.onDoubleJump?.(); } else lastJump = t; }
+addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) jumpTap(); });
 addEventListener('wheel', e => { if (!state.playing || state.paused) return; state.sel = (state.sel + (e.deltaY > 0 ? 1 : 8)) % 9; drawHotbar(); });
 canvas.addEventListener('mousedown', e => { if (isTouch || !state.playing) return; if (!document.pointerLockElement) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} return; }
   if (e.button === 0) { state.mouseL = true; attack(0, true); } if (e.button === 2) { if (isGun(cur()?.k)) state.aiming = true; else if (!useItem()) placeBlock(); } });
@@ -73,7 +77,7 @@ const tbtn = (id, down, up) => { const el = $(id); el.addEventListener('pointerd
   const u = e => { el.classList.remove('on'); up && up(); }; el.addEventListener('pointerup', u); el.addEventListener('pointercancel', u); el.addEventListener('pointerleave', u); };
 tbtn('tAtk', () => { if (state.useHere) { state.holdAtk = false; interact(); return; } state.holdAtk = true; attack(0, true); }, () => { state.holdAtk = false; });
 tbtn('tPlace', () => { aim(); if (!useItem()) placeBlock(); });
-tbtn('tJump', () => { keys.Space = true; }, () => { keys.Space = false; });
+tbtn('tJump', () => { keys.Space = true; jumpTap(); }, () => { keys.Space = false; });
 tbtn('tAim', () => { setAimLock(!state.aimLock); });
 tbtn('tMelee', () => quickMelee());
 tbtn('tSwap', () => swapWeapon());
