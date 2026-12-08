@@ -157,7 +157,39 @@ export function carModel(kind, seed) {
 // ================= DOORS =================
 // Door leaf 1 m wide (local +z from the hinge), 2 m tall, built at 1/16 m. outSign: which local x side faces the street.
 const DPAINT = [[84, 102, 84], [126, 58, 46], [170, 164, 148], [68, 82, 100], [96, 72, 52], [64, 92, 96]];
-export function doorModel(style, seed, outSign = 1, num = 0, isBoarded = false) {
+// hospital doors: ward (veneer, narrow vision panel, kick plate, lever), fire (steel, wired glass, push bar, closer arm),
+// swing (one leaf of a pair of ward double doors: tall kick plates, push plates, big vision panel), stall (restroom partition door)
+export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door' };
+function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k => h3(seed, k, 3), outX = outSign > 0 ? 5 : 0, inX = outSign > 0 ? 0 : 5, outLeaf = outSign > 0 ? 4 : 1, inLeaf = outSign > 0 ? 1 : 4;
+  const VENEER = [[172, 132, 88], [150, 112, 74], [184, 160, 120]][Math.floor(r(1) * 3)], FIRE = [[118, 52, 42], [112, 120, 112], [84, 98, 112]][Math.floor(r(1) * 3)], LAM = [190, 180, 158], SS = [176, 178, 176];
+  const bloody = r(6) < .35, hx = 3 + r(7) * 8, hy = 12 + r(8) * 8;
+  function cell(x, y, z) { const lo = style === 'stall' ? 4 : 0, hi = style === 'stall' ? 28 : 31;
+    if (y < lo || y > hi) return null;
+    if (boarded && x === outX) { const b1 = Math.abs(y - (2 * z + 1)) < 3.2, b2 = Math.abs(y - (31 - 2 * z)) < 3.2, b3 = y >= 20 && y <= 23; if (b1 || b2 || b3) return mix([138, 108, 74], [104, 80, 56], h3(x, y, z, seed) * .7); return null; }
+    const out = x === outX, inn = x === inX;
+    if (out || inn) { // hardware on the faces
+      if (style === 'ward' && y === 15 && z >= 10 && z <= 13) return SS; if (style === 'ward' && y === 14 && z === 13) return SS;
+      if (style === 'fire' && inn && y >= 14 && y <= 15 && z >= 2 && z <= 13) return y === 15 ? [196, 198, 196] : [60, 60, 60];
+      if (style === 'fire' && out && y === 15 && z >= 11 && z <= 13) return SS; if (style === 'fire' && out && y >= 30 && z >= 2 && z <= 8) return [44, 44, 46];
+      if (style === 'swing' && y >= 14 && y <= 18 && z >= 10 && z <= 12) return SS; if (style === 'stall' && inn && y === 16 && z >= 11 && z <= 13) return [150, 150, 150];
+      if (style === 'ward' && out && num && y >= 27 && y <= 28 && z >= 6 && z <= 9) return [40, 70, 110];
+      if (style === 'fire' && out && y === 27 && z >= 5 && z <= 10) return [214, 210, 200];
+      return null; }
+    if (style === 'stall' && (x === 1 || x === 4)) return null; // thin laminate partition door
+    const edge = z <= 0 || z >= 15 || y <= lo || y >= hi;
+    // vision panels (glass, material 1) and their frames
+    const win = style === 'ward' ? (z >= 9 && z <= 11 && y >= 17 && y <= 26) : style === 'fire' ? (z >= 4 && z <= 11 && y >= 18 && y <= 25) : style === 'swing' ? (z >= 3 && z <= 12 && y >= 16 && y <= 26) : false;
+    const winF = style === 'ward' ? (z >= 8 && z <= 12 && y >= 16 && y <= 27) : style === 'fire' ? (z >= 3 && z <= 12 && y >= 17 && y <= 26) : style === 'swing' ? (z >= 2 && z <= 13 && y >= 15 && y <= 27) : false;
+    if (win) { if (x !== 2 && x !== 3) return null; if (r(9) < .3 && h3(x, y, z, seed + 4) < .5) return null; if (style === 'fire' && ((y + z) % 3 === 0)) return [70, 74, 74]; return [60, 72, 76, 1]; }
+    if (winF && (x === outLeaf || x === inLeaf)) return [150, 152, 148];
+    const kick = (style === 'ward' && y <= 6) || (style === 'swing' && y <= 10); if (kick && (x === outLeaf || x === inLeaf)) return weather(SS, x, y, z, seed, { rust: .1, dirtY: 5 });
+    if (style === 'swing' && y >= 13 && y <= 19 && z >= 9 && z <= 13 && (x === outLeaf || x === inLeaf)) return [184, 186, 184];
+    const base = style === 'fire' ? FIRE : style === 'stall' ? LAM : VENEER; let c = weather(edge ? mul(base, .82) : base, x, y, z, seed, { rust: style === 'fire' ? .4 : 0, dirtY: 6 });
+    if (style !== 'fire' && style !== 'stall' && (x === outLeaf || x === inLeaf) && !edge) c = mul(c, .96 + Math.sin(y * 1.7 + z * .3) * .04); // veneer grain
+    if (bloody && x === outLeaf && Math.abs(z - hx) < 2.2 && Math.abs(y - hy) < 2.8 && h3(x, y, z, seed + 8) < .65) return [86, 24, 20];
+    return c; }
+  return voxMesh(6, 32, 16, S, cell, 3 * S, 0, 0); }
+export function doorModel(style, seed, outSign = 1, num = 0, isBoarded = false) { if (HOSP_DOORS[style]) return hospDoor(style, seed, outSign, num, isBoarded);
   const S = 1 / 16, NX = 6, NY = 32, NZ = 16; // x: 0..5, leaf at x 2..3
   const r = k => h3(seed, k, 3); const paint = style === 'motel' ? [[52, 96, 98], [118, 48, 44]][Math.floor(r(1) * 2)] : DPAINT[Math.floor(r(1) * DPAINT.length)];
   const glass = style === 'glass', boarded = isBoarded || style === 'boarded', shattered = glass && r(2) < .6; const ix = r(3) * 10 + 3, iy = 10 + r(4) * 14;

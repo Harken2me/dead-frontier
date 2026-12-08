@@ -88,6 +88,94 @@ T.steel = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { co
   if (v > .74 && w > .5) return r() < .5 ? noisy([92, 56, 36], 18, .5) : noisy([58, 58, 60], 12, .5); if (v > .7 && w > .42) return [c[0] - 26, c[1] - 26, c[2] - 24];
   if ((y + Math.floor(n[x] * 6)) % 23 === 0 && r() < .5) return [c[0] + 18, c[1] + 18, c[2] + 18]; return c; }); };
 
+// ================= HOSPITAL PACK: floors, walls, windows, structure =================
+// Base materials only, close to new: the decay comes from the wear layer (blocks default to "abandoned"), so the
+// repaired look is the same block with its wear removed.
+const H = {};
+const blend = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+// vinyl composition tile, 4 x 4 tiles of 25 cm: chips of a second colour, slightly different batches, bevelled seams, heel scuffs
+H.vinyl = (base, chipA, chipB) => { const n = vnoise(8), tint = Array.from({ length: 16 }, () => (r() - .5) * 10); const scuffs = Array.from({ length: 3 }, () => [r() * 64, r() * 64, (r() - .5) * 1.4, 4 + r() * 6]);
+  return img((x, y) => { const tx = x % 16, ty = y % 16; if (tx === 15 || ty === 15) return blend(base, [96, 92, 84], .45); const t = tint[(y >> 4) * 4 + (x >> 4)];
+    let c = noisy([base[0] + t, base[1] + t, base[2] + t * .8], 8, n[y * S + x]); if (tx === 0 || ty === 0) c = shade(c, 1.04);
+    const k = r(); if (k < .07) c = blend(c, chipA, .55); else if (k < .1) c = blend(c, chipB, .5);
+    for (const [sx, sy, sl, len] of scuffs) { const dx = x - sx, dy = y - sy; if (Math.abs(dy - dx * sl) < .7 && dx >= 0 && dx < len) c = shade(c, .72); }
+    return c; }); };
+// terrazzo: cement matrix full of marble chips, brass divider strips on a 50 cm grid
+H.terrazzo = () => { const n = vnoise(16), chips = [[226, 222, 210], [120, 116, 108], [40, 38, 38], [150, 92, 70], [196, 186, 160], [96, 110, 104]];
+  const d = img((x, y) => { if (x % 32 === 0 || y % 32 === 0) return noisy([176, 146, 82], 18, r()); return noisy([170, 166, 154], 10, n[y * S + x]); });
+  for (let i = 0; i < 260; i++) { const cx = 1 + Math.floor(r() * 62), cy = 1 + Math.floor(r() * 62), c = chips[Math.floor(r() * chips.length)], w = r() < .7 ? 1 : 2, h = r() < .6 ? 1 : 2;
+    for (let yy = cy; yy < Math.min(63, cy + h); yy++) for (let xx = cx; xx < Math.min(63, cx + w); xx++) { if (xx % 32 === 0 || yy % 32 === 0) continue; const j = (yy * S + xx) * 4; const v = (r() - .5) * 16; d[j] = cl(c[0] + v); d[j + 1] = cl(c[1] + v); d[j + 2] = cl(c[2] + v); } }
+  return d; };
+// sealed concrete: troweled, glossy patches of sealer, a saw-cut control joint along one edge, pinholes
+H.sealed = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { if (y === 63) return [92, 90, 86]; if (y === 62) return [120, 118, 112];
+  let c = noisy([146, 144, 138], 12, n[y * S + x] * .7 + m[y * S + x] * .3); const sw = Math.sin(Math.hypot(x - 20, y - 70) * .45 + n[y * S + x] * 3); if (sw > .93) c = shade(c, 1.07);
+  if (m[y * S + x] > .66) c = blend(c, [170, 168, 160], .25); if (r() < .012) c = shade(c, .7); return c; }); };
+// raised-stud rubber flooring (ambulance bays, ER): slate blue-grey, studs lit from the top left
+H.rubber = () => { const n = vnoise(8); return img((x, y) => { const base = noisy([62, 66, 72], 6, n[y * S + x]); const row = Math.floor(y / 8), ox = row % 2 ? 4 : 0;
+  const cx = Math.floor((x + ox) / 8) * 8 + 4 - ox, cy = row * 8 + 4, dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy);
+  if (d < 2.6) return shade(base, 1.12 + (-dx - dy) * .05); if (d < 3.3) return shade(base, (dx + dy) > 0 ? .72 : 1.05); return base; }); };
+// small square ceramic tile (morgue, wash rooms): 8 per metre, grey grout that has darkened
+H.smallTile = (base = [204, 206, 200], grout = [118, 120, 116], drain = false) => { const n = vnoise(8), tint = Array.from({ length: 64 }, () => (r() - .5) * 8);
+  return img((x, y) => { if (drain) { const d = Math.hypot(x - 31.5, y - 31.5); if (d < 10) { const ring = d > 8.6, hole = !ring && ((Math.floor(x / 2) + Math.floor(y / 2)) % 2 === 0) && d < 8;
+      return ring ? noisy([150, 150, 146], 12, r()) : hole ? [22, 22, 22] : noisy([126, 124, 120], 18, r()); } if (d < 13) { const k = .78 + (d - 10) * .06; const c = x % 8 === 7 || y % 8 === 7 ? grout : base; return shade(c, k); } }
+    if (x % 8 === 7 || y % 8 === 7) return noisy(grout, 8, n[y * S + x]); const t = tint[(y >> 3) * 8 + (x >> 3)]; let c = noisy([base[0] + t, base[1] + t, base[2] + t], 6, n[y * S + x]);
+    if (x % 8 === 0 || y % 8 === 0) c = shade(c, 1.05); return c; }); };
+// painted drywall: eggshell paint over drywall, faint roller stipple and a taped joint every 1.2 m (here at the block edge)
+H.drywall = (base) => { const n = vnoise(16), m = vnoise(32); return img((x, y) => { let c = noisy(base, 6, n[y * S + x] * .5 + m[y * S + x] * .5); if (x < 3) c = shade(c, 1.025);
+  if ((x * 7 + y * 3) % 11 === 0 && r() < .4) c = shade(c, .975); return c; }); };
+// ceramic wall tile: 4 x 4 glazed tiles, glaze highlight along the top-left, a cracked tile and a chipped corner
+H.wallTile = (base = [214, 216, 210]) => { const n = vnoise(8), cracked = 5 + Math.floor(r() * 6); return img((x, y) => { const tx = x % 16, ty = y % 16, ti = (y >> 4) * 4 + (x >> 4);
+  if (tx === 15 || ty === 15) return noisy([150, 148, 140], 10, n[y * S + x]); if (ti === 9 && tx > 11 && ty < 4 && tx - 11 > ty) return [138, 132, 122];
+  let c = noisy(base, 5, n[y * S + x]); if (tx === 0 || ty === 0) c = shade(c, 1.06); if (tx === 14 || ty === 14) c = shade(c, .93); if (tx + ty === 6 && tx < 5) c = shade(c, 1.08);
+  if (ti === cracked && Math.abs(ty - (tx * .7 + 3)) < .6) c = [96, 94, 90]; return c; }); };
+// wainscot: the bottom metre of a corridor wall: pale green upper wall, a beige vinyl handrail at 90 cm on steel brackets,
+// a scuffed darker crash panel below it and a black rubber cove base
+H.wainscot = (upper) => { const n = vnoise(16); return img((x, y) => {
+  if (y < 4) return noisy(upper, 6, n[y * S + x]);
+  if (y < 11) { const top = y === 4, bot = y === 10; const c = noisy([186, 168, 132], 6, n[y * S + x]); return top ? shade(c, 1.15) : bot ? shade(c, .7) : y === 5 ? shade(c, 1.08) : c; }
+  if (y === 11 && (x % 32 > 13 && x % 32 < 18)) return [104, 106, 104]; if (y === 12 && (x % 32 > 14 && x % 32 < 17)) return [88, 90, 88];
+  if (y < 56) { let c = noisy([128, 146, 132], 7, n[y * S + x]); if (y === 11) c = shade(c, .78); if ((x * 13 + y * 7) % 37 === 0) c = shade(c, .86); if (y > 44 && r() < .05) c = shade(c, .8); return c; }
+  if (y === 56) return [84, 80, 74]; return noisy([42, 40, 38], 6, r()); }); };
+// exterior precast concrete panel: sandy aggregate, caulked joints along two edges, streaks under the joint
+H.extPanel = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { if (x < 2 || y < 2) return x < 1 || y < 1 ? [58, 56, 52] : [92, 88, 82];
+  let c = noisy([170, 162, 146], 14, n[y * S + x] * .6 + m[y * S + x] * .4); if (r() < .06) c = shade(c, r() < .5 ? .8 : 1.1); const st = Math.sin(x * 1.7 + n[x] * 4); if (st > .85 && y < 30 + n[x] * 30) c = shade(c, .9); return c; }); };
+// glass block: 4 x 4 blocks in mortar, rippled pale sea-green glass that catches light in rings
+H.glassBlock = () => img((x, y) => { const tx = x % 16, ty = y % 16; if (tx < 1 || ty < 1 || tx > 14 || ty > 14) return noisy([150, 148, 140], 10, r());
+  const d = Math.hypot(tx - 7.5, ty - 7.5), w = Math.sin(d * 1.6) * .5 + .5, edge = tx < 3 || ty < 3 ? 1.1 : tx > 12 || ty > 12 ? .82 : 1; return shade(blend([112, 142, 138], [178, 204, 196], w * .7), edge); });
+// concrete column: smooth painted concrete with steel corner guards up to 1.2 m, form-tie plugs
+H.column = () => { const n = vnoise(8); return img((x, y) => { if (x < 3 || x > 60) { const c = noisy([156, 158, 158], 10, r()); return x === 2 || x === 61 ? shade(c, .7) : c; }
+  if ((x === 16 || x === 47) && (y === 20 || y === 52)) return [96, 94, 90]; return noisy([178, 176, 168], 8, n[y * S + x]); }); };
+// red oxide primed steel (beams), worn through to rust
+H.primer = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const v = n[y * S + x], w = m[y * S + x]; if (v > .72 && w > .5) return noisy([96, 52, 30], 16, r());
+  const c = noisy([132, 60, 44], 10, w); return v > .66 ? shade(c, .85) : c; }); };
+// galvanized duct: spangled zinc, raised seams every 50 cm, screw heads
+H.duct = () => { const n = vnoise(16), m = vnoise(8); return img((x, y) => { if (x % 32 === 0) return [196, 200, 202]; if (x % 32 === 1) return [104, 108, 110]; if ((x % 32 === 3 || x % 32 === 29) && y % 16 === 8) return [80, 82, 84];
+  const sp = Math.floor(n[y * S + x] * 6) / 6; return noisy([150 + sp * 30, 154 + sp * 30, 156 + sp * 28], 6, m[y * S + x]); }); };
+// painted ceiling grid (T-bar) for the missing-tile gap
+H.tbar = () => img((x, y) => noisy([190, 188, 180], 8, r()));
+// broken ceiling tile: holes punched through (cut out), water rings, sagging corner
+H.ceilBroken = (base) => { const n = vnoise(8); return img((x, y) => { const i = (y * S + x) * 4; const gx = x % 32, gy = y % 32;
+  if (gx > 1 && gy > 1 && n[y * S + x] > .68 && !(gx === 31 || gy === 31)) return [0, 0, 0, 0];
+  const c = [base[i], base[i + 1], base[i + 2]], d = Math.hypot(x - 44, y - 20); if (d < 14 && Math.abs(d - 11) < 1.2) return shade(c, .62); if (d < 11) return blend(c, [168, 140, 96], .28); return c; }); };
+// tar and gravel roof
+H.roofGravel = () => { const n = vnoise(8); return img((x, y) => { if (r() < .45) { const k = r(); return k < .3 ? [150, 146, 138] : k < .6 ? [112, 108, 102] : k < .85 ? [86, 82, 78] : [174, 166, 150]; }
+  const c = noisy([52, 50, 50], 10, n[y * S + x]); return n[y * S + x] > .72 ? shade(c, .7) : c; }); };
+// aluminium hospital window: dark glass with a hint of sky up top, frosted lower light below the transom
+H.metalWindow = () => img((x, y) => { const fr = x < 4 || x > 59 || y < 4 || y > 59 || (y >= 40 && y <= 43); if (fr) { const c = noisy([150, 152, 150], 10, r()); return x === 3 || y === 3 || y === 43 ? shade(c, .7) : x === 0 || y === 0 ? shade(c, 1.1) : c; }
+  if (y > 43) return noisy([150, 162, 166], 6, r()); const t = y / 40; return blend([96, 112, 124], [26, 32, 38], t * .9 + (x - y) * .004); });
+// wired safety glass in a steel frame (thin pane): clear glass with a 12 mm wire grid, cut out where clear
+H.wiredGlass = (broken = false) => { const n = vnoise(8); return img((x, y) => { if (x < 3 || x > 60 || y < 3 || y > 60) { const c = noisy([118, 128, 122], 10, r()); return x === 2 || y === 2 || x === 61 || y === 61 ? shade(c, .7) : c; }
+  if (broken && Math.hypot(x - 36, y - 30) < 9 + n[y * S + x] * 14) return ((x + 1) % 5 === 0 || (y + 2) % 5 === 0) && r() < .7 ? [70, 72, 72] : [0, 0, 0, 0];
+  if ((x + 1) % 5 === 0 || (y + 2) % 5 === 0) return [88, 92, 92, 255]; if (n[y * S + x] > .78 && r() < .5) return [150, 160, 156]; return [0, 0, 0, 0]; }); };
+// interior observation window (thin pane): thick painted frame, clear glass with smears, one crack
+H.obsWindow = (broken = false) => { const n = vnoise(8); return img((x, y) => { if (x < 5 || x > 58 || y < 5 || y > 58) { const c = noisy([168, 174, 166], 8, r()); return x === 4 || y === 4 || x === 59 || y === 59 ? shade(c, .65) : c; }
+  if (broken) { const jag = 8 + Math.sin(x * 1.3) * 3 + Math.sin(y * .9) * 3; const ex = Math.min(x - 5, 58 - x, y - 5, 58 - y); return ex < jag * .5 ? (r() < .7 ? [120, 138, 140, 255] : [0, 0, 0, 0]) : [0, 0, 0, 0]; }
+  if (Math.abs((y - 10) - (x - 20) * 1.6) < .6 && x > 20 && x < 40) return [196, 206, 206]; if (n[y * S + x] > .8 && r() < .35) return [160, 170, 168]; return [0, 0, 0, 0]; }); };
+// lift doors, two blocks tall: brushed steel leaves meeting in the middle, jamb, header with the dead floor indicator
+H.elev = (part, open) => { return img((x, y) => { if (x < 4 || x > 59) return noisy([70, 72, 74], 8, r()); if (part === 'high' && y < 10) { if (y > 2 && y < 8 && x > 26 && x < 38) return x % 4 === 0 ? [40, 20, 18] : [24, 22, 22]; return noisy([92, 94, 96], 8, r()); }
+  const gap = open ? 12 : 0, cx = 31.5; if (Math.abs(x - cx) < gap) return part === 'low' && y > 58 ? [30, 28, 26] : noisy([14, 14, 16], 4, r());
+  if (Math.abs(x - cx) < gap + 1) return [40, 42, 44]; const c = noisy([168, 170, 172], 10, ((x * 13) % 7) / 7); return part === 'low' && y > 60 ? shade(c, .6) : c; }); };
 export async function buildTextures(load) {
   const layers = [], names = {}; const add = (name, data) => { names[name] = layers.length; layers.push(data); };
   const fromFile = async (name, file) => add(name, await load(file));
@@ -106,6 +194,12 @@ export async function buildTextures(load) {
   add('gravel', T.gravel()); add('hazard', T.hazard()); add('tile', T.tile()); add('carpet', T.carpet()); add('asphaltSide', T.asphaltSide()); add('shelf', T.shelf()); add('counter', T.counter()); add('door', T.door()); add('wallpaper', T.wallpaper()); add('bars', T.bars()); add('plaster', T.plaster());
   add('plant0', T.plant(0)); add('plant1', T.plant(1)); add('plant2', T.plant(2));
   seed = 7311; add('ceilTile', T.ceilTile()); add('steel', T.steel());
+  seed = 9001; add('vinylWhite', H.vinyl([196, 192, 178], [140, 136, 126], [226, 222, 208])); add('vinylFleck', H.vinyl([168, 184, 164], [112, 134, 116], [218, 220, 206])); add('terrazzo', H.terrazzo());
+  add('sealed', H.sealed()); add('rubber', H.rubber()); add('smallTile', H.smallTile()); add('drainTile', H.smallTile(undefined, undefined, true));
+  add('dryGreen', H.drywall([164, 186, 166])); add('dryCream', H.drywall([204, 194, 166])); add('dryWhite', H.drywall([206, 204, 196])); add('wallTile', H.wallTile()); add('wainscot', H.wainscot([164, 186, 166]));
+  add('extPanel', H.extPanel()); add('glassBlock', H.glassBlock()); add('column', H.column()); add('primer', H.primer()); add('duct', H.duct()); add('tbar', H.tbar());
+  add('ceilBroken', H.ceilBroken(layers[names.ceilTile])); add('roofGravel', H.roofGravel()); add('metalWindow', H.metalWindow()); add('wiredGlass', H.wiredGlass()); add('wiredBroken', H.wiredGlass(true));
+  add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true));
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;

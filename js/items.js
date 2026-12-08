@@ -126,6 +126,12 @@ function itemModel(k, hint) { const b = Bld();
     case 'st_light': { // studio light placer: a work lamp bulb in a wire cage on a short handle
       b.box(4, 0, 4, 7, 14, 7, [50, 50, 52]); b.box(3, 14, 3, 8, 17, 8, BRASS); b.cylY(5, 5, 3.5, 17, 25, [255, 232, 170]); for (let y = 16; y < 27; y += 3) b.cylY(5, 5, 4.6, y, y + 1, BLK);
       for (const [x, z] of [[1, 5], [9, 5], [5, 1], [5, 9]]) b.box(x, 16, z, x + 1, 27, z + 1, BLK); b.box(1, 26, 1, 10, 27, 10, BLK); b.cylY(5, 5, 3.5, 17, 25, [255, 232, 170]); break; }
+    case 'st_select': { // studio selection tool: a builder's carpenter square with an amber grip and chalk line marks
+      b.box(0, 0, 0, 34, 2, 4, metal(STEEL, .3)); b.box(0, 0, 0, 4, 2, 26, metal(STEEL, .3)); for (let x = 6; x < 34; x += 4) b.box(x, 2, 0, x + 1, 3, 2, BLK); for (let z = 6; z < 26; z += 4) b.box(0, 2, z, 2, 3, z + 1, BLK);
+      b.box(-1, -1, 20, 5, 3, 30, [222, 150, 52]); b.box(-1, -1, 28, 5, 3, 30, mul([222, 150, 52], .8)); b.box(30, -1, -1, 35, 3, 5, [222, 150, 52]); break; }
+    case 'st_door': { // studio door placer: a little door on a hinge pin with a brass knob
+      b.box(0, 0, 0, 16, 30, 3, wood([150, 112, 74])); b.box(2, 3, -1, 14, 13, 0, mul([150, 112, 74], .85)); b.box(2, 16, -1, 14, 27, 0, mul([150, 112, 74], .85)); b.box(12, 14, -2, 14, 16, 0, BRASS);
+      for (const y of [3, 25]) b.box(-1, y, 0, 1, y + 3, 3, DSTEEL); break; }
     case 'st_decal': { // studio decal sprayer: dented spray can, red cap, nozzle
       for (let y = 0; y < 26; y++) for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2, x = Math.round(5 + Math.cos(t) * 4.5), z = Math.round(5 + Math.sin(t) * 4.5); b.set(x, y, z, y > 3 && y < 21 ? (y % 6 < 2 ? CREAM : [64, 92, 120]) : metal(STEEL, .4)(x, y, z)); }
       b.box(1, 26, 1, 10, 30, 10, RED); b.box(4, 30, 4, 7, 32, 7, BLK); b.box(6, 30, 5, 9, 31, 6, BLK); b.box(2, 0, 2, 9, 1, 9, DSTEEL); break; }

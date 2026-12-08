@@ -21,14 +21,18 @@ import { openOv, closeOv } from '../ui/overlays.js';
 import { applyTime } from '../game/survival.js';
 import { sfx } from '../core/audio.js';
 import { aim, eyeV, dirV } from '../game/interact.js';
-import { markDirty } from '../core/render.js';
+import { markDirty, scene } from '../core/render.js';
 import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES } from '../world/decor.js';
-import { LIGHT_KINDS } from '../props.js';
+import { LIGHT_KINDS, doorModel, HOSP_DOORS } from '../props.js';
+import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
+import { setBlock } from '../game/interact.js';
 import { cur } from '../game/inventory.js';
+import * as BT from './build.js';
 const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
-export const STUDIO = Wd.BOOT; // the open project's boot settings, or null in normal play
+export const STUDIO = Wd.BOOT;
+if (STUDIO) window.__bt = BT; // test hook // the open project's boot settings, or null in normal play
 export const PRESETS = [
   { k: 'room', name: 'Room', W: 32, H: 48, D: 32, GY: 16, note: '32 × 32 m · 31 m tall · 16 m below ground' },
   { k: 'building', name: 'Building', W: 64, H: 96, D: 64, GY: 32, note: '64 × 64 m · 63 m tall · 32 m below ground' },
@@ -117,16 +121,22 @@ export async function studioBoot() { state.studio = true; state.enemies = false;
   hooks.startGame(); toast(isTouch ? 'Developer Studio · ☰ opens the library and tools' : 'Developer Studio · B library · G fly · N noclip · ☰ tools'); }
 
 // studio bar: name, position, quick toggles
-function drawStudioBar() { $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
+function drawStudioBar() { $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
 export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip = false; P.vel.set(0, 0, 0); drawStudioBar(); toast(v ? 'Flying · Space up, C down' : 'Walking'); }
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; updatePreview(); P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0;
+export function studioTick(dt) { if (!state.studio) return; updatePreview(); BT.buildTick(); BT.trackMaterial(); P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0;
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
   $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => saveProject();
+  $('stSelB').onclick = () => { giveTool('st_select'); openTools('build'); }; $('stUndo').onclick = () => BT.undo(); $('stFloors').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); };
   addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return;
+    const ctl = e.ctrlKey || e.metaKey;
+    if (ctl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) BT.redo(); else BT.undo(); return; } if (ctl && e.code === 'KeyY') { e.preventDefault(); BT.redo(); return; }
+    if (ctl && e.code === 'KeyC') { BT.copy(); return; } if (ctl && e.code === 'KeyX') { BT.copy(true); return; } if (ctl && e.code === 'KeyV') { if (BT.startPaste()) giveTool('st_select'); return; }
+    if (e.code === 'Delete' && BT.selBox()) { BT.clearSel(); return; } if (e.code === 'PageUp') { e.preventDefault(); BT.moveCut(1); drawStudioBar(); } if (e.code === 'PageDown') { e.preventDefault(); BT.moveCut(-1); drawStudioBar(); }
+    if (ctl) return;
     if (e.code === 'KeyG') toggleFly(); if (e.code === 'KeyN') toggleClip(); if (e.code === 'KeyB') { if ($('stOv').classList.contains('show')) closeOv('stOv'); else openTools('library'); } });
   $('pQuit').textContent = 'Save and leave the studio'; $('pQuit').onclick = async () => { $('pQuit').disabled = true; $('pQuit').textContent = 'Saving…'; await saveProject(true); leaveStudio(true); };
   $('saveB').onclick = () => saveProject(); $('night').style.display = 'none'; $('pMp').style.display = 'none';
@@ -139,6 +149,7 @@ const furnIcons = new Map();
 function furnIcon(t) { if (!furnIcons.has(t)) { let u = ''; try { const m = furnModel(t, 5, 1, true); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} furnIcons.set(t, u); } return furnIcons.get(t); }
 const HIDE_BLOCKS = new Set(['air', 'doorC', 'doorO', 'bed', 'furn', 'collide']);
 function libEntries() { const q = query.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
+  if (cat === 'hospital') return hospEntries(m);
   if (cat === 'blocks') return DEF.map((d, id) => ({ id, d })).filter(({ id, d }) => !HIDE_BLOCKS.has(d.name) && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   if (cat === 'furniture') return R.furnitureTypes().filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) }));
   return Object.keys(ITEMS).filter(k => m(ITEMS[k].label + ' ' + k)).map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); }
@@ -149,9 +160,10 @@ function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carryin
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
-  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. Props, signs and lights come with the object tools.</p>`;
+  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. Props, signs and lights come with the object tools.</p>`;
     body.querySelectorAll('.stCats button').forEach(b => b.onclick = () => { cat = b.dataset.c; drawTools(); });
     const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch && cat !== 'tools') setTimeout(() => q.focus(), 30); if (cat === 'tools') { drawToolsCat(); body.querySelector('.spHint').remove(); } else fillGrid(); }
+  else if (tab === 'build') drawBuild(body);
   else if (tab === 'world') { const h = Math.floor(state.clock / 60), mm = Math.floor(state.clock % 60);
     body.innerHTML = `<div class="stRow"><b>Time of day</b><input type="range" id="stTime" min="0" max="1439" value="${Math.floor(state.clock)}"><span id="stTimeL">${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span></div>
       <div class="stRow"><b>Freeze time</b><button class="btn alt ${state.timeFrozen ? 'on' : ''}" id="stFreeze">${state.timeFrozen ? 'Frozen' : 'Running'}</button></div>
@@ -174,7 +186,8 @@ function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => 
     $('stSaveNow').onclick = async () => { await saveProject(); drawTools(); }; $('stExport').onclick = async () => { await saveProject(true); exportProject(STUDIO.id); };
     $('stLeave').onclick = async () => { await saveProject(true); leaveStudio(true); }; } }
 function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntries(); if (!E.length) { g.innerHTML = '<div class="dEmpty">Nothing matches that search.</div>'; return; }
-  for (const e of E) { const el = document.createElement('button'); el.className = 'stCell'; el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`; el.onclick = e.pick; g.appendChild(el);
+  for (const e of E) { if (e.head) { const h = document.createElement('div'); h.className = 'stHead'; h.innerHTML = `<b>${esc(e.head)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}`; if (e.opts) { const r = document.createElement('div'); r.className = 'stRow2'; r.innerHTML = e.opts(); h.appendChild(r); e.wire && e.wire(r); } g.appendChild(h); continue; }
+    const el = document.createElement('button'); el.className = 'stCell'; el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`; el.onclick = e.pick; g.appendChild(el);
     const img = el.querySelector('img'); requestAnimationFrame(() => { const u = e.icon(); if (u) img.src = u; }); } }
 
 // ---------- wear brush and decal sprayer (studio tools held in the hand) ----------
@@ -217,12 +230,12 @@ function placeLight() { const L = state.stLight, K = LIGHT_KINDS[L.kind], sp = l
 function removeLight() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist); let best = null, bd = 1.3;
   for (const o of Wd.decor) if (o.type === 'light') { const d = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z); if (d < bd) { bd = d; best = o; } }
   if (!best) { toast('No light here'); return; } removeDecorVisual(best); Wd.decor.splice(Wd.decor.indexOf(best), 1); sfx.click(); }
-hooks.toolAttack = (k, pressed, dt) => { if (!state.studio) return false; if (k === 'st_light') { if (pressed) placeLight(); return true; }
+hooks.toolAttack = (k, pressed, dt) => { if (!state.studio) return false; if (k === 'st_select') { BT.selAttack(pressed); return true; } if (k === 'st_light') { if (pressed) placeLight(); return true; }
   if (k === 'st_wear') { const held = pressed || state.mouseL || state.holdAtk; if (!held) { lastWearKey = ''; return true; } const t = state.target; if (!t) return true;
     const key = t.x + ',' + t.y + ',' + t.z + ',' + wearVal() + ',' + state.stWear.size; if (key !== lastWearKey || (wearCD -= dt) <= 0) { paintWear(wearVal()); lastWearKey = key; wearCD = .25; if (pressed) sfx.click(); } return true; }
   if (k === 'st_decal') { if (pressed) placeDecal(); return true; } return false; };
-hooks.toolPlace = k => { if (!state.studio) return false; if (k === 'st_light') { removeLight(); return true; } if (k === 'st_wear') { aim(); if (paintWear(undefined)) toast('Wear reset to the block default'); return true; } if (k === 'st_decal') { removeDecal(); return true; } return false; };
-hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_light') { state.stLight.rot = (state.stLight.rot + 90) % 180; toast('Light turned ' + state.stLight.rot + '°'); return true; } if (!state.studio || cur()?.k !== 'st_decal') return false; state.stDecal.rot = (state.stDecal.rot + 45) % 360; toast('Decal turned ' + state.stDecal.rot + '°'); return true; };
+hooks.toolPlace = k => { if (!state.studio) return false; if (k === 'st_select') { aim(); BT.selPlace(); return true; } if (k === 'st_light') { removeLight(); return true; } if (k === 'st_wear') { aim(); if (paintWear(undefined)) toast('Wear reset to the block default'); return true; } if (k === 'st_decal') { removeDecal(); return true; } return false; };
+hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_select') return BT.selRotate(); if (state.studio && cur()?.k === 'st_light') { state.stLight.rot = (state.stLight.rot + 90) % 180; toast('Light turned ' + state.stLight.rot + '°'); return true; } if (!state.studio || cur()?.k !== 'st_decal') return false; state.stDecal.rot = (state.stDecal.rot + 45) % 360; toast('Decal turned ' + state.stDecal.rot + '°'); return true; };
 const sizeStep = d => { const k = cur()?.k; if (k === 'st_decal') { const D = state.stDecal, f = d > 0 ? 1.25 : .8; D.w = Math.min(8, Math.max(.2, +(D.w * f).toFixed(2))); D.h = Math.min(8, Math.max(.2, +(D.h * f).toFixed(2))); toast(`Decal ${D.w} × ${D.h} m`); }
   else if (k === 'st_wear') { const S = [1, 3, 5]; state.stWear.size = S[Math.min(2, Math.max(0, S.indexOf(state.stWear.size) + (d > 0 ? 1 : -1)))]; toast(`Brush ${state.stWear.size} × ${state.stWear.size} blocks`); } };
 if (STUDIO) addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return; if (e.code === 'BracketRight') sizeStep(1); if (e.code === 'BracketLeft') sizeStep(-1); });
@@ -251,3 +264,62 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
   const q = query.trim().toLowerCase(), dg = $('stDecals');
   for (const k of DECAL_KINDS.filter(k => !q || k.includes(q))) { const el = document.createElement('button'); el.className = 'stCell' + (D.kind === k ? ' on' : ''); const lab = DECAL_LABEL[k] || k[0].toUpperCase() + k.slice(1);
     el.innerHTML = `<img alt="" class="dcl"><span>${esc(lab)}</span>`; el.onclick = () => { D.kind = k; giveTool('st_decal'); }; dg.appendChild(el); requestAnimationFrame(() => { el.querySelector('img').src = decalPreview(k); }); } }
+
+// ---------- Build tab: selection operations, materials, clipboard, undo, floor view ----------
+const blockOpts = sel => DEF.map((d, id) => ({ id, d })).filter(({ d }) => !HIDE_BLOCKS.has(d.name) && !d.plant).sort((a, b) => a.d.label.localeCompare(b.d.label))
+  .map(({ id, d }) => `<option value="${id}" ${id === sel ? 'selected' : ''}>${esc(d.label)}</option>`).join('');
+function drawBuild(body) { const S = BT.SEL, bx = BT.selBox(), [nu, nr] = BT.undoCount();
+  body.innerHTML = `<div class="stTools">
+    <div class="stTSec"><b>Selection</b><small>Hold the selection tool: attack marks corner A, place marks corner B (the blocks you aim at). ${isTouch ? '' : 'Ctrl+C copy, Ctrl+X cut, Ctrl+V paste, Delete clears, Ctrl+Z undo, Ctrl+Y redo.'}</small></div>
+    <div class="stRow2"><button class="btn" id="bTake">Take the selection tool</button><span class="stLbl">${bx ? BT.boxSize(bx).join(' × ') + ' blocks' : 'nothing selected'}</span>${bx ? '<button id="bNone">Clear selection</button>' : ''}</div>
+    <div class="stRow2"><span class="stLbl">Move box</span><button data-n="-1,0,0">x−</button><button data-n="1,0,0">x+</button><button data-n="0,-1,0">y−</button><button data-n="0,1,0">y+</button><button data-n="0,0,-1">z−</button><button data-n="0,0,1">z+</button></div>
+    <div class="stTSec"><b>Materials</b><small>The last block you held becomes the main material. Rooms use all three.</small></div>
+    <div class="stRow2"><span class="stLbl">Main / walls</span><select id="bMain">${blockOpts(S.mat.main)}</select><span class="stLbl">Floor</span><select id="bFloor">${blockOpts(S.mat.floor)}</select><span class="stLbl">Ceiling</span><select id="bCeil">${blockOpts(S.mat.ceil)}</select></div>
+    <div class="stTSec"><b>Shape the selection</b><small>Every change can be undone.</small></div>
+    <div class="stRow2"><button data-op="fill">Fill</button><button data-op="walls">Walls</button><button data-op="floor">Floor</button><button data-op="ceiling">Ceiling</button><button data-op="room">Hollow room</button><button data-op="replace">Replace aimed block</button><button data-op="clear">Clear</button></div>
+    <div class="stTSec"><b>Copy and paste</b><small>Copies blocks, wear, furniture, decals, lights, doors and items. Paste shows a blue box where it will land.</small></div>
+    <div class="stRow2"><button data-op="copy">Copy</button><button data-op="cut">Cut</button><button data-op="paste" ${S.clip ? '' : 'disabled'}>Paste…</button><button data-op="turn" ${S.clip ? '' : 'disabled'}>Turn 90° (${S.rot * 90}°)</button><button data-op="mirror" class="${S.mirror ? 'on' : ''}" ${S.clip ? '' : 'disabled'}>Mirror</button><button id="bAir" class="${S.keepAir ? 'on' : ''}">${S.keepAir ? 'Paste keeps what is there' : 'Paste replaces the box'}</button></div>
+    <div class="stTSec"><b>Undo</b></div>
+    <div class="stRow2"><button data-op="undo" ${nu ? '' : 'disabled'}>Undo (${nu})</button><button data-op="redo" ${nr ? '' : 'disabled'}>Redo (${nr})</button></div>
+    <div class="stTSec"><b>Floor view</b><small>Hides everything from a height up, so you can see and build inside one storey of a tall building.</small></div>
+    <div class="stRow2"><button id="bFv" class="${BT.floorViewOn() ? 'on' : ''}">${BT.floorViewOn() ? 'On: hiding y ' + state.cutY + ' and up' : 'Off'}</button><button data-cut="-1" ${BT.floorViewOn() ? '' : 'disabled'}>Lower</button><button data-cut="1" ${BT.floorViewOn() ? '' : 'disabled'}>Higher</button><button data-cut="-4" ${BT.floorViewOn() ? '' : 'disabled'}>One storey down</button><button data-cut="4" ${BT.floorViewOn() ? '' : 'disabled'}>One storey up</button></div></div>`;
+  const re = () => drawBuild(body); $('bTake').onclick = () => giveTool('st_select'); if ($('bNone')) $('bNone').onclick = () => { BT.selectNone(); re(); };
+  body.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { BT.nudge(...b.dataset.n.split(',').map(Number)); re(); });
+  $('bMain').onchange = e => { S.mat.main = +e.target.value; }; $('bFloor').onchange = e => { S.mat.floor = +e.target.value; }; $('bCeil').onchange = e => { S.mat.ceil = +e.target.value; };
+  $('bAir').onclick = () => { S.keepAir = !S.keepAir; re(); };
+  const OPS = { fill: BT.fill, walls: BT.walls, floor: BT.floor, ceiling: BT.ceiling, room: BT.room, clear: BT.clearSel, copy: () => BT.copy(), cut: () => BT.copy(true), turn: BT.turnClip, mirror: BT.mirrorClip, undo: BT.undo, redo: BT.redo,
+    replace: () => { closeOv('stOv'); BT.replace(); }, paste: () => { if (BT.startPaste()) { giveTool('st_select'); } } };
+  body.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { OPS[b.dataset.op](); if (state.studio && $('stOv').classList.contains('show')) re(); });
+  $('bFv').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); re(); }; body.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => { BT.moveCut(+b.dataset.cut); drawStudioBar(); re(); }); }
+
+// ---------- door placer: hospital doors (and the house styles) set into 1 x 2 openings ----------
+// attack places a door on the floor you aim at, facing the way you look (it opens away from you); place removes the door you aim at
+state.stDoor = { style: 'ward', st: 'closed', locked: false, double: false };
+const DOOR_STATES = [['closed', 'Closed'], ['open', 'Open'], ['locked', 'Locked'], ['boarded', 'Boarded'], ['hanging', 'Broken hinge']];
+function doorCellsFree(x, y, z) { const f = (a, b, c) => Wd.inb(a, b, c) && (Wd.get(a, b, c) === 0 || Wd.get(a, b, c) === B.plant); return f(x, y, z) && f(x, y + 1, z); }
+function placeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) { toast('Aim at the floor where the door goes'); return; }
+  const x = h.x, y = h.y + 1, z = h.z, D = state.stDoor, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), axis = Math.abs(fx) > Math.abs(fz) ? 'x' : 'z', sIn = Math.sign(axis === 'x' ? fx : fz) || 1;
+  const cells = [[x, z]]; if (D.double) cells.push(axis === 'x' ? [x, z + 1] : [x + 1, z]); if (!cells.every(([a, c]) => doorCellsFree(a, y, c))) { toast('The door needs an empty 1 × 2 m opening' + (D.double ? ' (2 × 2 for double doors)' : '')); return; }
+  const made = cells.map(([a, c], i) => { const st = D.st === 'locked' ? 'closed' : D.st, d = { x: a, y, z: c, b: i ? Math.PI : 0, sIn, style: D.style, state: st, num: 0, axis, seed: (Math.random() * 1e6) | 0 };
+    if (D.st === 'locked') d.locked = true; const id = st === 'open' || st === 'hanging' ? B.doorO : B.doorC; setBlock(a, y, c, id); setBlock(a, y + 1, c, id); Wd.doors.push(d);
+    doorMap.set(dKey(a, y, c), d); doorMap.set(dKey(a, y + 1, c), d); doorVisual(d); return d; });
+  if (made.length === 2) { made[0].pair = made[1]; made[1].pair = made[0]; } sfx.place(); }
+function removeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id === B.doorC || id === B.doorO); const d = h && doorAt(h.x, h.y, h.z); if (!d) { toast('Aim at a door to remove it'); return; }
+  for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } sfx.click(); }
+const prevAtk = hooks.toolAttack, prevPlace = hooks.toolPlace;
+hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
+hooks.toolPlace = k => { if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
+
+// ---------- Hospital tab: every hospital piece in one place, grouped ----------
+const doorIcons = new Map();
+function doorIcon(st) { if (!doorIcons.has(st)) { let u = ''; try { const m = doorModel(st, 7, 1, 0, false); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} doorIcons.set(st, u); } return doorIcons.get(st); }
+export const HOSP = { furniture: [], decor: [], lights: [], decals: [], items: [] }; // filled by the hospital pack files as pieces are added
+function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) => { if (list.length) out.push({ head, note, ...extra }, ...list); };
+  const blocks = DEF.map((d, id) => ({ id, d })).filter(({ d }) => d.hosp && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
+  sec('Blocks', 'Floors, walls, ceilings, windows and structure. They come in abandoned; paint wear 0 with the wear brush for the repaired look.', blocks);
+  const D = state.stDoor; const doors = Object.entries(HOSP_DOORS).filter(([k, n]) => m(n + ' door ' + k)).map(([k, n]) => ({ k, label: n, icon: () => doorIcon(k), pick: () => { D.style = k; D.double = k === 'swing'; pickItem('st_door', 1); toast((isTouch ? 'Attack' : 'Click') + ' a floor to set the door · place removes one'); } }));
+  sec('Doors', 'Doors open away from you. Pick how they are set:', doors, { opts: () => DOOR_STATES.map(([k, n]) => `<button data-ds="${k}" class="${D.st === k ? 'on' : ''}">${n}</button>`).join('') + `<button data-dd="1" class="${D.double ? 'on' : ''}">Double</button>`,
+    wire: r => { r.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.st = b.dataset.ds; fillGrid(); }); r.querySelector('[data-dd]').onclick = () => { D.double = !D.double; fillGrid(); }; } });
+  sec('Furniture', 'Goes straight into your hands to set down. R turns it.', HOSP.furniture.filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) })));
+  for (const g of ['decor', 'lights', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
+  return out; }
