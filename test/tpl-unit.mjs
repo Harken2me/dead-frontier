@@ -1,4 +1,4 @@
-import * as T from '/home/user/game/js/world/template.js';
+import * as T from '../js/world/template.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 function mk(id, SX, SY, SZ, seed) { const t = T.blank({ id }); t.size = [SX, SY, SZ]; t.ground = 0; t.palette = ['air', 'brick', 'planks', 'glass'];
   const a = new Uint16Array(SX * SY * SZ); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = s % 7 < 3 ? s % 4 : 0; } t.blocks = T.encodeBlocks(a);
