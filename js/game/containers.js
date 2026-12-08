@@ -80,7 +80,7 @@ $('lootAll').onclick = () => { const c = CONT.get(curCont); for (let i = c.items
 $('lootClose').onclick = () => { closeOv('lootOv'); checkQuest(); };
 // car trunks: walk up behind a car and search; some are locked and need a crowbar
 const trunkPt = c => { const d = 2.45 * CAR_SCALE; return [c.x - Math.sin(c.ry) * d, c.z - Math.cos(c.ry) * d]; };
-function nearTrunk() { aim(); let best = -1, bd = 1.9; Wd.cars.forEach((c, i) => { if (c.flip || c.kind === 'bus') return; const [tx, tz] = trunkPt(c); const dx = tx - P.pos.x, dz = tz - P.pos.z, d = Math.hypot(dx, dz);
+function nearTrunk() { aim(); let best = -1, bd = 1.9; Wd.cars.forEach((c, i) => { if (c.gone || c.flip || c.kind === 'bus') return; const [tx, tz] = trunkPt(c); const dx = tx - P.pos.x, dz = tz - P.pos.z, d = Math.hypot(dx, dz);
   if (d < bd && (dx * dirV.x + dz * dirV.z) / (d || 1) > .2) { bd = d; best = i; } }); return best; }
 const trunkLocked = (c, i) => !unlocked.has(i) && c.kind !== 'burnt' && (c.kind === 'police' || Wd.hash(Math.round(c.x * 10), Math.round(c.z * 10), 5) < .45);
 function openTrunk(i) { const c = Wd.cars[i]; if (trunkLocked(c, i)) { if (!countOf('crowbar')) { toast('The trunk is locked. A crowbar would get it open.'); sfx.click(); return; }

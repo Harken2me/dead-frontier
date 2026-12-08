@@ -136,6 +136,10 @@ function itemModel(k, hint) { const b = Bld();
       b.box(0, 6, 4, 30, 9, 7, metal(STEEL, .2)); for (const x of [0, 22]) { b.box(x, 0, 0, x + 8, 3, 11, BLK); b.box(x + 2, 3, 3, x + 6, 6, 8, DSTEEL); } b.box(10, 9, 4, 20, 14, 7, [222, 150, 52]); break; }
     case 'st_marker': { // studio marker placer: a survey stake with a coloured flag
       b.box(0, 0, 0, 2, 40, 2, wood([196, 162, 96])); for (let y = 0; y < 3; y++) b.box(-1 + y * .5, y, -1 + y * .5, 3 - y * .5, y + 1, 3 - y * .5, STEEL); b.box(2, 28, 0, 16, 38, 1, (x, y) => (x + y) % 6 < 3 ? [220, 70, 50] : [240, 200, 60]); b.box(2, 38, 0, 4, 40, 2, BLK); break; }
+    case 'st_car': { // studio vehicle placer: a car key on a ring with a paper tag
+      for (let a = 0; a < 28; a++) { const t = a / 28 * Math.PI * 2; b.box(Math.round(8 + Math.cos(t) * 7), 0, Math.round(8 + Math.sin(t) * 7), Math.round(8 + Math.cos(t) * 7) + 1, 1, Math.round(8 + Math.sin(t) * 7) + 1, STEEL); }
+      b.box(13, 0, 6, 21, 3, 12, BLK); b.box(21, 1, 8, 34, 2, 10, metal(STEEL, .2)); for (const x of [24, 28, 31]) b.box(x, 1, 10, x + 2, 2, 11, metal(STEEL, .2));
+      b.box(0, 0, 14, 4, 1, 26, [196, 162, 96]); b.box(-6, 0, 24, 6, 1, 34, [226, 214, 182]); b.box(-4, 1, 27, 4, 2, 28, [60, 60, 70]); b.box(-4, 1, 30, 2, 2, 31, [60, 60, 70]); break; }
     case 'st_inspect': { // studio inspector: a magnifying glass with a brass rim
       for (let a = 0; a < 40; a++) { const t = a / 40 * Math.PI * 2; b.box(Math.round(12 + Math.cos(t) * 10), 0, Math.round(12 + Math.sin(t) * 10), Math.round(12 + Math.cos(t) * 10) + 2, 3, Math.round(12 + Math.sin(t) * 10) + 2, BRASS); }
       b.box(5, 1, 5, 19, 2, 19, [150, 190, 200]); b.box(21, 0, 21, 34, 3, 25, BLK); break; }

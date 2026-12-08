@@ -32,6 +32,8 @@ import { setBlock } from '../game/interact.js';
 import { cur } from '../game/inventory.js';
 import * as BT from './build.js';
 import * as MK from './markers.js';
+import { GAME_PROPS, PROP_GROUPS, PROP_NAME, VEHICLES, VEH_PARTS, carCells } from './catalog.js';
+import { makeCar } from '../world/scenery.js';
 const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
@@ -130,7 +132,7 @@ export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip 
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); BT.buildTick(); BT.trackMaterial(); MK.syncMarkers();
+export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); updateCarPreview(); BT.buildTick(); BT.trackMaterial(); MK.syncMarkers();
   if (state.playtest) { if (P.hp <= 1) { stopPlaytest('You died in the playtest. Back in the studio'); } else { const res = 1; P.food = Math.max(0, P.food - dt * .085); P.water = Math.max(0, P.water - dt * .12); } } else { P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0; }
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
@@ -155,6 +157,8 @@ function furnIcon(t) { if (!furnIcons.has(t)) { let u = ''; try { const m = furn
 const HIDE_BLOCKS = new Set(['air', 'doorC', 'doorO', 'bed', 'furn', 'collide']);
 function libEntries() { const q = query.trim().toLowerCase(), m = s => !q || s.toLowerCase().includes(q);
   if (cat === 'hospital') return hospEntries(m);
+  if (cat === 'props') return propEntries(m);
+  if (cat === 'vehicles') return vehEntries(m);
   if (cat === 'blocks') return DEF.map((d, id) => ({ id, d })).filter(({ id, d }) => !HIDE_BLOCKS.has(d.name) && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   if (cat === 'furniture') return R.furnitureTypes().filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) }));
   return Object.keys(ITEMS).filter(k => m(ITEMS[k].label + ' ' + k)).map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); }
@@ -166,7 +170,7 @@ function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carryin
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
-  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. The Hospital tab has every hospital piece: blocks, doors, furniture, props, notes, lights and decals.</p>`;
+  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['props', 'All props'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. The Hospital tab has every hospital piece: blocks, doors, furniture, props, notes, lights and decals.</p>`;
     body.querySelectorAll('.stCats button').forEach(b => b.onclick = () => { cat = b.dataset.c; drawTools(); });
     const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch && cat !== 'tools') setTimeout(() => q.focus(), 30); if (cat === 'tools') { drawToolsCat(); body.querySelector('.spHint').remove(); } else fillGrid(); }
   else if (tab === 'build') drawBuild(body);
@@ -388,8 +392,9 @@ const SEAT_FACE = { wheelchair: 0 }, SEAT_H = { vchair: .56, ochair: .56, wheelc
 const propIcons = new Map();
 function propIcon(t, o) { const key = o ? t + JSON.stringify(o) : t; if (!propIcons.has(key)) { let u = ''; try { const m = t === 'remains' ? remainsModel({ pose: 'back', ...o }, 11) : BONES[t] ? boneModel(t, 11) : smallProp(t, 11, 1); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(key, u); } return propIcons.get(key); }
 const META = t => HOSP_PROPS[t] || (t === 'letter' ? { name: 'Readable note', mount: 'surface' } : t === 'remains' ? { name: REMAINS_KINDS[state.stRemains.kind], mount: POSE_SURF[state.stRemains.pose] ? 'surface' : 'floor' } : BONES[t] ? { name: BONES[t], mount: 'surface' } : { name: t, mount: 'floor' });
-function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = META(state.stProp.type), rot = state.stProp.rot * Math.PI / 180;
-  if (M.mount === 'wall') { if (h.ny) return null; const off = (M.d || 1) / 32 + .004; return { x: p.x + h.nx * off, y: Math.round(p.y * 16) / 16, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz) }; }
+function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = curMeta(), rot = state.stProp.rot * Math.PI / 180;
+  if (M.mount === 'ceil') { if (h.ny !== -1) return null; return { x: p.x, y: h.y - propBox().top, z: p.z, ry: Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot }; }
+  if (M.mount === 'wall') { if (h.ny) return null; const off = M.d ? M.d / 32 + .004 : propBox().back + .004; return { x: p.x + h.nx * off, y: Math.round(p.y * 16) / 16, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz) }; }
   if (h.ny !== 1) return null; let y = h.y + 1;
   if (h.id === B.furn) { if (M.mount !== 'surface') return null; const f = furnAt(h.x, h.y, h.z);
     const surf = state.stProp.type === 'remains' && POSE_SURF[state.stRemains.pose]; if (f && surf) { // sit in the chair or lie in the bed, lined up with it
@@ -398,16 +403,56 @@ function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 
   return { x: p.x, y, z: p.z, ry: Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot }; }
 let ppv = null, ppvSig = '';
 function updatePropPreview() { const on = state.studio && state.playing && cur()?.k === 'st_prop' && !P.carry, sp = on ? propSpot() : null;
-  if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type, R2 = state.stRemains, sig = t === 'remains' ? [t, R2.kind, R2.outfit, R2.pose].join() : t;
-  if (!ppv || ppvSig !== sig) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; if (t === 'remains') Object.assign(ppv, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); decorVisual(ppv); ppvSig = sig; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
+  if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type, R2 = state.stRemains, sig = t === 'remains' ? [t, R2.kind, R2.outfit, R2.pose].join() : t + (gameCk() || '');
+  if (!ppv || ppvSig !== sig) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, ...structuredClone(curMeta().ex || {}), x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; if (t === 'remains') Object.assign(ppv, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); decorVisual(ppv); ppvSig = sig; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
   ppv.g.visible = true; ppv.g.position.set(sp.x, sp.y, sp.z); ppv.g.rotation.y = sp.ry; }
-function placeProp() { const sp = propSpot(), t = state.stProp.type, M = META(t); if (!sp) { toast(`Aim at ${M.mount === 'wall' ? 'a wall' : M.mount === 'surface' ? 'a floor or a table top' : 'the floor'} for the ${M.name.toLowerCase()}`); return; }
-  const o = { type: t, ...sp, sd: (Math.random() * 1e6) | 0, cond: 2 }; if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
+function placeProp() { const sp = propSpot(), t = state.stProp.type, M = curMeta(); if (!sp) { toast(`Aim at ${M.mount === 'wall' ? 'a wall' : M.mount === 'ceil' ? 'a ceiling' : M.mount === 'surface' ? 'a floor or a table top' : 'the floor'} for the ${M.name.toLowerCase()}`); return; }
+  const o = { type: t, ...structuredClone(M.ex || {}), ...sp, sd: (Math.random() * 1e6) | 0, cond: 2 }; if (t === 'tag') { const a = prompt('What does the graffiti say?', o.text); if (a === null) return; o.text = a.slice(0, 40) || o.text; o.w = Math.max(1.2, Math.min(8, o.text.length * .33)); } if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
   Wd.decor.push(o); decorVisual(o); sfx.place(); }
 const nearDecor = (p, pred, maxD = 1.1) => { let best = null, bd = maxD; for (const o of Wd.decor) if (pred(o)) { const d = Math.hypot(o.x - p.x, (o.y - p.y) * .6, o.z - p.z); if (d < bd) { bd = d; best = o; } } return best; };
 function removeDecorObj(o) { removeDecorVisual(o); Wd.decor.splice(Wd.decor.indexOf(o), 1); if (READABLE(o.type)) { const i = Wd.letters.findIndex(l => Math.hypot(l.x - o.x, l.z - o.z) < .05 && Math.abs(l.y - o.y) < .05); if (i >= 0) Wd.letters.splice(i, 1); } }
 function removeProp() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist), o = nearDecor(p, q => q.type !== 'decal' && q.type !== 'light' && q !== ppv);
   if (!o) { toast('No prop here'); return; } removeDecorObj(o); sfx.click(); }
+
+// ---------- All props and Vehicles tabs: the town's own props and cars, placed with the same tools ----------
+const gameCk = () => { const k = state.stProp.ck; return k && GAME_PROPS[k] && GAME_PROPS[k].type === state.stProp.type ? k : null; };
+const curMeta = () => { const k = gameCk(); return k ? GAME_PROPS[k] : META(state.stProp.type); };
+const boxes = new Map(); // model extents of a catalogue prop, measured once: how far its back sits behind the origin, how high its top is
+function propBox() { const k = gameCk() || state.stProp.type; if (!boxes.has(k)) { const o = { type: state.stProp.type, ...structuredClone(curMeta().ex || {}), x: 0, y: 0, z: 0, ry: 0, sd: 11, cond: 1 }; let r = { back: .03, top: .1 };
+    try { decorVisual(o); o.g.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o.g); r = { back: Math.max(0, -b.min.z), top: Math.max(.02, b.max.y) }; removeDecorVisual(o); } catch (_) {} boxes.set(k, r); } return boxes.get(k); }
+function gameIcon(k, o) { const key = 'g:' + k; if (!propIcons.has(key)) { let u = ''; try { if (o.car) { const c = { x: 0, y: 0, z: 0, ry: 0, kind: o.kind, sd: 11 }; makeCar(c); scene.remove(c.g); o.g = c.g; } else { decorVisual(o); const g = o.g; removeDecorVisual(o); o.g = g; } const m = o.g; m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(key, u); } return propIcons.get(key); }
+const MOUNT_NOTE = { wall: 'on a wall', ceil: 'under a ceiling', surface: 'on a floor or table', floor: 'on the floor' };
+function propEntries(m) { const out = [];
+  for (const grp of PROP_GROUPS) { const L = Object.entries(GAME_PROPS).filter(([k, e]) => e.group === grp && m(e.name + ' ' + k + ' ' + grp)).map(([k, e]) => ({ k, label: e.name, icon: () => gameIcon(k, { type: e.type, ...structuredClone(e.ex || {}), x: 0, y: 0, z: 0, ry: 0, sd: 11, cond: 1 }),
+      pick: () => { state.stProp.type = e.type; state.stProp.ck = k; pickItem('st_prop', 1); toast(`${e.name}: attack places it ${MOUNT_NOTE[e.mount]}`); } }));
+    if (L.length) out.push({ head: grp, note: grp === 'Street' ? 'Attack places, place removes the nearest prop, ' + (isTouch ? '⟳' : 'R') + ' turns it. The inspector changes condition.' : '' }, ...L); }
+  return out; }
+// cars are real vehicles: 2-block colliders, searchable trunks; parts are loose decor
+state.stCar = { kind: 'sedan', rot: 0, flip: false }; state.stVehPart = { tip: false };
+function vehEntries(m) { const C = state.stCar, out = [];
+  const cars = Object.entries(VEHICLES).filter(([k, v]) => m(v.name + ' car vehicle ' + k)).map(([k, v]) => ({ k: 'car_' + k, label: v.name, icon: () => gameIcon('car_' + k, { car: true, kind: k }), pick: () => { C.kind = k; pickItem('st_car', 1); toast(`${v.name}: attack the ground to park it · ${isTouch ? '⟳' : 'R'} turns it · place removes a car`); } }));
+  if (cars.length) out.push({ head: 'Vehicles', note: 'Full-size vehicles you can bump into and search the trunk of. Attack the ground to park, place removes the car you aim at.', opts: () => `<button data-vf="1" class="${C.flip ? 'on' : ''}">Upside down</button>`, wire: r => { r.querySelector('[data-vf]').onclick = () => { C.flip = !C.flip; fillGrid(); }; } }, ...cars);
+  const parts = Object.entries(VEH_PARTS).filter(([k, n]) => m(n + ' vehicle part ' + k)).map(([k, n]) => ({ k: 'vp_' + k, label: n, icon: () => gameIcon('vp_' + k, { type: 'veh', kind: k, x: 0, y: 0, z: 0, ry: 0, sd: 11 }), pick: () => { const ck = 'veh_' + k; GAME_PROPS[ck] = { name: n, mount: 'floor', group: 'Vehicles', type: 'veh', ex: { kind: k, ...(state.stVehPart.tip && (k === 'moto' || k === 'bike') ? { tip: true } : {}) } }; boxes.delete(ck); state.stProp.type = 'veh'; state.stProp.ck = ck; pickItem('st_prop', 1); } }));
+  if (parts.length) out.push({ head: 'Bikes and parts', note: 'Placed like props.', opts: () => `<button data-vt="1" class="${state.stVehPart.tip ? 'on' : ''}">Lying on its side</button>`, wire: r => { r.querySelector('[data-vt]').onclick = () => { state.stVehPart.tip = !state.stVehPart.tip; fillGrid(); }; } }, ...parts);
+  return out; }
+function carSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 14, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), C = state.stCar, V = VEHICLES[C.kind] || {};
+  return { x: Math.round(p.x * 4) / 4, y: h.y + 1, z: Math.round(p.z * 4) / 4, ry: Math.round(P.yaw / (Math.PI / 12)) * (Math.PI / 12) + C.rot * Math.PI / 180, kind: C.kind, ...(V.len ? { len: V.len } : {}), ...(C.flip ? { flip: true } : {}) }; }
+let cpv = null, cpvSig = '';
+function updateCarPreview() { const on = state.studio && state.playing && cur()?.k === 'st_car' && !P.carry, sp = on ? carSpot() : null;
+  if (!sp) { if (cpv && cpv.g) cpv.g.visible = false; return; } const sig = sp.kind + (sp.flip ? 'f' : '');
+  if (!cpv || cpvSig !== sig) { if (cpv && cpv.g) scene.remove(cpv.g); cpv = { ...sp, sd: 11 }; makeCar(cpv); cpvSig = sig; cpv.g.traverse(q => { if (q.material) { q.material = (Array.isArray(q.material) ? q.material : [q.material]).map(x => { x = x.clone(); x.transparent = true; x.opacity = .45; return x; }); if (q.material.length === 1) q.material = q.material[0]; } q.castShadow = false; }); }
+  const free = carCells(sp, Wd.GY).every(([x, y, z]) => !Wd.inb(x, y, z) || [0, B.plant].includes(Wd.get(x, y, z)));
+  cpv.g.visible = true; cpv.g.position.set(sp.x, sp.y, sp.z); cpv.g.rotation.y = sp.ry; cpv.g.traverse(q => { if (q.material && q.material.color && q.material.emissive) q.material.emissive.setHex(free ? 0 : 0x551111); }); }
+function placeCar() { const sp = carSpot(); if (!sp) { toast('Aim at the ground to park it'); return; }
+  const cells = carCells(sp, Wd.GY); if (!cells.every(([x, y, z]) => Wd.inb(x, y, z) && [0, B.plant].includes(Wd.get(x, y, z)))) { toast('Not enough room here'); return; }
+  const c = { ...sp, sd: (Math.random() * 1e6) | 0 }; Wd.cars.push(c); for (const [x, y, z] of cells) setBlock(x, y, z, B.collide); makeCar(c); sfx.place(); }
+function nearCar(maxD = 4.5) { aim(); const h = Wd.raycast(eyeV, dirV, 14); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist); let best = null, bd = maxD;
+  for (const c of Wd.cars) { if (c.gone || c === cpv) continue; const d = Math.hypot(c.x - p.x, c.z - p.z) + Math.abs((c.y ?? Wd.GY + 1) - p.y) * .3; if (d < bd) { bd = d; best = c; } } return best; }
+function removeCar() { const c = nearCar(); if (!c) { toast('Aim at a vehicle to remove it'); return; } for (const [x, y, z] of carCells(c, Wd.GY)) if (Wd.inb(x, y, z) && Wd.get(x, y, z) === B.collide) setBlock(x, y, z, 0); if (c.g) scene.remove(c.g); c.gone = true; sfx.click(); }
+{ const pa = hooks.toolAttack, pp = hooks.toolPlace, pr = hooks.toolRotate;
+  hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_car') { if (pressed) placeCar(); return true; } return pa(k, pressed, dt); };
+  hooks.toolPlace = k => { if (state.studio && k === 'st_car') { removeCar(); return true; } return pp(k); };
+  hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_car') { state.stCar.rot = (state.stCar.rot + 15) % 360; toast('Turned ' + state.stCar.rot + '°'); return true; } return pr ? pr() : false; }; }
 
 // ---------- inspector: aim at anything you placed to see it and change it ----------
 function inspectTarget() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
@@ -422,7 +467,7 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
   if (t.kind === 'door') { const d = t.d, cur2 = d.locked ? 'locked' : d.state; title = (HOSP_DOORS[d.style] || d.style + ' door'); info = `State: ${cur2} · at ${d.x}, ${d.y}, ${d.z}`;
     btns = [['Next state', () => { const n = DSTATES[(DSTATES.indexOf(cur2) + 1) % DSTATES.length]; d.locked = n === 'locked'; d.state = n === 'locked' ? 'closed' : n; const id = d.state === 'open' || d.state === 'hanging' ? B.doorO : B.doorC; setBlock(d.x, d.y, d.z, id); setBlock(d.x, d.y + 1, d.z, id); doorVisual(d); showInsp(t); }],
       ['Swap hinge side', () => { d.b = d.b ? 0 : Math.PI; doorVisual(d); }], ['Opens the other way', () => { d.sIn = -d.sIn; doorVisual(d); }], ['Remove', () => { for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } close(); }]]; }
-  else if (t.kind === 'decor') { const o = t.o, M = META(o.type), L = HOSP_PROPS[o.type]?.looks; title = o.type === 'light' ? (LIGHT_KINDS[o.kind]?.name || 'Light') : o.type === 'decal' ? 'Decal: ' + (DECAL_LABEL[o.kind] || o.kind) : o.type === 'remains' ? (REMAINS_KINDS[o.kind] || 'Remains') : M.name; info = `At ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)}${L ? ' · look: ' + L[((o.v ?? 0) % L.length + L.length) % L.length] : ''}${o.type === 'light' ? ' · ' + o.mode : ''}`;
+  else if (t.kind === 'decor') { const o = t.o, M = META(o.type), L = HOSP_PROPS[o.type]?.looks; title = o.type === 'light' ? (LIGHT_KINDS[o.kind]?.name || 'Light') : o.type === 'decal' ? 'Decal: ' + (DECAL_LABEL[o.kind] || o.kind) : o.type === 'remains' ? (REMAINS_KINDS[o.kind] || 'Remains') : o.type === 'veh' ? (VEH_PARTS[o.kind] || 'Vehicle part') : o.type === 'sign' ? (GAME_PROPS['sign' + o.kind]?.name || 'Sign') : (PROP_NAME[o.type] && !HOSP_PROPS[o.type] ? PROP_NAME[o.type] : M.name); info = `At ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)}${L ? ' · look: ' + L[((o.v ?? 0) % L.length + L.length) % L.length] : ''}${o.type === 'light' ? ' · ' + o.mode : ''}`;
     const redraw = () => { decorVisual(o); showInsp(t); }; btns = [['Turn 15°', () => { o.ry = (o.ry || 0) + Math.PI / 12; redraw(); }], ['Turn 90°', () => { o.ry = (o.ry || 0) + Math.PI / 2; redraw(); }]];
     if (L && L.length > 1) btns.push(['Change look', () => { o.v = ((o.v ?? -1) + 1) % L.length; delete o.text; redraw(); }]);
     if (HOSP_PROPS[o.type]?.text) btns.push(['Edit sign text', () => { const cur3 = o.text || L[((o.v ?? 0) % L.length + L.length) % L.length]; const a = prompt(o.type === 'dirsign' ? 'Directory lines, separated by |' : 'Sign text (< or > for an arrow)', cur3); if (a !== null) { o.text = a.slice(0, 400); redraw(); } }]); if (o.type !== 'decal' && o.type !== 'light' && o.type !== 'remains' && !BONES[o.type]) btns.push(['Condition', () => { o.cond = ((o.cond ?? 2) + 1) % 5; redraw(); }]);
@@ -449,7 +494,7 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
 function markerSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
   let y = h.y + 1; if (h.id === B.furn) return null; return { x: Math.round(p.x * 4) / 4, y, z: Math.round(p.z * 4) / 4, ry: Math.round((P.yaw) / (Math.PI / 2)) * (Math.PI / 2) }; }
 function placeMarker() { const sp = markerSpot(); if (!sp) { toast('Aim at a floor for the marker'); return; } const m = MK.addMarker(sp); sfx.place(); toast(MK.markerLabel(m) + (m.kind === 'infected' && Math.abs(m.y - (Wd.GY + 1)) > .6 ? '. Note: infected only walk the ground floor for now' : '')); }
-if (STUDIO) Object.assign(window.__bt, { placeMarker, MK });
+if (STUDIO) Object.assign(window.__bt, { placeMarker, MK, GAME_PROPS, carCells, saveProject, carSpot, placeCar });
 // ---------- playtest: drop into the build as a survivor, then back exactly as it was ----------
 let PT = null;
 export function startPlaytest() { if (PT) return; closeOv('stOv'); toast('Saving the build first…'); saveProject(true);
