@@ -21,7 +21,7 @@ export const cellIndex = (t, x, y, z) => (y * t.size[2] + z) * t.size[0] + x;
 export function blank(meta = {}) {
   return { format: FORMAT, fv: FV, id: meta.id || 'untitled', version: meta.version || 1, name: meta.name || meta.id || 'Untitled', category: meta.category || 'misc', tags: meta.tags || [],
     size: [0, 0, 0], ground: null, palette: ['air'], blocks: [], groundLayers: [], doors: [], furniture: [], decor: [], signs: [], cars: [], items: [], letters: [], crates: [],
-    markers: [], connections: [], children: [], wear: [], rules: meta.rules || {} };
+    markers: [], connections: [], children: [], wear: [], states: [], rules: meta.rules || {} };
 }
 
 // ---- transforms ----
@@ -44,6 +44,8 @@ function rot1(t) {
   for (const k of ['signs', 'cars', 'items', 'letters', 'markers']) o[k].forEach(pt);
   o.crates = t.crates.map(([x, y, z]) => { const [a, c] = rotCell(x, z, SZ); return [a, y, c]; });
   o.wear = (t.wear || []).map(([x, y, z, v]) => { const [a, c] = rotCell(x, z, SZ); return [a, y, c, v]; });
+  // block states: turn index 0 n, 1 w, 2 s, 3 e; a template turn sends n to e, so the index goes 0 -> 3 -> 2 -> 1
+  o.states = (t.states || []).map(([x, y, z, v]) => { const [a, c] = rotCell(x, z, SZ); return [a, y, c, (v & ~3) | (((v & 3) + 3) % 4)]; });
   o.connections.forEach(c => { const [x, z] = rotPoint(c.x, c.z, SZ); c.x = x; c.z = z; c.dir = rotDir(c.dir); });
   o.children.forEach(c => { const cs = c.size; // child box: at = min corner, size already includes the child's own rotation
     const [x0, z0] = rotPoint(c.at[0], c.at[2] + cs[2], SZ); c.at = [x0, c.at[1], z0]; c.size = [cs[2], cs[1], cs[0]]; c.rot = ((c.rot || 0) + 1) % 4; });
@@ -61,6 +63,7 @@ function mirror1(t) {
   for (const k of ['signs', 'cars', 'items', 'letters', 'markers']) o[k].forEach(pt);
   o.crates = t.crates.map(([x, y, z]) => [SX - 1 - x, y, z]);
   o.wear = (t.wear || []).map(([x, y, z, v]) => [SX - 1 - x, y, z, v]);
+  o.states = (t.states || []).map(([x, y, z, v]) => [SX - 1 - x, y, z, (v & ~3) | ((4 - (v & 3)) % 4)]);
   o.connections.forEach(c => { c.x = r6(SX - c.x); c.dir = mirDir(c.dir); });
   o.children.forEach(c => { c.at = [SX - c.at[0] - c.size[0], c.at[1], c.at[2]]; c.mirror = !c.mirror; c.rot = (4 - (c.rot || 0)) % 4; });
   return o;
@@ -94,8 +97,8 @@ export function merge(t, s, at, opt = {}) {
   for (const d of s.decor) { const n = mv(clone(d)); if (n.cells) n.cells = n.cells.map(([x, z]) => [x + ax, z + az]); o.decor.push(n); }
   for (const k of ['signs', 'cars', 'items', 'letters', 'markers', 'connections']) for (const q of s[k] || []) o[k].push(mv(clone(q)));
   for (const [x, y, z] of s.crates) o.crates.push([x + ax, y + ay, z + az]);
-  if (s.wear && s.wear.length) { const key = (x, y, z) => x + ',' + y + ',' + z, W2 = new Map((o.wear || []).map(w => [key(w[0], w[1], w[2]), w]));
-    for (const [x, y, z, v] of s.wear) { const X = x + ax, Y = y + ay, Z = z + az; if (X < 0 || Y < 0 || Z < 0 || X >= SX || Y >= SY || Z >= SZ) continue; W2.set(key(X, Y, Z), [X, Y, Z, v]); } o.wear = [...W2.values()]; }
+  for (const k of ['wear', 'states']) if (s[k] && s[k].length) { const key = (x, y, z) => x + ',' + y + ',' + z, M = new Map((o[k] || []).map(w => [key(w[0], w[1], w[2]), w]));
+    for (const [x, y, z, v] of s[k]) { const X = x + ax, Y = y + ay, Z = z + az; if (X < 0 || Y < 0 || Z < 0 || X >= SX || Y >= SY || Z >= SZ) continue; M.set(key(X, Y, Z), [X, Y, Z, v]); } o[k] = [...M.values()]; }
   if (s.ground !== null && s.ground !== undefined) for (const [x, z, ...v] of s.groundLayers) o.groundLayers.push([x + ax, z + az, ...v]);
   return o;
 }
@@ -122,7 +125,7 @@ export function canonical(t) {
   const R = v => typeof v === 'number' ? Math.round(v * 1000) / 1000 : v, rr = q => JSON.stringify(Object.keys(q).filter(k => k !== 'g' && k !== 'sd').sort().map(k => [k, Array.isArray(q[k]) ? JSON.stringify(q[k]) : R(k === 'ry' ? normA(q[k]) : q[k])]));
   const list = k => (t[k] || []).map(rr).sort();
   return JSON.stringify({ size: t.size, names, gl: t.groundLayers.map(a => a.join(',')).sort(), doors: (t.doors || []).map(d => { const q = { ...d }; delete q.pair; return rr(q); }).sort(),
-    furniture: list('furniture'), decor: list('decor'), signs: list('signs'), cars: list('cars'), items: list('items'), letters: list('letters'), crates: t.crates.map(a => a.join(',')).sort(), wear: (t.wear || []).map(a => a.join(',')).sort(), markers: list('markers'), connections: list('connections') });
+    furniture: list('furniture'), decor: list('decor'), signs: list('signs'), cars: list('cars'), items: list('items'), letters: list('letters'), crates: t.crates.map(a => a.join(',')).sort(), wear: (t.wear || []).map(a => a.join(',')).sort(), states: (t.states || []).map(a => a.join(',')).sort(), markers: list('markers'), connections: list('connections') });
 }
 
 export function stats(t) { return { size: t.size.join(' x '), blocks: t.palette.length, doors: t.doors.length, furniture: t.furniture.length, decor: t.decor.length, items: t.items.length, markers: t.markers.length, children: t.children.length }; }

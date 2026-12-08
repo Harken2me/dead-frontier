@@ -47,6 +47,14 @@ def('collide', { opaque: false, hidden: true, hard: 999 }); // invisible collide
 def('wallpaper', { all: 'wallpaper', side: 'wallpaper', top: 'plaster', bottom: 'plaster', hard: 1.2, label: 'Interior wall' });
 def('plaster', { all: 'plaster', hard: 1.2, label: 'Plaster wall' });
 def('bars', { all: 'bars', opaque: false, cutout: true, hard: 4, label: 'Cell bars' });
+// shaped blocks (stairs, slabs, thin panels, railings, ceiling tiles): not full cubes, so never opaque; turned by the block state
+const shaped = (name, shape, tex, o = {}) => def(name, { opaque: false, shape, ...(typeof tex === 'string' ? { all: tex } : tex), ...o });
+shaped('concreteStair', 'stair', 'concrete', { hard: 3, label: 'Concrete stairs' }); shaped('concreteSlab', 'slab', 'concrete', { hard: 3, label: 'Concrete slab' });
+shaped('plankStair', 'stair', 'planks', { hard: 1.2, label: 'Wood stairs' }); shaped('plankSlab', 'slab', 'planks', { hard: 1.2, label: 'Wood slab' });
+shaped('tileSlab', 'slab', { top: 'tile', side: 'concrete', bottom: 'concrete' }, { hard: 2, label: 'Tile slab' });
+shaped('plasterPanel', 'pane', 'plaster', { hard: 1, label: 'Plaster partition' }); shaped('plasterFacing', 'panel', 'plaster', { hard: 1, label: 'Plaster wall facing' });
+shaped('steelRail', 'rail', 'steel', { hard: 2.5, label: 'Steel railing' }); shaped('steelStair', 'stair', 'steel', { hard: 3, label: 'Steel stairs' });
+shaped('ceilTile', 'ceil', 'ceilTile', { hard: .3, label: 'Ceiling tile' });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
@@ -70,6 +78,27 @@ export const getWear = (x, y, z) => wear.get(cellKey(x, y, z));
 export const setWear = (x, y, z, v) => { if (!inb(x, y, z)) return; if (v === undefined || v === null || v < 0) wear.delete(cellKey(x, y, z)); else wear.set(cellKey(x, y, z), v & 255); };
 // what the shader gets for a block: -1 none, else the packed value (explicit, or the block's default level with every kind)
 export const wearOf = (x, y, z, id) => { const v = wear.get(cellKey(x, y, z)); return v !== undefined ? v : (DEF[id].wl || 0); };
+// block states and shapes. A state byte per cell (sparse): bits 0-1 = turn (0 high side / panel to the north -z, 1 west -x, 2 south, 3 east;
+// one turn maps (x, z) -> (z, 1 - x) inside the cell), bit 2 = upside down (top slab, ceiling stairs).
+export const bst = new Map();
+export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
+export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
+// boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
+export const SHAPES = { slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]] };
+export const SHAPE_VIS = { rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
+const FULL = [[0, 0, 0, 1, 1, 1]];
+function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, y1] = [1 - y1, 1 - y0];
+  for (let i = 0; i < o; i++) [x0, z0, x1, z1] = [z0, 1 - x1, z1, 1 - x0]; return [x0, y0, z0, x1, y1, z1]; }
+const boxCache = new Map();
+export function shapeBoxes(id, st, vis) { const sh = DEF[id].shape; if (!sh) return FULL; const k = (id * 16 + (st & 7)) * 2 + (vis ? 1 : 0); let r = boxCache.get(k);
+  if (!r) { r = ((vis && SHAPE_VIS[sh]) || SHAPES[sh]).map(b => turnBox(b, st & 3, st & 4)); boxCache.set(k, r); } return r; }
+// collision boxes of the block in a cell (null for air and walk-through blocks)
+export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? shapeBoxes(id, getState(x, y, z)) : FULL; }
+// state a newly placed shaped block gets from where the player looks and which face was clicked
+export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
+  if (sh === 'panel' && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
+  if (sh === 'ceil') return 0; const flip = (sh === 'slab' || sh === 'stair') && n && (n[1] === -1 || (!n[1] && hitFrac > .5)) ? 4 : 0; return turn | flip; }
 export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
 export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];
 // surfaces items can rest on, per furniture model: heights above the floor (m), half width (local x) and half depth (local z)
@@ -213,12 +242,12 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
 export function generateFlat(top = 'grass') {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;
@@ -423,6 +452,7 @@ export function buildChunk(cx, cz) {
   for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
     const id = get(x, y, z); if (!id || DEF[id].hidden) continue; const df = DEF[id];
     if (df.plant) { addPlant(C, x, y, z); continue; }
+    if (df.shape) { addShape(df.cutout ? C : O, x, y, z, id); continue; }
     const T = df.cutout ? C : O; const wv = df.plant ? 0 : wearOf(x, y, z, id), clean = wv === 0 && wear.has(cellKey(x, y, z));
     FACES.forEach((f, fi) => {
       P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
@@ -448,6 +478,17 @@ export function buildChunk(cx, cz) {
   }
   return [geo(O), geo(C)];
 }
+// shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
+function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = shapeBoxes(id, getState(x, y, z), true), P = [0, 0, 0], Q = [0, 0, 0];
+  for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
+    if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque) return; }
+    const layer = layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+    const shade = f.d === 1 ? (f.s > 0 ? 1 : .82) : onEdge ? .94 : .88;
+    for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
+      T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;
+      if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy); }
+      T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv); T.o.push(-1); T.dc.push(-1); }
+    T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 function addPlant(T, x, y, z) {
   const ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = L['plant' + k];
   const h = .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;

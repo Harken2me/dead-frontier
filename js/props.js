@@ -545,3 +545,49 @@ export function vehModel(kind, seed) { const r = k => h3(seed, k, 31); const GL 
     m = vbox(18, 2, 13, b, [], seed, { ...W, rust: 1.2 }); sc = 1.4; }
   g.add(m); const outer = new THREE.Group(); outer.add(g); outer.scale.setScalar(sc); outer.userData.lightBarY = (kind === 'ambulance' ? 2.15 : 0); return outer; }
 const CHR = () => [176, 178, 176];
+
+// ================= LIGHT FIXTURES =================
+// Studio-placeable lights (decor type 'light'). Built at 1/16 m like furniture; lamp voxels use material slot 2, which the
+// decor code swaps per fixture so each one can be on, off, dim or flickering. Ceiling fixtures hang from y = 0 downward
+// (model top at 0), wall fixtures face local +z, floor fixtures stand on y = 0.
+export const LIGHT_KINDS = {
+  panel: { name: 'Ceiling panel', mount: 'ceil', color: 0xe4ecff, lamp: [236, 240, 244], power: 7, range: 9 },
+  tube: { name: 'Hanging tube light', mount: 'ceil', color: 0xdcf4e4, lamp: [228, 244, 232], power: 6, range: 8 },
+  bulb: { name: 'Bare bulb', mount: 'ceil', color: 0xffc27a, lamp: [255, 222, 160], power: 4, range: 7 },
+  emergency: { name: 'Emergency light', mount: 'wall', color: 0xffe2b8, lamp: [255, 240, 210], power: 5, range: 8 },
+  beacon: { name: 'Red warning light', mount: 'wall', color: 0xff2a1a, lamp: [255, 70, 50], power: 3.5, range: 7 },
+  exit: { name: 'Exit sign', mount: 'wall', color: 0x46ff7a, lamp: [120, 255, 150], power: 1.6, range: 4 },
+  worklight: { name: 'Work light', mount: 'floor', color: 0xffe2a8, lamp: [255, 240, 200], power: 8, range: 10 } };
+export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41), K = LIGHT_KINDS[kind] || LIGHT_KINDS.panel, L = K.lamp;
+  const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { cond, ...o }); const g = new THREE.Group(); let m;
+  const IV = [214, 208, 194], WS = [200, 200, 196], DK = [38, 36, 34], BR = [168, 136, 72], CH = [70, 70, 72];
+  if (kind === 'panel') { // 2 x 4 ft troffer with a prismatic diffuser in a T-bar grid
+    const b = [[0, 0, 0, 9, 1, 18, WS], [1, 0, 1, 8, 0, 17, L, 2], [1, 0, 6, 8, 0, 6, [170, 170, 166]], [1, 0, 12, 8, 0, 12, [170, 170, 166]], [4, 0, 1, 5, 0, 17, mul(L, .9), 2]];
+    m = bm(10, 2, 19, b); m.position.y = -2 / 16; g.add(m);
+    if (cond >= 3 && r(1) < .5) { m.position.set(0, -2 / 16, 0); const piv = new THREE.Group(); piv.position.z = -9.5 / 16; m.position.z = 9.5 / 16; piv.add(m); piv.rotation.x = .5 + r(2) * .5; g.add(piv); } }
+  else if (kind === 'tube') { const hang = 6 + Math.floor(r(1) * 5); const b = [[0, 0, 0, 2, 2, 19, WS], [1, 0, 1, 1, 0, 18, L, 2], [0, 0, 0, 2, 0, 0, DK], [0, 0, 19, 2, 0, 19, DK]];
+    for (const z of [3, 16]) for (let y = 3; y < 3 + hang; y++) b.push([1, y, z, 1, y, z, (y & 1) ? CH : [96, 96, 98]]);
+    m = bm(3, 3 + hang, 20, b); m.position.y = -(3 + hang) / 16; if (cond >= 3 && r(2) < .45) { m.rotation.x = .35; m.position.y += .1; } g.add(m); }
+  else if (kind === 'bulb') { const cord = 6 + Math.floor(r(1) * 8), cage = r(2) < .4;
+    const b = [[1, 4, 1, 1, 4 + cord, 1, DK], [0, 3, 0, 2, 4, 2, BR], [0, 0, 0, 2, 2, 2, L, 2], [0, 0, 0, 0, 0, 0, null], [2, 0, 2, 2, 0, 2, null], [0, 0, 2, 0, 0, 2, null], [2, 0, 0, 2, 0, 0, null]];
+    if (cage) b.push([-1, 0, -1, -1, 2, -1, DK], [3, 0, 3, 3, 2, 3, DK], [-1, 0, 3, -1, 2, 3, DK], [3, 0, -1, 3, 2, -1, DK]);
+    m = bm(cage ? 5 : 3, 5 + cord, cage ? 5 : 3, cage ? b.map(q => q.length > 6 ? [q[0] + 1, q[1], q[2] + 1, q[3] + 1, q[4], q[5] + 1, ...q.slice(6)] : q) : b); m.position.y = -(5 + cord) / 16; g.add(m); }
+  else if (kind === 'emergency') { // twin-head battery unit: ivory box, test button, two round lamp heads aimed down and out
+    const b = [[0, 0, 0, 11, 3, 2, IV], [1, 0, 3, 10, 0, 3, [176, 172, 160]], [5, 2, 3, 6, 2, 3, [60, 150, 70]], [2, 1, 3, 3, 1, 3, [150, 40, 30]],
+      [0, 4, 1, 2, 5, 3, IV], [9, 4, 1, 11, 5, 3, IV], [0, 3, 4, 2, 5, 4, L, 2], [9, 3, 4, 11, 5, 4, L, 2], [0, 5, 4, 0, 5, 4, null], [2, 5, 4, 2, 5, 4, null], [9, 5, 4, 9, 5, 4, null], [11, 5, 4, 11, 5, 4, null]];
+    m = bm(12, 6, 5, b); m.position.z = 2.5 / 16; g.add(m); }
+  else if (kind === 'beacon') { // caged red warning lamp on a wall bracket
+    const b = [[2, 0, 0, 5, 1, 2, DK], [3, 1, 2, 4, 1, 4, DK], [1, 2, 2, 6, 2, 7, [60, 58, 56]], [2, 3, 3, 5, 6, 6, L, 2], [3, 7, 4, 4, 7, 5, L, 2],
+      [1, 3, 2, 1, 7, 2, DK], [6, 3, 2, 6, 7, 2, DK], [1, 3, 7, 1, 7, 7, DK], [6, 3, 7, 6, 7, 7, DK], [1, 5, 2, 6, 5, 7, DK], [1, 8, 2, 6, 8, 7, DK]];
+    m = bm(8, 9, 8, b); m.position.z = 4 / 16; g.add(m); }
+  else if (kind === 'exit') { const b = [[0, 0, 0, 11, 5, 1, [190, 186, 176]], [1, 1, 1, 10, 4, 1, [40, 80, 50]]]; m = bm(12, 6, 2, b); m.position.z = 1 / 16; g.add(m);
+    const cv = document.createElement('canvas'); cv.width = 64; cv.height = 32; const c = cv.getContext('2d'); c.fillStyle = '#0c2414'; c.fillRect(0, 0, 64, 32); c.fillStyle = '#7dff9a'; c.font = '700 17px Oswald, Impact, sans-serif'; c.textAlign = 'center'; c.fillText('EXIT', 28, 23);
+    c.beginPath(); c.moveTo(50, 10); c.lineTo(60, 16); c.lineTo(50, 22); c.fill(); for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(0,0,0,${.15 + r(10 + i) * .3})`; c.fillRect(r(100 + i) * 64, r(200 + i) * 32, 2, 1); }
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(10 / 16, 4 / 16), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1, roughness: .6 }));
+    face.position.set(0, 3 / 16, 2.05 / 16); face.userData.lamp = true; g.add(face); }
+  else { // worklight: tripod, mast and a caged halogen head
+    const b = [[3, 0, 3, 4, 22, 4, [50, 50, 52]], [0, 0, 0, 1, 1, 1, DK], [7, 0, 0, 7, 1, 1, DK], [3, 0, 7, 4, 1, 7, DK], [1, 2, 1, 2, 4, 2, DK], [6, 2, 1, 6, 4, 2, DK], [3, 2, 5, 4, 4, 6, DK],
+      [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];
+    m = bm(8, 27, 8, b); g.add(m); }
+  g.userData.kind = kind; return g; }

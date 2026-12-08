@@ -39,6 +39,7 @@ and they can contain other templates. Code: `js/world/template.js` (pure data), 
 | `letters` | Readable notes `{x, y, z, title, text, id?}` |
 | `crates` | Supply crate cells `[x, y, z]` that roll loot when first opened |
 | `wear` | Optional. Painted wear per block `[x, y, z, value]`; value = level (0 clean/repaired to 4 ruined) + kinds mask × 8 (1 mold, 2 water, 4 soot, 8 cracks, 16 peeling; 0 = all kinds). Blocks not listed use their block's default. Moves with rotate, mirror and merge. |
+| `states` | Optional. Block states for shaped blocks (stairs, slabs, panes, panels, rails) `[x, y, z, state]`; state bits 0-1 = facing turn (0 north, 1 west, 2 south, 3 east), bit 2 = upside down. Rotating a template turns facing o to (o + 3) % 4 per quarter turn; mirroring maps o to (4 - o) % 4 and keeps upside down. |
 | `markers` | Named points `{id, kind, x, y, z, ry, ...}`: `player_spawn`, `npc`, `infected`, `quest`, `light`, `camera` |
 | `connections` | Entrances and road hook-ups `{id, kind: "entrance"|"road"|"path", x, y, z, dir: "n"|"e"|"s"|"w"}` |
 | `children` | Nested templates `{template, version, at: [x,y,z], size: [placed size], rot, mirror, id?, air?}` |

@@ -61,7 +61,7 @@ T.wallpaper = () => { const n = vnoise(8), m = vnoise(16); return img((x, y) => 
   const stripe = x % 16 < 8; let c = stripe ? [150, 138, 112] : [134, 124, 102]; if ((x % 16 === 12) && (y % 12 === 6)) c = [118, 84, 70]; // faded flowers
   c = noisy(c, 14, w); if (y > 50) { const k = 1 - (y - 50) * .025; c = [c[0] * k, c[1] * k, c[2] * k * .95]; } if (v > .77 && w > .45) return [c[0] - 22, c[1] - 22, c[2] - 20]; return c; }); };
 T.bars = () => img((x, y) => { if (y < 4 || y > 59) return noisy([60, 62, 62], 16, .5); if (x % 16 >= 6 && x % 16 <= 9) { const sh = x % 16 === 6 ? 1.2 : x % 16 === 9 ? .7 : 1; return noisy([86 * sh, 88 * sh, 86 * sh], 14, r()); } return [0, 0, 0, 0]; });
-T.plaster = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const c = noisy([172, 166, 152], 16, n[y * S + x] * .6 + m[y * S + x] * .4); if (Math.abs(x - 20 - y * .4) < .6 && y > 20 && y < 50) return [110, 104, 94]; return c; }); };
+T.plaster = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const c = noisy([172, 166, 152], 16, n[y * S + x] * .6 + m[y * S + x] * .4); if (r() < .012) return [c[0] - 26, c[1] - 26, c[2] - 24]; return c; }); };
 T.asphaltSide = () => { const n = vnoise(8); return img((x, y) => y < 10 ? noisy([52, 51, 50], 20, n[y * S + x]) : noisy([84, 76, 66], 30, n[y * S + x])); };
 T.plant = (k) => { seed = 500 + k * 31; const d = new Uint8ClampedArray(S * S * 4); const cols = k === 2 ? [[150, 128, 80], [176, 152, 96], [124, 104, 66]] : [[66, 80, 30], [86, 98, 38], [108, 112, 46], [130, 126, 56], [56, 68, 26]];
   for (let i = 0; i < (k === 1 ? 14 : 22); i++) { let x = 6 + r() * 52, h = 18 + r() * 40, lean = (r() - .5) * .6; const c = cols[Math.floor(r() * cols.length)];
@@ -76,6 +76,17 @@ T.shelf = () => { const p = T.planks([96, 72, 48]); const items = []; seed = 424
     return noisy([34, 28, 22], 10, .5); }); };
 T.counter = () => { const s = T.siding([170, 60, 50]); return img((x, y) => { const i = (y * S + x) * 4; if (y < 8) return [190, 186, 176]; return [s[i], s[i + 1], s[i + 2]]; }); };
 T.door = () => { const p = T.planks([92, 66, 44]); return img((x, y) => { const i = (y * S + x) * 4; if (x < 5 || x > 58) return [56, 40, 28]; if (x > 50 && x < 55 && y > 30 && y < 36) return [180, 160, 90]; return [p[i], p[i + 1], p[i + 2]]; }); };
+
+// suspended ceiling: two 0.5 m acoustic tiles per block in a painted T-bar grid, fissured pinhole pattern, a little sag shading
+T.ceilTile = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const gx = x % 32, gy = y % 32;
+  if (gx === 0 || gy === 0) return noisy([186, 184, 176], 10, .5); if (gx === 1 || gy === 1) return [128, 126, 120]; if (gx === 31 || gy === 31) return [150, 146, 138];
+  const c = noisy([204, 198, 182], 14, n[y * S + x] * .5 + m[y * S + x] * .5); if (r() < .09) return [c[0] - 46, c[1] - 46, c[2] - 44]; // pinholes
+  if (m[y * S + x] > .62 && r() < .25) return [c[0] - 22, c[1] - 22, c[2] - 22]; // fissures
+  const d = Math.hypot(gx - 16, gy - 16) / 16; return [c[0] - d * 10, c[1] - d * 10, c[2] - d * 12]; }); };
+// painted steel (handrails, stair stringers): pale institutional green-grey, scuffed, chipped to dark metal and rust at the edges
+T.steel = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const v = n[y * S + x], w = m[y * S + x]; const c = noisy([122, 132, 124], 12, w);
+  if (v > .74 && w > .5) return r() < .5 ? noisy([92, 56, 36], 18, .5) : noisy([58, 58, 60], 12, .5); if (v > .7 && w > .42) return [c[0] - 26, c[1] - 26, c[2] - 24];
+  if ((y + Math.floor(n[x] * 6)) % 23 === 0 && r() < .5) return [c[0] + 18, c[1] + 18, c[2] + 18]; return c; }); };
 
 export async function buildTextures(load) {
   const layers = [], names = {}; const add = (name, data) => { names[name] = layers.length; layers.push(data); };
@@ -94,6 +105,7 @@ export async function buildTextures(load) {
   add('roof', T.roof()); add('siding', T.siding()); add('sidingBlue', T.siding([110, 128, 140])); add('trim', T.trim()); add('rust', T.rust()); add('crate', T.crate());
   add('gravel', T.gravel()); add('hazard', T.hazard()); add('tile', T.tile()); add('carpet', T.carpet()); add('asphaltSide', T.asphaltSide()); add('shelf', T.shelf()); add('counter', T.counter()); add('door', T.door()); add('wallpaper', T.wallpaper()); add('bars', T.bars()); add('plaster', T.plaster());
   add('plant0', T.plant(0)); add('plant1', T.plant(1)); add('plant2', T.plant(2));
+  seed = 7311; add('ceilTile', T.ceilTile()); add('steel', T.steel());
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;

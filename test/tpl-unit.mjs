@@ -7,7 +7,7 @@ function mk(id, SX, SY, SZ, seed) { const t = T.blank({ id }); t.size = [SX, SY,
   t.furniture = [{ id: 'bed1', type: 'couch', cells: [[1, 1, 1], [2, 1, 1]], x: 2, y: 1, z: 1.5, ry: 0.3, cond: 2 }];
   t.decor = [{ type: 'bed', x: 1, y: 1, z: 3, ry: Math.PI / 2, cells: [[1, 3], [2, 3]] }, { type: 'rug', x: 1.25, y: 1, z: .75, ry: 1, w: 2, d: 3 }];
   t.items = [{ k: 'beans', n: 1, x: .4, y: 1, z: .9, ry: 2 }]; t.markers = [{ id: 'spawn', kind: 'player_spawn', x: 1.5, y: 1, z: 2.5, ry: 0 }];
-  t.connections = [{ id: 'front', kind: 'entrance', x: 0, y: 1, z: 2.5, dir: 'w' }]; t.crates = [[3, 1, 3]]; t.letters = [{ x: 1, y: 2, z: 1, title: 'a', text: 'b' }]; t.wear = [[0, 1, 0, 4], [2, 0, 3, 2 + 8 * 5]]; return t; }
+  t.connections = [{ id: 'front', kind: 'entrance', x: 0, y: 1, z: 2.5, dir: 'w' }]; t.crates = [[3, 1, 3]]; t.letters = [{ x: 1, y: 2, z: 1, title: 'a', text: 'b' }]; t.wear = [[0, 1, 0, 4], [2, 0, 3, 2 + 8 * 5]]; t.states = [[1, 0, 0, 0], [3, 2, 1, 1 | 4]]; return t; }
 const p = mk('room', 5, 3, 4, 7);
 const C = T.canonical;
 ok(C(T.transform(p, 4)) === C(p), 'four turns = identity');
@@ -29,3 +29,7 @@ ok(T.encodeBlocks([1,1,1,2]).join() === '3,1,1,2', 'rle');
 { const r = T.transform(p, 1); const [SX, , SZ] = p.size; ok(JSON.stringify(r.wear.find(w => w[3] === 4)) === JSON.stringify([SZ - 1 - 0, 1, 0, 4]), 'wear cell follows a turn');
   const m = T.transform(p, 0, true); ok(m.wear.some(w => w[0] === SX - 1 && w[2] === 0 && w[3] === 4), 'wear cell follows a mirror');
   const big = T.blank({ id: 'big' }); big.size = [10, 4, 10]; big.blocks = T.encodeBlocks(new Uint16Array(400)); const mg = T.merge(big, p, [3, 0, 2]); ok(mg.wear.some(w => w[0] === 3 && w[2] === 2 && w[3] === 4), 'wear merges at the offset'); }
+
+// block states (stairs) turn with the template: north-facing stair becomes east-facing after one turn, mirror swaps west/east
+{ const r = T.transform(p, 1); ok(r.states.find(w => w[1] === 0)[3] === 3, 'stair state turns n -> e');
+  const m = T.transform(p, 0, true); ok(m.states.find(w => w[1] === 2)[3] === (3 | 4), 'mirror flips w -> e and keeps upside down'); }

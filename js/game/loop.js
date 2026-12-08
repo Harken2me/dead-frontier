@@ -3,6 +3,7 @@
 import '../ui/settings.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
+import { updateLights } from '../world/decor.js';
 import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
@@ -78,7 +79,7 @@ function worldSim(dt, night) {
   updateAnimals(dt); }
 function update(dt) {
   if (hooks.tick) hooks.tick(dt);
-  U.uTime.value += dt; const night = applyTime(); updateWeather(dt); updateGibs(dt); settleWItems(dt);
+  U.uTime.value += dt; const night = applyTime(); updateWeather(dt); updateGibs(dt); settleWItems(dt); updateLights(dt, U.uTime.value);
   // time flows faster at night
   if (!state.timeFrozen) state.clock += dt * (state.clock > 20.5 * 60 || state.clock < 5.5 * 60 ? 2 : .5); if (state.clock >= 1440) { state.clock -= 1440; state.day++; }
   if (state.paused || P.dead) { if (hooks.simAlways && hooks.simAlways()) worldSim(dt, night); return; }
@@ -101,7 +102,7 @@ function update(dt) {
     if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.4; } // auto-jump on phones
   if (P.pos.y < -5) spawnPlayer();
   const moving = P.ground && Math.hypot(P.vel.x, P.vel.z) > 1; if (moving) { state.bobT += dt * (sprint ? 12 : 8.5); stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = sprint ? .3 : .42; } }
-  const shk = P.hurtT > 0 && SET.shake ? P.hurtT * .25 : 0; camera.position.set(P.pos.x + (rnd() - .5) * shk, P.pos.y + state.eyeH + (moving ? Math.sin(state.bobT) * .045 : 0) + (rnd() - .5) * shk, P.pos.z);
+  const shk = P.hurtT > 0 && SET.shake ? P.hurtT * .25 : 0; camera.position.set(P.pos.x + (rnd() - .5) * shk, P.pos.y + (P.stepOff || 0) + state.eyeH + (moving ? Math.sin(state.bobT) * .045 : 0) + (rnd() - .5) * shk, P.pos.z);
   if (state.hitT > 0) { state.hitT -= dt; if (state.hitT <= 0) $('hitm').style.opacity = 0; } camera.rotation.set(P.pitch, P.yaw, 0);
   // survival
   if (state.studio && hooks.studioTick) hooks.studioTick(dt); else { const rate = sprint ? 1.6 : 1; const res = 1 - .06 * att('resilience'); P.food = Math.max(0, P.food - dt * .085 * rate * res); P.water = Math.max(0, P.water - dt * .12 * rate * res); P.sleep = Math.max(0, P.sleep - dt * (night > .5 ? .07 : .035));

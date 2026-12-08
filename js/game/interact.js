@@ -29,7 +29,7 @@ const sel3 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometr
 scene.add(sel3);
 state.target = null; state.breakT = 0; state.breakKey = ''; state.atkCD = 0;
 function aim() { camera.getWorldDirection(dirV); eyeV.copy(camera.position); }
-function setBlock(x, y, z, id) { set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); topCols && topCols.set(colorAt(x, z), (z * W + x) * 3);
+function setBlock(x, y, z, id, st = 0) { set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); Wd.setState(x, y, z, st); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); topCols && topCols.set(colorAt(x, z), (z * W + x) * 3);
   if (y === GY && id !== B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; Wd.dec[z * W + x] = -1; } }
 function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   if (id === B.furn) { const f = furnAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); if (f) breakFurn(f, false); else setBlock(x, y, z, 0); return; }
@@ -46,7 +46,7 @@ function placeBlock() { const s = cur(); if (s && hooks.toolPlace && hooks.toolP
   const ex = get(x, y, z); if (ex && ex !== B.plant) return false; if (!Wd.inb(x, y, z)) return false;
   if (x + 1 > P.pos.x - PW && x < P.pos.x + PW && z + 1 > P.pos.z - PW && z < P.pos.z + PW && y + 1 > P.pos.y && y < P.pos.y + PH) return false;
   for (const zb of zombies) if (!zb.dead && x + 1 > zb.pos.x - .3 && x < zb.pos.x + .3 && z + 1 > zb.pos.z - .3 && z < zb.pos.z + .3 && y + 1 > zb.pos.y && y < zb.pos.y + 1.9) return false;
-  setBlock(x, y, z, s.k); if (y === GY && s.k === B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; }
+  const tg = state.target, hf = tg.dist !== undefined ? eyeV.y + dirV.y * tg.dist - tg.y : .25; setBlock(x, y, z, s.k, Wd.stateFor(s.k, P.yaw, [tg.nx, tg.ny, tg.nz], hf)); if (y === GY && s.k === B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; }
   if (!state.studio) take(state.sel); stats.placed++; sfx.place(); state.swing = .5; return true; }
 function interact() { if (task) return; if (P.carry) { placeCarry(); return; } aim(); const an = lookAnimal(); if (an) { interactAnimal(an); return; } const ca = lookCarcass(); if (ca) { harvestCarcass(ca); return; } const wi = lookWItem(); if (wiVisible(wi)) { pickWItem(wi.w); return; } const lt = lookLetter(); if (lt) { readLetter(lt); return; } const zb = lookBody(); if (zb && (!state.target || state.target.dist > 1.2)) { searchBody(zb); return; } const ti = nearTrunk(); if (ti >= 0 && (!state.target || state.target.dist > 1.4 || state.target.y <= GY)) { openTrunk(ti); return; } if (!state.target) return;
   if (state.target.id === B.furn) { const f = furnAt(state.target.x, state.target.y, state.target.z); if (!f) return; if (f.box && !f.locked && !CONT.has('f' + f.idx)) { state.actF = f; doAction('search'); } else openActions(f); return; } if (state.target.id === B.doorC || state.target.id === B.doorO) { const d = doorAt(state.target.x, state.target.y, state.target.z); if (d) toggleDoor(d); return; }

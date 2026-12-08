@@ -3,11 +3,11 @@
 import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
-import { vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
+import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
   barrel } from '../props.js';
 import { rnd } from '../core/util.js';
 import { state } from '../core/state.js';
-import { scene } from '../core/render.js';
+import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 
@@ -119,12 +119,13 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'decal') { m = decalMesh(o); }
   else if (o.type === 'veh') { m = vehModel(o.kind, sd); if (o.tip) { const g2 = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = o.kind === 'moto' ? .42 : o.kind === 'bike' ? .1 : 0; g2.add(m); m = g2; } }
   else if (o.type === 'sign') { m = streetSign(o, sd); }
+  else if (o.type === 'light') { m = lightVisual(o, sd); }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; } }
-function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
+function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
   for (let i = 0; i < tops.length - 1; i++) for (const off of [-1.1, 0, 1.1]) { const a = tops[i], b = tops[i + 1], pts = [];
@@ -135,4 +136,24 @@ function buildNote() { const [x, y, z] = Wd.spawns.note; noteMesh = new THREE.Me
   speck(g, w, h, [226, 218, 196], 10); g.fillStyle = '#5a4a3a'; for (let r = 3; r < 18; r += 2) g.fillRect(2, r, 6 + (rnd() * 6 | 0), 1); }), emissive: 0x333022 }));
   noteMesh.rotation.x = -Math.PI / 2; noteMesh.rotation.z = .3; noteMesh.position.set(x, y, z); scene.add(noteMesh); }
 
-export { buildDecor, decorVisual, removeDecorVisual, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
+// ---- placed lights: fixtures glow on their own; a small fixed pool of real point lights goes to the nearest lit ones ----
+// modes: on, dim, flicker, off. The pool never changes size, so shaders never recompile when lights come and go.
+const LIT = [], POOL = [], POOL_N = 4;
+for (let i = 0; i < POOL_N; i++) { const l = new THREE.PointLight(0xffffff, 0, 8, 2); l.castShadow = false; scene.add(l); POOL.push(l); }
+const LIGHT_MODES = ['on', 'dim', 'flicker', 'off'];
+function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2); o.lampMats = [];
+  g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: K.color });
+    m.material = m.material.slice(); m.material[2] = lm; o.lampMats.push(lm); m.castShadow = false; } });
+  o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
+function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } }
+let lightT = 0;
+function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
+  for (const o of LIT) { if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
+    const s = Math.sin(t * 13 + o.sd) + Math.sin(t * 31.7 + o.sd * 3) * .6, off = Math.sin(t * .7 + o.sd) > .55 && s > .2; o.flk = off ? .05 : s > 1.15 ? .25 : 1; setLampGlow(o, o.flk); }
+  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
+    POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
+  for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
+    const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? 1.5 : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
+    l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
+
+export { buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };

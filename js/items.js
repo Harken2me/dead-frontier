@@ -123,6 +123,9 @@ function itemModel(k, hint) { const b = Bld();
     case 'st_wear': { // studio wear brush: worn wooden handle, tin ferrule, grimy bristles
       b.box(0, 0, 3, 30, 3, 6, wood(PALE)); b.box(0, 0, 3, 3, 3, 6, RED); b.box(30, -1, 2, 38, 4, 7, metal(STEEL, .35)); for (let x = 31; x < 38; x += 3) b.box(x, -1, 2, x + 1, 4, 7, DSTEEL);
       for (let x = 38; x < 48; x++) for (let z = 2; z < 7; z++) if (x < 46 || h3(x, 0, z, 3) < .6) b.box(x, -1, z, x + 1, 4, z + 1, mix([70, 62, 50], [40, 46, 30], h3(x, 1, z, 4))); break; }
+    case 'st_light': { // studio light placer: a work lamp bulb in a wire cage on a short handle
+      b.box(4, 0, 4, 7, 14, 7, [50, 50, 52]); b.box(3, 14, 3, 8, 17, 8, BRASS); b.cylY(5, 5, 3.5, 17, 25, [255, 232, 170]); for (let y = 16; y < 27; y += 3) b.cylY(5, 5, 4.6, y, y + 1, BLK);
+      for (const [x, z] of [[1, 5], [9, 5], [5, 1], [5, 9]]) b.box(x, 16, z, x + 1, 27, z + 1, BLK); b.box(1, 26, 1, 10, 27, 10, BLK); b.cylY(5, 5, 3.5, 17, 25, [255, 232, 170]); break; }
     case 'st_decal': { // studio decal sprayer: dented spray can, red cap, nozzle
       for (let y = 0; y < 26; y++) for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2, x = Math.round(5 + Math.cos(t) * 4.5), z = Math.round(5 + Math.sin(t) * 4.5); b.set(x, y, z, y > 3 && y < 21 ? (y % 6 < 2 ? CREAM : [64, 92, 120]) : metal(STEEL, .4)(x, y, z)); }
       b.box(1, 26, 1, 10, 30, 10, RED); b.box(4, 30, 4, 7, 32, 7, BLK); b.box(6, 30, 5, 9, 31, 6, BLK); b.box(2, 0, 2, 9, 1, 9, DSTEEL); break; }
