@@ -46,7 +46,7 @@ function worldSim(dt, night) {
   const TG = playerTargets();
   // infected
   const want = 7 + Math.round(night * 5), alive = zombies.filter(z => !z.dead).length;
-  if (alive < want && rnd() < dt * .4) { const s = zSpawnSpot(30); if (s) makeZombie(s[0], s[1]); }
+  if ((!state.studio || state.enemies) && alive < want && rnd() < dt * .4) { const s = zSpawnSpot(30); if (s) makeZombie(s[0], s[1]); }
   const alphas = zombies.filter(z => z.type === 'alpha' && !z.dead); updateSpit(dt); updateShots(dt);
   for (let i = zombies.length - 1; i >= 0; i--) { const z = zombies[i];
     if (z.dead) { z.dead += dt; z.g.rotation.x = Math.max(-Math.PI / 2, -z.dead * 4); z.g.position.y = GY + 1 + .15; if (z.dead > CORPSE_T || (z.dead > 20 && zombies.filter(q => q.dead).length > CORPSE_MAX)) { scene.remove(z.g); CONT.delete('z' + z.zid); if (hooks.zGone) hooks.zGone(z); zombies.splice(i, 1); } continue; }
@@ -80,26 +80,32 @@ function update(dt) {
   if (hooks.tick) hooks.tick(dt);
   U.uTime.value += dt; const night = applyTime(); updateWeather(dt); updateGibs(dt); settleWItems(dt);
   // time flows faster at night
-  state.clock += dt * (state.clock > 20.5 * 60 || state.clock < 5.5 * 60 ? 2 : .5); if (state.clock >= 1440) { state.clock -= 1440; state.day++; }
+  if (!state.timeFrozen) state.clock += dt * (state.clock > 20.5 * 60 || state.clock < 5.5 * 60 ? 2 : .5); if (state.clock >= 1440) { state.clock -= 1440; state.day++; }
   if (state.paused || P.dead) { if (hooks.simAlways && hooks.simAlways()) worldSim(dt, night); return; }
   // movement
   let mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0) + stick.x, mz = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0) + stick.y; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; } if (P.sit && (ml > .3 || keys.Space)) standUp(); if (P.sit) { mx = mz = 0; P.sleep = Math.min(100, P.sleep + dt * .25); }
-  const tired = P.sleep < 10 ? .7 : 1, sprint = (keys.ShiftLeft || keys.ShiftRight || state.sprintT) && mz < -.3; const speed = (state.crouch ? 2.1 : sprint ? 6.4 : 4.1) * tired * (1 + .03 * att('agility')); state.eyeH = lerp(state.eyeH, P.sit ? P.sit.eye : state.crouch ? 1.15 : EYE, clamp(dt * 10, 0, 1));
+  const tired = P.sleep < 10 ? .7 : 1, sprint = (keys.ShiftLeft || keys.ShiftRight || state.sprintT) && (mz < -.3 || state.fly); const speed = state.fly ? (sprint ? 16 : 8) * (state.flySpeed || 1) : (state.crouch ? 2.1 : sprint ? 6.4 : 4.1) * tired * (1 + .03 * att('agility')) * (state.studio ? state.flySpeed || 1 : 1); state.eyeH = lerp(state.eyeH, P.sit ? P.sit.eye : state.crouch ? 1.15 : EYE, clamp(dt * 10, 0, 1));
   const AG = GUNS[cur()?.k], sc = state.aiming && AG?.scope; camera.fov = lerp(camera.fov, state.aiming ? (AG ? AG.fov : 46) : SET.fov, clamp(dt * 12, 0, 1)); $('scope').classList.toggle('on', !!(sc && camera.fov < AG.fov + 6)); vm.visible = !(sc && camera.fov < AG.fov + 10); camera.updateProjectionMatrix();
   fwd.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
   const tx = (right.x * mx - fwd.x * mz) * speed, tz = (right.z * mx - fwd.z * mz) * speed; const acc = P.ground ? 14 : 4;
+  let bx = 0, bz = 0;
+  if (state.fly) { // Developer Studio flight: Space up, C down, no gravity; noclip passes through blocks but stays on the plot
+    const vy = ((keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft ? 1 : 0)) * speed * .8; P.vel.x = lerp(P.vel.x, tx, clamp(10 * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(10 * dt, 0, 1)); P.vel.y = lerp(P.vel.y, vy, clamp(10 * dt, 0, 1));
+    if (state.noclip) { P.pos.addScaledVector(P.vel, dt); P.pos.x = clamp(P.pos.x, .3, Wd.W - .3); P.pos.z = clamp(P.pos.z, .3, Wd.D - .3); P.pos.y = clamp(P.pos.y, .5, Wd.H + 20); P.ground = false; }
+    else { [bx, bz] = moveBody(P, PW, PH, dt); P.ground = false; } }
+  else {
   P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1)); P.vel.y -= 26 * dt;
   if (keys.Space && P.ground) { P.vel.y = 8.4; P.ground = false; }
-  const [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt); if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
-  if (isTouch && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
+  [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt); } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
+  if (isTouch && !state.fly && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
     if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.4; } // auto-jump on phones
   if (P.pos.y < -5) spawnPlayer();
   const moving = P.ground && Math.hypot(P.vel.x, P.vel.z) > 1; if (moving) { state.bobT += dt * (sprint ? 12 : 8.5); stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = sprint ? .3 : .42; } }
   const shk = P.hurtT > 0 && SET.shake ? P.hurtT * .25 : 0; camera.position.set(P.pos.x + (rnd() - .5) * shk, P.pos.y + state.eyeH + (moving ? Math.sin(state.bobT) * .045 : 0) + (rnd() - .5) * shk, P.pos.z);
   if (state.hitT > 0) { state.hitT -= dt; if (state.hitT <= 0) $('hitm').style.opacity = 0; } camera.rotation.set(P.pitch, P.yaw, 0);
   // survival
-  const rate = sprint ? 1.6 : 1; const res = 1 - .06 * att('resilience'); P.food = Math.max(0, P.food - dt * .085 * rate * res); P.water = Math.max(0, P.water - dt * .12 * rate * res); P.sleep = Math.max(0, P.sleep - dt * (night > .5 ? .07 : .035));
-  if (P.food <= 0 || P.water <= 0) P.hp -= dt * .6; else if (P.food > 55 && P.water > 55 && P.hp < 100) P.hp = Math.min(100, P.hp + dt * .25);
+  if (state.studio && hooks.studioTick) hooks.studioTick(dt); else { const rate = sprint ? 1.6 : 1; const res = 1 - .06 * att('resilience'); P.food = Math.max(0, P.food - dt * .085 * rate * res); P.water = Math.max(0, P.water - dt * .12 * rate * res); P.sleep = Math.max(0, P.sleep - dt * (night > .5 ? .07 : .035));
+  if (P.food <= 0 || P.water <= 0) P.hp -= dt * .6; else if (P.food > 55 && P.water > 55 && P.hp < 100) P.hp = Math.min(100, P.hp + dt * .25); }
   P.hurtT = Math.max(0, P.hurtT - dt); $('hurt').style.opacity = P.hurtT > 0 ? .9 : (P.hp < 30 ? .35 : 0); if (P.hp <= 0) { die(); return; }
   // targeting
   aim(); state.target = Wd.raycast(eyeV, dirV, 5); sel3.visible = !!state.target; if (state.target) sel3.position.set(state.target.x + .5, state.target.y + .5, state.target.z + .5);
@@ -120,14 +126,14 @@ function update(dt) {
   const sd = sun.userData.dir || new THREE.Vector3(0, 80, 0), snap = 72 / sun.shadow.mapSize.x; const cx = Math.round(P.pos.x / snap) * snap, cz = Math.round(P.pos.z / snap) * snap;
   sun.target.position.set(cx, GY, cz); sun.position.set(cx + sd.x, GY + sd.y, cz + sd.z);
   // HUD
-  hudT -= dt; if (hudT <= 0) { hudT = .15; drawBars(); checkQuest(); }
+  hudT -= dt; if (hudT <= 0) { hudT = .15; drawBars(); if (!state.studio) checkQuest(); }
   state.autoT -= dt; if (state.autoT <= 0) { state.autoT = 45; saveGame(); }
   mapT -= dt; if (mapT <= 0) { mapT = .2; drawMap(); }
   const head = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360; const cw = $('compass').clientWidth; cs.style.transform = `translateX(${cw / 2 - (head + 360) * PXD}px)`;
   const qt = questTarget(); if (qt) { const b = ((Math.atan2(qt[0] - P.pos.x, -(qt[1] - P.pos.z)) * 180 / Math.PI) + 360) % 360; let rel = ((b - head + 540) % 360) - 180; $('cq').style.left = ((head + rel + 360) * PXD) + 'px'; $('cq').style.display = 'block'; } else $('cq').style.display = 'none';
   if (dirty.size) { for (const k of dirty) { const [a, b] = k.split(',').map(Number); rebuild(a, b); } dirty.clear(); }
 }
-function questTarget() { if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
+function questTarget() { if (state.studio) return null; if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
   for (const k of Wd.loot) { const [x, , z] = k.split(',').map(Number); const d = Math.hypot(x - P.pos.x, z - P.pos.z); if (d < bd) { bd = d; best = [x + .5, z + .5]; } } return best; } return null; }
 window.__dbg = { worlds: () => state.worldList, cur: () => state.curWorld, saveGame, openSettings, startHudEdit, SET, openInv, openCraft, tapSlot, drawBag, give, startTask, endTask, getTask: () => task && { label: task.label, t: task.t, dur: task.dur }, animals, spawnAnimal, harvestCarcass, lookCarcass, interactAnimal, lookAnimal, adoptMenu, dogMenu, hurtAnimal, WITEMS, dropItem, lookWItem, placeSpot, pickWItem, iconFor, lookBody, searchBody, CONT, shots, explode, spits, ZTYPES, GUNS, fire: () => { const k = cur()?.k; if (GUNS[k]) fire(k, GUNS[k]); }, reload, setAim(v) { state.aiming = v; }, rollLoot, equip, unequip, lookOf, ARMOR, openInv, setTab(t) { state.invTab = t; }, zombies, hurtZombie, rayZombie, makeZombie, gibs, act: id => doAction(id), carry: () => P.carry && P.carry.name, P, CONT, openTrunk, nearTrunk, cars: Wd.cars, furniture: Wd.furniture, prompt: () => promptText(), save: () => saveGame(true), snap: () => snapshot(), rain(v) { state.rain = state.rainTgt = v; }, give, craft: () => drawCraft(), doors: Wd.doors, toggleDoor, tp(x, y, z, yaw, pitch = 0) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; }, set t(v) { state.clock = v; }, zombies, get target() { return state.target; }, stats, slots, set mouse(v) { state.mouseL = v; }, place: () => placeBlock(), shoot: () => attack(0, true), sel: i => { state.sel = i; drawHotbar(); }, ix: () => interact(), makeZombie };
 

@@ -40,6 +40,11 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 | js/game/save.js | Saving, loading and the worlds list |
 | js/main.js | Entry point: loads the world, title screen and starts the game |
 | js/core/state.js | Shared state object |
+| js/world/template.js | Location template format: transforms (rotate, mirror), nesting, checks. Pure data, no world access |
+| js/world/tplworld.js | Capture a box of the world as a template, clear a box, stamp a template into the world |
+| js/data/registry.js | Stable names for blocks, furniture, decor and items; name palettes for saves |
+| js/studio/studio.js | Developer Studio: project list, flat build plots, library, flight, world controls, project save/export |
 
 Models and world generation (unchanged): world.js, textures.js, props.js, items.js, guns.js, animals.js, character.js, infected.js.
-Tests: df/test/smoke.js (full playthrough) and df/test/extra.js (night, infected, explosions, doors, trunks).
+Template format: TEMPLATE_FORMAT.md. World size comes from `Wd.BOOT` (Developer Studio plots) and is fixed per page load.
+Tests: test/tpl-unit.mjs (node), test/tpl.js and test/studio.js (in game), df/test/smoke.js (full playthrough) and df/test/extra.js (night, infected, explosions, doors, trunks).

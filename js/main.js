@@ -28,6 +28,7 @@ import { WKEY, applySave, connectDb, deleteWorld, fitView, frame, loadIndex, loa
 import * as Tpl from './world/template.js';
 import * as TplWorld from './world/tplworld.js';
 import * as Reg from './data/registry.js';
+import { STUDIO, studioBoot, studioTick, openStudioList } from './studio/studio.js';
 window.__tpl = { T: Tpl, W: TplWorld, R: Reg };
 const { GY, B, DEF } = Wd;
 
@@ -41,16 +42,18 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   U.uDec.value = await arrayFromFiles(loadPx, ['tex/DF_ROAD_007_V14_v1.png']);
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
     for (let i = 0; i < L.length; i += 32) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return [r / c, g / c, b / c]; });
-  Wd.generate(); for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) rebuild(cx, cz); computeTops();
-  takeBase(); buildSigns(); Wd.cars.forEach(makeCar); buildDoors(); buildDecor(); buildFurniture(); buildWItems(); spawnAnimals(); buildPoles(); buildNote();
+  if (STUDIO) { Wd.generateFlat(STUDIO.ground); $('load').textContent = 'Opening ' + STUDIO.name + '…'; } else Wd.generate(); for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) rebuild(cx, cz); computeTops();
+  takeBase(); buildSigns(); Wd.cars.forEach(makeCar); buildDoors(); buildDecor(); buildFurniture(); buildWItems(); if (!STUDIO) { spawnAnimals(); buildPoles(); buildNote(); }
   setupPost(); applyQuality(); fitView(true);
-  for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
+  if (!STUDIO) for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
   slots[0] = { k: 'hatchet', n: 1 }; slots[1] = { k: 'pistol', n: 1 }; slots[2] = { k: B.planks, n: 12 }; slots[3] = { k: B.brick, n: 8 }; slots[4] = { k: B.grass, n: 4 };
   spawnPlayer(); drawHotbar(); drawQuest(); addXP(0); applyTime(); update(0); renderer.setAnimationLoop(frame);
   $('load').textContent = ''; if (isTouch) { $('keys').style.display = 'none'; $('touchHelp').style.display = ''; } const pb = $('play'); pb.disabled = false; $('loadB').disabled = false;
   const startGame = () => { setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } };
-  hooks.startGame = startGame; netBoot();
+  hooks.startGame = startGame; hooks.studioTick = studioTick;
+  if (STUDIO) { await studioBoot(); $('load').textContent = ''; return; } netBoot();
+  $('studioB').onclick = () => openStudioList(); if (sessionStorage.getItem('df_after') === 'studio') { sessionStorage.removeItem('df_after'); openStudioList(); }
   const playWorld = async w => { $('load').textContent = 'Loading ' + w.name + '…'; const sv = await loadWorldData(w.id); $('load').textContent = ''; closeOv('worldsOv', true);
     if (!sv) { toast('That world could not be found on this device'); openWorlds(); return; } state.curWorld = w; applySave(sv); startGame(); toast(`${w.name} · Day ${state.day}. Welcome back.`); };
   const newWorld = name => { state.pendingWorld = { id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name, created: Date.now() }; closeOv('worldsOv', true); openCreator(); };

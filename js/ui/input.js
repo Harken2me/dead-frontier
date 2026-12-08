@@ -35,7 +35,7 @@ addEventListener('keydown', e => { if (e.target && e.target.tagName === 'INPUT')
     if (bagOpen() && state.invSel >= 0 && e.code === 'KeyQ') { dropAt(state.invSel, e.shiftKey); return; } if (bagOpen() && state.invSel >= 0 && e.code === 'KeyE') { const it = ITEMS[slots[state.invSel].k]; if (it?.wear) { equip(state.invSel); state.invSel = -1; drawBag(); } else if (it && (it.food || it.water || it.heal)) { const i = state.invSel; closeInv(); useItem(i); } return; }
     if (e.code === 'Enter' && !bagOpen()) { const r = RECIPES[crSel]; if (r) craftNow(r); } return; }
   if (e.code === 'Escape') return; if (/^Digit[1-9]$/.test(e.code)) { state.sel = +e.code.slice(5) - 1; drawHotbar(); }
-  if (e.code === 'KeyC') setCrouch(!state.crouch); if (e.code === 'KeyV') quickMelee(); if (e.code === 'KeyX') swapWeapon(); if (e.code === 'KeyJ') openJournal(); if (e.code === 'KeyE') interact(); if (e.code === 'KeyR') reload(); if (e.code === 'KeyF') toggleLight(); if (e.code === 'Tab') { e.preventDefault(); openInv(state.invTab === 'craft' ? 'bag' : state.invTab); } if (e.code === 'KeyK') openCraft();
+  if (e.code === 'KeyC' && !state.fly) setCrouch(!state.crouch); if (e.code === 'KeyV') quickMelee(); if (e.code === 'KeyX') swapWeapon(); if (e.code === 'KeyJ') openJournal(); if (e.code === 'KeyE') interact(); if (e.code === 'KeyR') reload(); if (e.code === 'KeyF') toggleLight(); if (e.code === 'Tab') { e.preventDefault(); openInv(state.invTab === 'craft' ? 'bag' : state.invTab); } if (e.code === 'KeyK') openCraft();
   if (e.code === 'KeyQ') dropItem(e.shiftKey); });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('wheel', e => { if (!state.playing || state.paused) return; state.sel = (state.sel + (e.deltaY > 0 ? 1 : 8)) % 9; drawHotbar(); });
@@ -77,7 +77,7 @@ tbtn('tJump', () => { keys.Space = true; }, () => { keys.Space = false; });
 tbtn('tAim', () => { setAimLock(!state.aimLock); });
 tbtn('tMelee', () => quickMelee());
 tbtn('tSwap', () => swapWeapon());
-tbtn('tCrouch', () => setCrouch(!state.crouch));
+tbtn('tCrouch', () => { if (state.fly) keys.KeyC = true; else setCrouch(!state.crouch); }, () => { keys.KeyC = false; });
 tbtn('tNote', () => openJournal());
 tbtn('hPrev', () => { state.sel = (state.sel + 8) % 9; drawHotbar(); });
 tbtn('hNext', () => { state.sel = (state.sel + 1) % 9; drawHotbar(); });

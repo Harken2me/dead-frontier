@@ -84,7 +84,7 @@ function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) pla
   if (!state.target) { state.breakT = 0; return; } const id = state.target.id, d = DEF[id]; if (d.hard >= 999) { state.breakT = 0; return; }
   const key = state.target.x + ',' + state.target.y + ',' + state.target.z; if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; }
   const wood = [B.planks, B.boards, B.log, B.crate, B.shelf, B.door, B.doorC, B.doorO, B.bed, B.furn, B.leaves, B.siding, B.sidingBlue, B.trim].includes(id);
-  const mult = wood ? M.wood : M.other; state.breakT += dt / Math.max(.05, d.hard * mult);
+  const mult = wood ? M.wood : M.other; state.breakT += dt / (state.studio ? .12 : Math.max(.05, d.hard * mult));
   if (state.swing <= 0) { state.swing = 1; sfx.chop(); }
   if (state.breakT >= 1) { breakBlock(state.target); state.breakT = 0; state.breakKey = ''; } }
 state.holdAtk = false; state.crouch = false; state.aiming = false; state.eyeH = 1.6;

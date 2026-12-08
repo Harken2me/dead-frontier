@@ -1,6 +1,9 @@
 // Block world: 1 m blocks, Riverside generation, chunk meshing with per-vertex ambient occlusion.
 import * as THREE from 'three';
-export const W = 96, H = 40, D = 160, GY = 10, CS = 16;
+// World size is fixed for one page load. Developer Studio projects pick their own plot size, passed in through
+// sessionStorage before the page (re)loads, so every module sees the right size from the start.
+export const BOOT = (() => { try { const b = JSON.parse(sessionStorage.getItem('df_boot') || 'null'); return b && b.mode === 'studio' ? b : null; } catch (_) { return null; } })();
+export const CS = 16, W = BOOT ? BOOT.W : 96, H = BOOT ? BOOT.H : 40, D = BOOT ? BOOT.D : 160, GY = BOOT ? BOOT.GY : 10;
 // ---- block types ----
 export const B = {}; export const DEF = [];
 function def(name, o) { const id = DEF.length; B[name] = id; DEF.push({ name, solid: true, opaque: true, cutout: false, plant: false, hard: 1, emit: 0, ...o }); }
@@ -198,6 +201,12 @@ function tree(x, z) { if (!inb(x, GY + 9, z)) return; const h = 4 + Math.floor(h
     if (r <= 3 && !(dx === 0 && dz === 0 && dy < 1) && hash(x + dx, z + dz, dy + 20) < .9 && get(x + dx, GY + h + dy, z + dz) === 0) set(x + dx, GY + h + dy, z + dz, B.leaves); } }
 const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); };
 
+// Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
+export function generateFlat(top = 'grass') {
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
+  spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
   vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {

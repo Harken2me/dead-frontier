@@ -68,7 +68,7 @@ const rainL = new THREE.LineSegments(rainGeo, rainMat);
 rainL.frustumCulled = false;
 scene.add(rainL);
 const drops = Array.from({ length: RN }, () => [(rnd() - .5) * 44, rnd() * 26, (rnd() - .5) * 44]);
-function updateWeather(dt) { weatherT -= dt; if (weatherT <= 0) { const was = state.rainTgt; state.rainTgt = was ? 0 : (rnd() < .65 ? .55 + rnd() * .45 : 0); weatherT = state.rainTgt ? 70 + rnd() * 120 : 160 + rnd() * 260;
+function updateWeather(dt) { if (state.studio) weatherT = 1e9; weatherT -= dt; if (weatherT <= 0) { const was = state.rainTgt; state.rainTgt = was ? 0 : (rnd() < .65 ? .55 + rnd() * .45 : 0); weatherT = state.rainTgt ? 70 + rnd() * 120 : 160 + rnd() * 260;
     if (!was && state.rainTgt && state.playing) toast('It is starting to rain'); }
   state.rain += (state.rainTgt - state.rain) * Math.min(1, dt * .25); if (state.rain < .01 && !state.rainTgt) { rainL.visible = false; if (sfx.rainG) sfx.rainG.gain.value = 0; return; }
   rainL.visible = true; rainMat.opacity = .45 * state.rain; scene.fog.density += state.rain * .02; hemi.intensity *= 1 - state.rain * .35; sun.intensity *= 1 - state.rain * .65; if (sfx.rainG) sfx.rainG.gain.value = state.rain * .16;

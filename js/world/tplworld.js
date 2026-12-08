@@ -30,7 +30,7 @@ export function capture(box, meta = {}) {
   if (t.ground !== null) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const i = z * Wd.W + x, c = Wd.crack[i], o = Wd.ovl[i], d = Wd.dec[i]; if (c >= 0 || o >= 0 || d >= 0) t.groundLayers.push([x - x0, z - z0, c, o, d]); }
   const doors = Wd.doors.filter(d => d.state !== 'gone' && cellIn(box, d.x, d.y, d.z) && cellIn(box, d.x, d.y + 1, d.z));
   t.doors = doors.map(d => { const q = copyRec(d, x0, y0, z0); q.b = d.b ? 1 : 0; if (d.pair && doors.includes(d.pair)) q.pair = doors.indexOf(d.pair); return q; });
-  t.furniture = Wd.furniture.filter(f => !f.gone && f.cells.every(([x, y, z]) => cellIn(box, x, y, z))).map(f => { const q = copyRec(f, x0, y0, z0); delete q.name; delete q.box;
+  t.furniture = Wd.furniture.filter(f => !f.gone && f.cells.length && f.cells.every(([x, y, z]) => cellIn(box, x, y, z))).map(f => { const q = copyRec(f, x0, y0, z0); delete q.name; delete q.box;
     q.sd = f.sd ?? f.idx * 37 + 5; q.cells = f.cells.map(([x, y, z]) => [x - x0, y - y0, z - z0]); return q; });
   t.decor = Wd.decor.filter(o => inBox(box, o.x, o.y, o.z)).map(o => { const q = copyRec(o, x0, y0, z0); q.sd = o.sd ?? ((o.x * 7 + o.z * 13) | 0); if (o.cells) q.cells = o.cells.map(([x, z]) => [x - x0, z - z0]); return q; });
   t.signs = Wd.signs.filter(s => inBox(box, s.x, s.y, s.z)).map(s => copyRec(s, x0, y0, z0));
@@ -38,7 +38,7 @@ export function capture(box, meta = {}) {
   t.items = WITEMS.filter(w => inBox(box, w.x, w.y, w.z)).map(w => { const q = copyRec(w, x0, y0, z0, ITEM_SKIP); q.k = R.itemToName(w.k); return q; });
   t.letters = Wd.letters.filter(l => inBox(box, l.x, l.y, l.z)).map(l => copyRec(l, x0, y0, z0));
   for (const k of Wd.loot) { const [x, y, z] = k.split(',').map(Number); if (cellIn(box, x, y, z)) t.crates.push([x - x0, y - y0, z - z0]); }
-  const sp = Wd.spawns; if (sp.player && inBox(box, sp.player[0], sp.player[1], sp.player[2])) t.markers.push({ id: 'player_spawn', kind: 'player_spawn', x: sp.player[0] - x0, y: sp.player[1] - y0, z: sp.player[2] - z0, ry: sp.player[3] || 0 });
+  const sp = meta.spawns === false ? {} : Wd.spawns; if (sp.player && inBox(box, sp.player[0], sp.player[1], sp.player[2])) t.markers.push({ id: 'player_spawn', kind: 'player_spawn', x: sp.player[0] - x0, y: sp.player[1] - y0, z: sp.player[2] - z0, ry: sp.player[3] || 0 });
   if (sp.note && inBox(box, sp.note[0], sp.note[1], sp.note[2])) t.markers.push({ id: 'start_note', kind: 'quest', x: sp.note[0] - x0, y: sp.note[1] - y0, z: sp.note[2] - z0, ry: 0 });
   for (const m of Wd.markers) if (inBox(box, m.x, m.y, m.z)) t.markers.push(copyRec(m, x0, y0, z0));
   return t;
