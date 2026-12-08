@@ -29,7 +29,7 @@ const sel3 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometr
 scene.add(sel3);
 state.target = null; state.breakT = 0; state.breakKey = ''; state.atkCD = 0;
 function aim() { camera.getWorldDirection(dirV); eyeV.copy(camera.position); }
-function setBlock(x, y, z, id) { set(x, y, z, id); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); topCols && topCols.set(colorAt(x, z), (z * W + x) * 3);
+function setBlock(x, y, z, id) { set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); topCols && topCols.set(colorAt(x, z), (z * W + x) * 3);
   if (y === GY && id !== B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; Wd.dec[z * W + x] = -1; } }
 function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   if (id === B.furn) { const f = furnAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); if (f) breakFurn(f, false); else setBlock(x, y, z, 0); return; }
@@ -41,7 +41,7 @@ function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   setBlock(x, y, z, 0); if (get(x, y + 1, z) === B.plant) setBlock(x, y + 1, z, 0);
   const drop = id === B.grass || id === B.dead ? B.dirt : id === B.crate ? B.planks : id === B.leaves || id === B.glass || id === B.windowLit || id === B.window ? null : id;
   if (drop && !state.studio) give(drop, 1, true); }
-function placeBlock() { const s = cur(); if (!s || !isBlock(s.k) || !state.target) return false; let x = state.target.x + state.target.nx, y = state.target.y + state.target.ny, z = state.target.z + state.target.nz;
+function placeBlock() { const s = cur(); if (s && hooks.toolPlace && hooks.toolPlace(s.k)) return true; if (!s || !isBlock(s.k) || !state.target) return false; let x = state.target.x + state.target.nx, y = state.target.y + state.target.ny, z = state.target.z + state.target.nz;
   if (state.target.id === B.plant) { x = state.target.x; y = state.target.y; z = state.target.z; }
   const ex = get(x, y, z); if (ex && ex !== B.plant) return false; if (!Wd.inb(x, y, z)) return false;
   if (x + 1 > P.pos.x - PW && x < P.pos.x + PW && z + 1 > P.pos.z - PW && z < P.pos.z + PW && y + 1 > P.pos.y && y < P.pos.y + PH) return false;

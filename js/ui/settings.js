@@ -11,15 +11,16 @@ import { toast } from './hud.js';
 import { master } from '../core/audio.js';
 import { closeOv, openOv } from './overlays.js';
 import { saveGame } from '../game/save.js';
+import { applyGore } from '../world/decor.js';
 
 // ---------- settings (saved on this device) ----------
-const SET_DEF = { look: 1, aimLook: .6, invertY: false, btnScale: 1, btnAlpha: 1, fov: 72, vol: .55, sfxOn: true, quest: true, minimap: true, shake: true, autoAimOff: true, layout: {} };
+const SET_DEF = { look: 1, aimLook: .6, invertY: false, btnScale: 1, btnAlpha: 1, fov: 72, vol: .55, sfxOn: true, quest: true, minimap: true, shake: true, autoAimOff: true, gore: 3, layout: {} };
 const SET = (() => { try { return { ...SET_DEF, ...JSON.parse(localStorage.getItem('df_settings') || '{}') }; } catch (_) { return { ...SET_DEF }; } })();
 const saveSet = () => { try { localStorage.setItem('df_settings', JSON.stringify(SET)); } catch (_) {} };
 const lookMul = () => SET.look * (state.aiming ? SET.aimLook : 1);
 const TOUCH_IDS = [['stick', 'Joystick'], ['tRun', 'Sprint'], ['tCrouch', 'Crouch'], ['tLight', 'Flashlight'], ['tBag', 'Backpack'], ['tCraft', 'Crafting'], ['tAim', 'Aim'], ['tJump', 'Jump'], ['tAtk', 'Attack / use'], ['tRel', 'Reload'], ['tPlace', 'Place block'], ['tMelee', 'Quick melee'], ['tSwap', 'Switch weapon']];
 function applySettings() { for (const [id] of TOUCH_IDS) { const el = $(id), L = SET.layout[id] || [0, 0, 1]; el.style.translate = `calc(${L[0]}px * var(--k)) calc(${L[1]}px * var(--k))`; el.style.scale = (L[2] * SET.btnScale).toFixed(3); }
-  $('touch').style.opacity = SET.btnAlpha; $('quest').style.display = SET.quest ? '' : 'none'; $('mapw').style.display = SET.minimap ? '' : 'none'; if (master) master.gain.value = SET.sfxOn ? SET.vol : 0; }
+  $('touch').style.opacity = SET.btnAlpha; $('quest').style.display = SET.quest ? '' : 'none'; $('mapw').style.display = SET.minimap ? '' : 'none'; if (master) master.gain.value = SET.sfxOn ? SET.vol : 0; if (state.gore !== SET.gore) { state.gore = SET.gore; applyGore(); } }
 let setTab = 'controls';
 function openSettings(tab) { if (tab) setTab = tab; drawSettings(); openOv('setOv'); }
 function drawSettings() { document.querySelectorAll('#setTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === setTab)); const L = $('setL'); L.innerHTML = '';
@@ -34,7 +35,9 @@ function drawSettings() { document.querySelectorAll('#setTabs button').forEach(b
     sec('Touch buttons'); slider('btnScale', 'Button size', 'Scales every on-screen button', .7, 1.4, .05, pct); slider('btnAlpha', 'Button opacity', '', .3, 1, .05, pct);
     buttons('Button layout', 'Drag any button to where your thumbs want it, and resize each one', [['Edit layout', () => startHudEdit(), 'p'], ['Reset', () => { SET.layout = {}; applySettings(); saveSet(); toast('Button layout reset'); }]]);
     toggle('autoAimOff', 'Stop aiming when switching', 'The aim toggle turns off when you change to something that is not a gun'); }
-  if (setTab === 'graphics') { sec('Display'); slider('fov', 'Field of view', 'How wide you see', 60, 95, 1, v => Math.round(v) + '°'); buttons('Quality', 'Phone runs faster on weaker devices', [['High', () => { if (!state.quality) { state.quality = 1; applyQuality(); } drawSettings(); }, state.quality ? 'on' : ''], ['Phone', () => { if (state.quality) { state.quality = 0; applyQuality(); } drawSettings(); }, state.quality ? '' : 'on']]); toggle('shake', 'Camera shake', 'When you get hit or fire big guns'); }
+  if (setTab === 'graphics') { sec('Display'); slider('fov', 'Field of view', 'How wide you see', 60, 95, 1, v => Math.round(v) + '°'); buttons('Quality', 'Phone runs faster on weaker devices', [['High', () => { if (!state.quality) { state.quality = 1; applyQuality(); } drawSettings(); }, state.quality ? 'on' : ''], ['Phone', () => { if (state.quality) { state.quality = 0; applyQuality(); } drawSettings(); }, state.quality ? '' : 'on']]); toggle('shake', 'Camera shake', 'When you get hit or fire big guns'); 
+    sec('Blood & Gore'); const GL = ['Off', 'Low', 'Medium', 'Full'], GH = ['No blood, no severed limbs. Skeletons and story evidence still show.', 'A little blood, limbs drop out of sight', 'Blood and severed limbs, cleaned up sooner', 'Everything'];
+    buttons('Intensity', GH[SET.gore], GL.map((t, i) => [t, () => { SET.gore = i; applySettings(); saveSet(); drawSettings(); }, SET.gore === i ? 'on' : ''])); }
   if (setTab === 'sound') { sec('Audio'); toggle('sfxOn', 'Sound', ''); slider('vol', 'Volume', '', 0, 1, .05, pct); }
   if (setTab === 'game') { sec('Screen'); toggle('quest', 'Quest tracker', 'The quest panel in the top left'); toggle('minimap', 'Minimap', ''); sec('Save'); buttons('Your game', 'It also saves by itself every 45 seconds', [['Save now', () => saveGame(true)]]); } }
 document.querySelectorAll('#setTabs button').forEach(b => b.onclick = () => { setTab = b.dataset.s; drawSettings(); });

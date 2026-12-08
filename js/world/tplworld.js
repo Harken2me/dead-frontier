@@ -38,6 +38,7 @@ export function capture(box, meta = {}) {
   t.items = WITEMS.filter(w => inBox(box, w.x, w.y, w.z)).map(w => { const q = copyRec(w, x0, y0, z0, ITEM_SKIP); q.k = R.itemToName(w.k); return q; });
   t.letters = Wd.letters.filter(l => inBox(box, l.x, l.y, l.z)).map(l => copyRec(l, x0, y0, z0));
   for (const k of Wd.loot) { const [x, y, z] = k.split(',').map(Number); if (cellIn(box, x, y, z)) t.crates.push([x - x0, y - y0, z - z0]); }
+  for (const [i, v] of Wd.wear) { const x = i % Wd.W, z = Math.floor(i / Wd.W) % Wd.D, y = Math.floor(i / (Wd.W * Wd.D)); if (cellIn(box, x, y, z)) t.wear.push([x - x0, y - y0, z - z0, v]); }
   const sp = meta.spawns === false ? {} : Wd.spawns; if (sp.player && inBox(box, sp.player[0], sp.player[1], sp.player[2])) t.markers.push({ id: 'player_spawn', kind: 'player_spawn', x: sp.player[0] - x0, y: sp.player[1] - y0, z: sp.player[2] - z0, ry: sp.player[3] || 0 });
   if (sp.note && inBox(box, sp.note[0], sp.note[1], sp.note[2])) t.markers.push({ id: 'start_note', kind: 'quest', x: sp.note[0] - x0, y: sp.note[1] - y0, z: sp.note[2] - z0, ry: 0 });
   for (const m of Wd.markers) if (inBox(box, m.x, m.y, m.z)) t.markers.push(copyRec(m, x0, y0, z0));
@@ -49,7 +50,7 @@ const dirtyBox = (x0, z0, x1, z1) => { for (let z = z0; z <= z1; z++) for (let x
 // remove everything inside the box: blocks, and the objects that sit in it
 export function clearBox(box, opt = {}) {
   const [x0, y0, z0, x1, y1, z1] = box;
-  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) Wd.set(x, y, z, 0);
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { Wd.set(x, y, z, 0); Wd.setWear(x, y, z, -1); }
   if (GY >= y0 && GY <= y1) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (Wd.inb(x, GY, z)) { const i = z * Wd.W + x; Wd.crack[i] = Wd.ovl[i] = Wd.dec[i] = -1; }
   for (const d of Wd.doors) if (d.state !== 'gone' && cellIn(box, d.x, d.y, d.z)) { doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); if (d.g) scene.remove(d.g); d.state = 'gone'; }
   for (const f of Wd.furniture) if (!f.gone && f.cells.some(([x, y, z]) => cellIn(box, x, y, z))) { if (f.g) scene.remove(f.g); f.cells.forEach(([x, y, z]) => { furnMap.delete(x + ',' + y + ',' + z); if (Wd.get(x, y, z) === B.furn) Wd.set(x, y, z, 0); }); f.gone = true; }
@@ -85,6 +86,7 @@ export function stamp(t0, ox, oy, oz, opt = {}) {
   for (const w of t.items) { const k = R.itemFromName(w.k); if (k === null) { warnings.push(`unknown item "${w.k}" skipped`); continue; } added.items.push({ k, n: w.n, x: w.x + ox, y: w.y + oy, z: w.z + oz, ry: w.ry }); }
   for (const l of t.letters) { const n = mv({ ...l }); if (l.id) n.id = tid(l); Wd.letters.push(n); added.letters.push(n); }
   for (const [x, y, z] of t.crates) Wd.loot.add(Wd.lootKey(x + ox, y + oy, z + oz));
+  for (const [x, y, z, v] of t.wear || []) Wd.setWear(x + ox, y + oy, z + oz, v);
   const markers = t.markers.map(m => { const n = mv({ ...m }); n.id = tid(m) || n.kind; return n; }); Wd.markers.push(...markers);
   if (opt.visuals !== false) showAdded(added, box);
   return { box, warnings, markers, added };

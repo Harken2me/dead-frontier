@@ -6,6 +6,7 @@ import * as Wd from '../world.js';
 import { vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
   barrel } from '../props.js';
 import { rnd } from '../core/util.js';
+import { state } from '../core/state.js';
 import { scene } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
@@ -84,7 +85,15 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
     g.fillStyle = 'rgba(60,50,40,.35)'; for (let i = 0; i < 300; i++) g.fillRect(8 + rnd() * (w - 16), 8 + rnd() * (h - 16), 1, 1); } });
   return DECAL[kind] = t; }
 function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat); m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; if (o.floor) { const g = new THREE.Group(); m.rotation.x = -Math.PI / 2; g.add(m); return g; } return m; }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat); m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; if (o.floor || o.ceil) { const g = new THREE.Group(); m.rotation.x = o.ceil ? Math.PI / 2 : -Math.PI / 2; g.add(m); return g; } if (o.rz) m.rotation.z = o.rz; return m; }
+// blood decals follow the Blood & Gore setting (state.gore: 0 off, 1 low, 2 medium, 3 full)
+const GORE_DECALS = new Set(['blood', 'trail']);
+const isGore = o => o.type === 'decal' && GORE_DECALS.has(o.kind);
+function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
+// every decal kind the studio can place, with a canvas preview for the library
+const DECAL_KINDS = ['blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain'];
+const decalPreview = kind => { const t = decalTex(kind); return t.image && t.image.toDataURL ? t.image.toDataURL() : ''; };
 // street signs: post(s) + painted plate
 function signPlate(kind) { return pxTex(128, kind === 'stop' ? 128 : 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
   if (kind === 'stop') { g.fillStyle = '#e8e2d4'; const oct = r => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * 6.28; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fill(); }; oct(62); g.fillStyle = '#9c2a22'; oct(56); g.fillStyle = '#e8e2d4'; g.font = '700 34px Oswald, Impact, sans-serif'; g.fillText('STOP', 64, 66); }
@@ -114,7 +123,7 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; scene.add(m); o.g = m; } }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; } }
 function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
@@ -126,4 +135,4 @@ function buildNote() { const [x, y, z] = Wd.spawns.note; noteMesh = new THREE.Me
   speck(g, w, h, [226, 218, 196], 10); g.fillStyle = '#5a4a3a'; for (let r = 3; r < 18; r += 2) g.fillRect(2, r, 6 + (rnd() * 6 | 0), 1); }), emissive: 0x333022 }));
   noteMesh.rotation.x = -Math.PI / 2; noteMesh.rotation.z = .3; noteMesh.position.set(x, y, z); scene.add(noteMesh); }
 
-export { buildDecor, decorVisual, removeDecorVisual, buildPoles, noteMesh, buildNote };
+export { buildDecor, decorVisual, removeDecorVisual, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };

@@ -25,7 +25,10 @@ const parts = [];
 const pGeo = new THREE.BoxGeometry(.08, .08, .08);
 function burst(pos, color, n, speed = 3) { const m = new THREE.MeshStandardMaterial({ color, roughness: 1 });
   for (let i = 0; i < n; i++) { const p = new THREE.Mesh(pGeo, m); p.position.copy(pos); scene.add(p); parts.push({ m: p, v: new THREE.Vector3((rnd() - .5) * speed, rnd() * speed, (rnd() - .5) * speed), life: .6 + rnd() * .5 }); } }
-const blood = p => burst(p, 0x5a0f0c, 8, 2.5);
+// blood bursts follow the Blood & Gore setting (state.gore: 0 off, 1 low, 2 medium, 3 full)
+const goreN = n => { const g = state.gore ?? 3; return g === 0 ? 0 : g === 1 ? Math.ceil(n * .35) : g === 2 ? Math.ceil(n * .7) : n; };
+const bloodBurst = (p, color, n, speed) => { const k = goreN(n); if (k) burst(p, color, k, speed); };
+const blood = p => bloodBurst(p, 0x5a0f0c, 8, 2.5);
 function blockColor(id) { const d = DEF[id]; const n = d.top || d.all || d.side || 'dirt'; const L = state.LAYERS[state.LNAMES[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
   for (let i = 0; i < L.length; i += 64) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return c ? new THREE.Color(r / c / 255, g / c / 255, b / c / 255).convertSRGBToLinear() : new THREE.Color(.3, .3, .3); }
 // ---- fire, flares, rockets, explosions ----
@@ -73,7 +76,7 @@ function fire(k, G) { if (G.flame && magOf(k) > 0) { P.mags[k]--; state.atkCD = 
     else if (hb) { const p = eyeV.clone().addScaledVector(sv, hb.dist); burst(p, blockColor(hb.id), G.pel ? 2 : 5, 2); if (hb.id === B.glass || hb.id === B.window || hb.id === B.windowLit) { setBlock(hb.x, hb.y, hb.z, 0); burst(p, 0x9ab0b8, 8); } } }
   if (G.bow && P.am[G.am] > 0 && !P.mags[k]) { P.am[G.am]--; P.mags[k] = 1; state.atkCD = G.rt + G.rl; }
   drawBars(); }
-function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) placeCarry(); return; } const s = cur(), k = s?.k;
+function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) placeCarry(); return; } const s = cur(), k = s?.k; if (hooks.toolAttack && hooks.toolAttack(k, pressed, dt)) return;
   const G = GUNS[k]; if (G) { const held = state.mouseL || state.holdAtk; if (G.spin) { spinT = held && magOf(k) > 0 ? Math.min(1, spinT + dt * 1.5) : Math.max(0, spinT - dt * .8); if (held && spinT < .6) { if (rnd() < dt * 8) sfx.click(); return; } } if ((pressed || (G.auto && held)) && state.atkCD <= 0) fire(k, G); if (G.flame && !held) flameOn = false; return; }
   if (!state.mouseL && !state.holdAtk) { state.breakT = 0; return; }
   aim(); const hz = rayZombie(eyeV, dirV, 2.6), ha = rayAnimal(eyeV, dirV, 2.6);
@@ -91,4 +94,4 @@ state.holdAtk = false; state.crouch = false; state.aiming = false; state.eyeH = 
 // touch: the aim button is a toggle; it stays aimed until tapped again (or you switch to something that is not a gun)
 function setAimLock(on) { state.aimLock = !!on; state.aiming = state.aimLock; state.aimK = cur()?.k ?? null; $('tAim').classList.toggle('lit', state.aimLock); }
 
-export { parts, burst, blood, blockColor, shots, flareAt, flareT, updateShots, explode, updateBurn, fire, attack, setAimLock };
+export { parts, burst, blood, bloodBurst, blockColor, shots, flareAt, flareT, updateShots, explode, updateBurn, fire, attack, setAimLock };

@@ -20,6 +20,10 @@ import { toast } from '../ui/hud.js';
 import { openOv, closeOv } from '../ui/overlays.js';
 import { applyTime } from '../game/survival.js';
 import { sfx } from '../core/audio.js';
+import { aim, eyeV, dirV } from '../game/interact.js';
+import { markDirty } from '../core/render.js';
+import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview } from '../world/decor.js';
+import { cur } from '../game/inventory.js';
 const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
@@ -117,7 +121,7 @@ export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip 
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0;
+export function studioTick(dt) { if (!state.studio) return; updatePreview(); P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0;
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
   $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => saveProject();
@@ -144,9 +148,9 @@ function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carryin
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
-  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. Props, signs and lights come with the object tools.</p>`;
+  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear & decals']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. Props, signs and lights come with the object tools.</p>`;
     body.querySelectorAll('.stCats button').forEach(b => b.onclick = () => { cat = b.dataset.c; drawTools(); });
-    const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch) setTimeout(() => q.focus(), 30); fillGrid(); }
+    const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch && cat !== 'tools') setTimeout(() => q.focus(), 30); if (cat === 'tools') { drawToolsCat(); body.querySelector('.spHint').remove(); } else fillGrid(); }
   else if (tab === 'world') { const h = Math.floor(state.clock / 60), mm = Math.floor(state.clock % 60);
     body.innerHTML = `<div class="stRow"><b>Time of day</b><input type="range" id="stTime" min="0" max="1439" value="${Math.floor(state.clock)}"><span id="stTimeL">${String(h).padStart(2, '0')}:${String(mm).padStart(2, '0')}</span></div>
       <div class="stRow"><b>Freeze time</b><button class="btn alt ${state.timeFrozen ? 'on' : ''}" id="stFreeze">${state.timeFrozen ? 'Frozen' : 'Running'}</button></div>
@@ -171,3 +175,62 @@ function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => 
 function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntries(); if (!E.length) { g.innerHTML = '<div class="dEmpty">Nothing matches that search.</div>'; return; }
   for (const e of E) { const el = document.createElement('button'); el.className = 'stCell'; el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`; el.onclick = e.pick; g.appendChild(el);
     const img = el.querySelector('img'); requestAnimationFrame(() => { const u = e.icon(); if (u) img.src = u; }); } }
+
+// ---------- wear brush and decal sprayer (studio tools held in the hand) ----------
+// Wear brush: attack paints the chosen decay level (and kinds) onto the blocks you aim at, hold to keep painting; place resets
+// them to the block's own default. Decal sprayer: attack sticks the chosen decal on the floor, wall or ceiling you aim at;
+// place removes the nearest decal; reload / R turns it 45 degrees; [ and ] change the size.
+state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0 };
+const wearVal = () => state.stWear.lvl + state.stWear.mask * 8;
+function brushCells(t) { const n = state.stWear.size, r = (n - 1) / 2, out = []; const ax = t.nx ? ['y', 'z'] : t.ny ? ['x', 'z'] : ['x', 'y'];
+  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const c = { x: t.x, y: t.y, z: t.z }; c[ax[0]] += a; c[ax[1]] += b; const id = Wd.get(c.x, c.y, c.z); if (id && !DEF[id].hidden && !DEF[id].plant) out.push(c); } return out; }
+function paintWear(v) { const t = state.target; if (!t) return false; for (const c of brushCells(t)) { if (v === undefined) Wd.setWear(c.x, c.y, c.z, -1); else Wd.setWear(c.x, c.y, c.z, v); markDirty(c.x, c.z); } return true; }
+let wearCD = 0, lastWearKey = '';
+// where a decal would go for the current aim: on the face of the block hit, oriented to it
+function decalSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null;
+  const p = eyeV.clone().addScaledVector(dirV, h.dist), D = state.stDecal, rot = D.rot * Math.PI / 180;
+  if (h.ny === 1) return { x: p.x, y: h.y + 1 + .012, z: p.z, ry: P.yaw + Math.PI + rot, floor: true };
+  if (h.ny === -1) return { x: p.x, y: h.y - .012, z: p.z, ry: P.yaw + Math.PI + rot, ceil: true };
+  const off = .015; return { x: p.x + h.nx * off, y: p.y, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz), rz: rot }; }
+function placeDecal() { const sp = decalSpot(); if (!sp) { toast('Aim at a floor, wall or ceiling'); return; } const D = state.stDecal;
+  const o = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp, sd: (Math.random() * 1e6) | 0 }; if (!o.floor) delete o.floor; if (!o.ceil) delete o.ceil; if (!o.rz) delete o.rz;
+  Wd.decor.push(o); decorVisual(o); sfx.place(); }
+function removeDecal() { const sp = decalSpot(); if (!sp) return; let best = null, bd = .9;
+  for (const o of Wd.decor) if (o.type === 'decal') { const d = Math.hypot(o.x - sp.x, o.y - sp.y, o.z - sp.z); if (d < bd) { bd = d; best = o; } }
+  if (!best) { toast('No decal here'); return; } removeDecorVisual(best); Wd.decor.splice(Wd.decor.indexOf(best), 1); sfx.click(); }
+// see-through preview of the decal where it will land
+let pv = null, pvSig = '';
+function updatePreview() { const k = cur()?.k, on = state.studio && state.playing && k === 'st_decal' && !P.carry; const sp = on ? decalSpot() : null;
+  if (!sp) { if (pv) pv.g.visible = false; return; } const D = state.stDecal, sig = [D.kind, D.w, D.h, sp.floor ? 'f' : sp.ceil ? 'c' : 'w'].join();
+  if (sig !== pvSig || !pv) { if (pv) removeDecorVisual(pv); pv = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp }; decorVisual(pv); pvSig = sig;
+    pv.g.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = .55; } }); }
+  pv.g.visible = true; pv.g.position.set(sp.x, sp.y, sp.z); pv.g.rotation.y = sp.ry; if (!sp.floor && !sp.ceil) pv.g.rotation.z = sp.rz || 0; }
+hooks.toolAttack = (k, pressed, dt) => { if (!state.studio) return false;
+  if (k === 'st_wear') { const held = pressed || state.mouseL || state.holdAtk; if (!held) { lastWearKey = ''; return true; } const t = state.target; if (!t) return true;
+    const key = t.x + ',' + t.y + ',' + t.z + ',' + wearVal() + ',' + state.stWear.size; if (key !== lastWearKey || (wearCD -= dt) <= 0) { paintWear(wearVal()); lastWearKey = key; wearCD = .25; if (pressed) sfx.click(); } return true; }
+  if (k === 'st_decal') { if (pressed) placeDecal(); return true; } return false; };
+hooks.toolPlace = k => { if (!state.studio) return false; if (k === 'st_wear') { aim(); if (paintWear(undefined)) toast('Wear reset to the block default'); return true; } if (k === 'st_decal') { removeDecal(); return true; } return false; };
+hooks.toolRotate = () => { if (!state.studio || cur()?.k !== 'st_decal') return false; state.stDecal.rot = (state.stDecal.rot + 45) % 360; toast('Decal turned ' + state.stDecal.rot + '°'); return true; };
+const sizeStep = d => { const k = cur()?.k; if (k === 'st_decal') { const D = state.stDecal, f = d > 0 ? 1.25 : .8; D.w = Math.min(8, Math.max(.2, +(D.w * f).toFixed(2))); D.h = Math.min(8, Math.max(.2, +(D.h * f).toFixed(2))); toast(`Decal ${D.w} × ${D.h} m`); }
+  else if (k === 'st_wear') { const S = [1, 3, 5]; state.stWear.size = S[Math.min(2, Math.max(0, S.indexOf(state.stWear.size) + (d > 0 ? 1 : -1)))]; toast(`Brush ${state.stWear.size} × ${state.stWear.size} blocks`); } };
+if (STUDIO) addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return; if (e.code === 'BracketRight') sizeStep(1); if (e.code === 'BracketLeft') sizeStep(-1); });
+function giveTool(k) { pickItem(k, 1); }
+const DECAL_LABEL = { blood: 'Blood pool', trail: 'Blood trail', rustst: 'Rust streaks', evacmap: 'Evac map', stain: 'Ceiling stain', water: 'Water leak', torn: 'Torn wallpaper', peel: 'Peeling paint', warn: 'Warning scrawl', drawing: 'Child drawing', missing: 'Missing poster', board: 'Notice board', photos: 'Photo wall', soot: 'Soot', burn: 'Burn mark', tally: 'Tally marks', cobweb: 'Cobweb' };
+function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const W0 = state.stWear, D = state.stDecal;
+  const lvBtns = Wd.WEAR_LEVELS.map((n, i) => `<button data-lv="${i}" class="${W0.lvl === i ? 'on' : ''}">${n}</button>`).join('');
+  const kinds = Wd.WEAR_KINDS.map(([k, n], i) => `<button data-kd="${1 << i}" class="${W0.mask & (1 << i) ? 'on' : ''}">${n}</button>`).join('');
+  g.innerHTML = `<div class="stTSec"><b>Wear brush</b><small>Paints decay onto blocks. Hold attack to paint, place to reset. Clean = repaired.</small></div>
+    <div class="stRow2">${lvBtns}</div><div class="stRow2"><span class="stLbl">Kinds</span><button data-kd="0" class="${W0.mask ? '' : 'on'}">All</button>${kinds}</div>
+    <div class="stRow2"><span class="stLbl">Brush</span>${[1, 3, 5].map(n => `<button data-bs="${n}" class="${W0.size === n ? 'on' : ''}">${n} × ${n}</button>`).join('')}<button class="btn" id="stTakeWear">Take the brush</button></div>
+    <div class="stTSec"><b>Decal sprayer</b><small>Sticks decals on floors, walls and ceilings. Attack places, place removes the nearest, ${isTouch ? '⟳ reload' : 'R'} turns it${isTouch ? '' : ', [ ] resize'}.</small></div>
+    <div class="stRow2"><span class="stLbl">Size</span>${[[.5, '0.5 m'], [1.2, '1.2 m'], [2, '2 m'], [3, '3 m']].map(([v, t]) => `<button data-ds="${v}" class="${D.w === v ? 'on' : ''}">${t}</button>`).join('')}<span class="stLbl">Turn</span>${[0, 45, 90, 180].map(v => `<button data-dr="${v}" class="${D.rot === v ? 'on' : ''}">${v}°</button>`).join('')}</div>
+    <div class="stGrid" id="stDecals"></div>`;
+  g.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { W0.lvl = +b.dataset.lv; giveTool('st_wear'); });
+  g.querySelectorAll('[data-kd]').forEach(b => b.onclick = () => { const v = +b.dataset.kd; W0.mask = v ? W0.mask ^ v : 0; drawToolsCat(); });
+  g.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => { W0.size = +b.dataset.bs; drawToolsCat(); });
+  g.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.w = D.h = +b.dataset.ds; drawToolsCat(); });
+  g.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => { D.rot = +b.dataset.dr; drawToolsCat(); });
+  $('stTakeWear').onclick = () => giveTool('st_wear');
+  const q = query.trim().toLowerCase(), dg = $('stDecals');
+  for (const k of DECAL_KINDS.filter(k => !q || k.includes(q))) { const el = document.createElement('button'); el.className = 'stCell' + (D.kind === k ? ' on' : ''); const lab = DECAL_LABEL[k] || k[0].toUpperCase() + k.slice(1);
+    el.innerHTML = `<img alt="" class="dcl"><span>${esc(lab)}</span>`; el.onclick = () => { D.kind = k; giveTool('st_decal'); }; dg.appendChild(el); requestAnimationFrame(() => { el.querySelector('img').src = decalPreview(k); }); } }

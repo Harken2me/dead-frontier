@@ -78,20 +78,68 @@ function setupPost() { composer = new EffectComposer(renderer); composer.addPass
   const vp = new RenderPass(vmScene, vmCam); vp.clear = false; vp.clearDepth = true; composer.addPass(vp);
   composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .42, .7, .9)); composer.addPass(new OutputPass()); }
 
+// ---------- wear layer (see world.js wear): decay painted per block in the shader, snapped to the 64 px texel grid ----------
+// level 1..4 scales coverage; kinds: grime always, peeling paint, water tide-marks, mold, soot, cracks. World-space noise, so
+// neighbouring blocks with the same level join up seamlessly. Floors get grit and dust, walls drip streaks, ceilings leak stains.
+const WEAR_GLSL = `
+  float fb3(vec2 p){ return nn(p)*.533 + nn(p*2.03+17.)*.267 + nn(p*4.11+31.)*.133 + nn(p*8.3+5.)*.067; }
+  vec2 h2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)), dot(p,vec2(269.5,183.3))))*43758.5453); }
+  float cellEdge(vec2 p){ vec2 i=floor(p), f=fract(p); float d1=8., d2=8.;
+    for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 r=g+h2(i+g)*.85-f; float d=dot(r,r); if(d<d1){d2=d1;d1=d;} else if(d<d2) d2=d; }
+    return sqrt(d2)-sqrt(d1); }
+  float bit(float m, float b){ return mod(floor(m / b), 2.); }
+  vec3 wearCol(vec3 col, vec3 wp, vec3 nw, float wv){
+    vec3 orig = col; float lv = mod(wv, 8.); if (lv < .5) return col; float mk = floor(wv / 8. + .01); float k = min(lv, 4.) / 4.;
+    if (mk < .5) mk = 31.;
+    float fl = step(.5, nw.y), ce = step(.5, -nw.y), wa = 1. - fl - ce;
+    vec3 Q = floor(wp * 64.) / 64.;
+    vec2 c = wa > .5 ? vec2(dot(Q.xz, vec2(-nw.z, nw.x)), Q.y) : Q.xz;
+    vec2 px = floor(c * 64.);
+    // grime: uneven darkening, a little brown and desaturated
+    float g = fb3(c * .9 + 3.);
+    col *= 1. - k * (.04 + .14 * g);
+    float lum = dot(col, vec3(.3, .5, .2)); col = mix(col, vec3(lum) * vec3(1.06, .96, .8), .22 * k);
+    // walls: dirty drips running down, heavier toward the bottom of each block
+    if (wa > .5) { float dr = nn(vec2(c.x * 6., c.y * .3 + nn(vec2(c.x * .8, 1.)) * 3.)); col *= 1. - smoothstep(.6, .95, dr) * .28 * k;
+      col *= 1. - smoothstep(.6, .9, hh(vec2(px.x, floor(c.y * 2.)))) * .05 * k; }
+    // floors: grit specks, dust drifts and scuffs
+    if (fl > .5) { float sp = step(.96 - .05 * k, hh(px)); col = mix(col, vec3(.14, .12, .1), sp * .5);
+      col = mix(col, vec3(.47, .42, .35), smoothstep(.55, .85, fb3(c * .45 + 40.)) * .32 * k);
+      col *= 1. - smoothstep(.62, .8, nn(vec2(c.x * 1.3 + c.y * .4, c.y * 4.))) * .08 * k; }
+    // peeling paint (walls and ceilings): flakes torn back to bare grey plaster with a dark lifted rim and a light curled edge
+    if (bit(mk, 16.) > .5 && fl < .5) { float p = fb3(c * 2.6 + 90.) * .75 + nn(c * 9. + 4.) * .25, t = .8 - .13 * k; float inn = step(t, p), rim = step(t - .022, p) - inn;
+      float ol = dot(orig, vec3(.3, .5, .2)); vec3 bare = vec3(ol) * vec3(.92, .9, .84) * (.8 + .14 * hh(px + 7.)); col = mix(col, bare, inn); col *= 1. - rim * .5;
+      col = mix(col, orig * 1.15, (step(t - .04, p) - step(t - .022, p)) * .6); }
+    // water damage: brown tide-marked blotches, stronger from ceilings and floors
+    if (bit(mk, 2.) > .5) { vec2 wc = wa > .5 ? vec2(c.x * .8, c.y * .38) : c * .6; float w = fb3(wc + 120.), t = (wa > .5 ? .76 : .72) - .11 * k;
+      float inn = smoothstep(t, t + .015, w), r1 = step(t - .014, w) - step(t, w), r2 = step(t + .05, w) - step(t + .062, w);
+      col = mix(col, col * vec3(.85, .74, .56), inn * .8); col = mix(col, vec3(.34, .26, .16), r1 * .8 + r2 * .5); }
+    // mold: dark green-black speckled clusters, mostly on ceilings and the bottom of walls
+    if (bit(mk, 1.) > .5) { float cl = fb3(c * 1.1 + 200.), t = .78 - .11 * k - ce * .05 + fl * .05 + (wa > .5 ? smoothstep(0., 1., fract(c.y)) * .04 : 0.);
+      float a = smoothstep(t, t + .08, cl), sp = step(.38, hh(floor(c * 40.)));
+      col = mix(col, mix(vec3(.04, .06, .03), vec3(.2, .25, .1), hh(floor(c * 40.) + 3.)), a * (.45 + .55 * sp) * .92); }
+    // soot: smoky smudges, streaked upward on walls (mostly on badly damaged blocks)
+    if (bit(mk, 4.) > .5) { float s = fb3(vec2(c.x * .5, c.y * (wa > .5 ? .22 : .5)) + 300.), t = .86 - .1 * k; col *= 1. - smoothstep(t, t + .12, s) * .7; }
+    // cracks: thin dark wandering fractures in patches, with finer hairlines around them
+    if (bit(mk, 8.) > .5) { float reg = smoothstep(.6 - .12 * k, .72, fb3(c * .35 + 400.)); vec2 cw = c + vec2(nn(c * 3.1) - .5, nn(c * 3.1 + 50.) - .5) * .35;
+      float e = cellEdge(cw * 1.4 + 9.); col *= 1. - (1. - step(.035, e)) * reg * .75; col *= 1. - (1. - step(.018, cellEdge(cw * 4. + 31.))) * reg * .3; }
+    return col; }`;
+
 // ---------- world material (texture array + overlays + paint) ----------
 const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 } };
 function worldMat(cutout) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, side: cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: cutout ? .5 : 0, transparent: false });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS; varying vec2 vT; varying float vL, vO, vDc, vE, vG; varying vec3 vW; uniform float uTime;`)
+      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr; varying vec3 vW, vNw; uniform float uTime;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
+      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = aW; vNw = normal; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
       if (aS > .5) { float sw = sin(uTime * 1.8 + wp0.x * .7 + wp0.z * .5) * .08; transformed.x += sw; transformed.z += sw * .6; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uT, uOv, uDec; varying vec2 vT; varying float vL, vO, vDc, vE, vG; varying vec3 vW;
+      uniform highp sampler2DArray uT, uOv, uDec; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr; varying vec3 vW, vNw;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
-      float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }`)
+      float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
+      ${WEAR_GLSL}`)
       .replace('#include <map_fragment>', `
       vec2 tu = vec2(vT.x, 1. - vT.y); vec4 tc = texture(uT, vec3(tu, floor(vL + .5)));
       ${cutout ? 'if (tc.a < .5) discard;' : ''}
@@ -102,6 +150,7 @@ function worldMat(cutout) {
       if (vG > .5) { float cw = vW.x + vW.z; float st = nn(vec2(cw * 2.6, vW.y * .3 + nn(vec2(cw * .4, 3.)) * 4.));
         float streak = smoothstep(.56, .92, st) * .38; float spl = (1. - smoothstep(${GY + 1}., ${(GY + 2.1).toFixed(1)}, vW.y)) * (.25 + .2 * nn(vec2(cw * 5., vW.y * 6.)));
         tc.rgb *= 1. - streak - spl; float moss = (1. - smoothstep(${GY + 1}., ${(GY + 1.7).toFixed(1)}, vW.y)) * smoothstep(.5, .8, nn(vec2(cw * 1.7, vW.y * 2.5) + 7.)); tc.rgb = mix(tc.rgb, vec3(.2, .23, .1), moss * .7); }
+      if (vWr > .5) tc.rgb = wearCol(tc.rgb, vW, vNw, vWr);
       diffuseColor.rgb *= tc.rgb;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       totalEmissiveRadiance += diffuseColor.rgb * vE;`);

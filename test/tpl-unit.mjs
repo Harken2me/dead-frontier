@@ -1,4 +1,4 @@
-import * as T from '../js/world/template.js';
+import * as T from '/home/user/game/js/world/template.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 function mk(id, SX, SY, SZ, seed) { const t = T.blank({ id }); t.size = [SX, SY, SZ]; t.ground = 0; t.palette = ['air', 'brick', 'planks', 'glass'];
   const a = new Uint16Array(SX * SY * SZ); let s = seed; for (let i = 0; i < a.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; a[i] = s % 7 < 3 ? s % 4 : 0; } t.blocks = T.encodeBlocks(a);
@@ -7,7 +7,7 @@ function mk(id, SX, SY, SZ, seed) { const t = T.blank({ id }); t.size = [SX, SY,
   t.furniture = [{ id: 'bed1', type: 'couch', cells: [[1, 1, 1], [2, 1, 1]], x: 2, y: 1, z: 1.5, ry: 0.3, cond: 2 }];
   t.decor = [{ type: 'bed', x: 1, y: 1, z: 3, ry: Math.PI / 2, cells: [[1, 3], [2, 3]] }, { type: 'rug', x: 1.25, y: 1, z: .75, ry: 1, w: 2, d: 3 }];
   t.items = [{ k: 'beans', n: 1, x: .4, y: 1, z: .9, ry: 2 }]; t.markers = [{ id: 'spawn', kind: 'player_spawn', x: 1.5, y: 1, z: 2.5, ry: 0 }];
-  t.connections = [{ id: 'front', kind: 'entrance', x: 0, y: 1, z: 2.5, dir: 'w' }]; t.crates = [[3, 1, 3]]; t.letters = [{ x: 1, y: 2, z: 1, title: 'a', text: 'b' }]; return t; }
+  t.connections = [{ id: 'front', kind: 'entrance', x: 0, y: 1, z: 2.5, dir: 'w' }]; t.crates = [[3, 1, 3]]; t.letters = [{ x: 1, y: 2, z: 1, title: 'a', text: 'b' }]; t.wear = [[0, 1, 0, 4], [2, 0, 3, 2 + 8 * 5]]; return t; }
 const p = mk('room', 5, 3, 4, 7);
 const C = T.canonical;
 ok(C(T.transform(p, 4)) === C(p), 'four turns = identity');
@@ -24,3 +24,8 @@ const lib = id => id === 'child' ? child : null;
 for (let r = 0; r < 4; r++) for (const m of [false, true]) ok(C(T.flatten(T.transform(par, r, m), lib)) === C(T.transform(T.flatten(par, lib), r, m)), `nested child consistent under rot ${r} mirror ${m}`);
 const f = T.flatten(par, lib); ok(f.furniture.some(q => q.id === 'c1/bed1'), 'child ids get the child prefix');
 ok(T.encodeBlocks([1,1,1,2]).join() === '3,1,1,2', 'rle');
+
+// wear layer cells move with their blocks
+{ const r = T.transform(p, 1); const [SX, , SZ] = p.size; ok(JSON.stringify(r.wear.find(w => w[3] === 4)) === JSON.stringify([SZ - 1 - 0, 1, 0, 4]), 'wear cell follows a turn');
+  const m = T.transform(p, 0, true); ok(m.wear.some(w => w[0] === SX - 1 && w[2] === 0 && w[3] === 4), 'wear cell follows a mirror');
+  const big = T.blank({ id: 'big' }); big.size = [10, 4, 10]; big.blocks = T.encodeBlocks(new Uint16Array(400)); const mg = T.merge(big, p, [3, 0, 2]); ok(mg.wear.some(w => w[0] === 3 && w[2] === 2 && w[3] === 4), 'wear merges at the offset'); }

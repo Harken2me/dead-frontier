@@ -120,6 +120,12 @@ function wearModel(k, slot, base, s) { const b = Bld(), c1 = base, c2 = mul(base
 function itemModel(k, hint) { const b = Bld();
   switch (k) {
     case 'hatchet': b.box(0, 0, 5, 26, 3, 8, wood(PALE)); b.box(0, -1, 4, 8, 4, 9, LEATH); for (let x = 1; x < 8; x += 2) b.box(x, -1, 4, x + 1, 4, 9, mul(LEATH, .7)); b.box(20, -1, 0, 27, 4, 12, metal(DSTEEL, .5)); b.box(19, -1, -1, 28, 4, 1, EDGE); b.box(21, -1, 11, 26, 4, 13, DSTEEL); break;
+    case 'st_wear': { // studio wear brush: worn wooden handle, tin ferrule, grimy bristles
+      b.box(0, 0, 3, 30, 3, 6, wood(PALE)); b.box(0, 0, 3, 3, 3, 6, RED); b.box(30, -1, 2, 38, 4, 7, metal(STEEL, .35)); for (let x = 31; x < 38; x += 3) b.box(x, -1, 2, x + 1, 4, 7, DSTEEL);
+      for (let x = 38; x < 48; x++) for (let z = 2; z < 7; z++) if (x < 46 || h3(x, 0, z, 3) < .6) b.box(x, -1, z, x + 1, 4, z + 1, mix([70, 62, 50], [40, 46, 30], h3(x, 1, z, 4))); break; }
+    case 'st_decal': { // studio decal sprayer: dented spray can, red cap, nozzle
+      for (let y = 0; y < 26; y++) for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2, x = Math.round(5 + Math.cos(t) * 4.5), z = Math.round(5 + Math.sin(t) * 4.5); b.set(x, y, z, y > 3 && y < 21 ? (y % 6 < 2 ? CREAM : [64, 92, 120]) : metal(STEEL, .4)(x, y, z)); }
+      b.box(1, 26, 1, 10, 30, 10, RED); b.box(4, 30, 4, 7, 32, 7, BLK); b.box(6, 30, 5, 9, 31, 6, BLK); b.box(2, 0, 2, 9, 1, 9, DSTEEL); break; }
     case 'crowbar': { const P = (x, y, z) => vn(x * .3, z * .3, y, 7) > .68 ? STEEL : RED; b.box(4, 0, 6, 46, 2, 8, P); for (let i = 0; i < 6; i++) b.box(44 + (i > 2 ? 2 : i), 0, 6 - i * 1.2, 46 + (i > 2 ? 2 : i), 2, 8 - i * 1.2, P); b.box(46, 0, -1, 48, 2, 2, P); b.box(0, 0, 7, 5, 2, 9, P); b.box(-2, 0, 8, 1, 2, 12, P); b.box(-3, 0, 11, -1, 2, 13, STEEL); break; }
     case 'machete': b.box(0, -1, 2, 11, 3, 7, BLK); b.set(3, 3, 4, STEEL); b.set(7, 3, 4, STEEL); b.box(11, -1, 1, 12, 3, 8, DSTEEL); for (let x = 12; x < 46; x++) { const w = x > 40 ? 46 - x : 6; b.box(x, 0, 2 + (x > 40 ? 6 - w : 0), x + 1, 1, 8, metal(STEEL, .35, 11)); b.set(x, 0, 2 + (x > 40 ? 6 - w : 0), EDGE); } b.box(30, 0, 5, 33, 1, 7, [110, 24, 18]); break;
     case 'knife': b.box(0, -1, 2, 9, 3, 6, BLK); for (let x = 1; x < 9; x += 2) b.box(x, -1, 2, x + 1, 3, 6, [56, 54, 52]); b.box(9, -1, 0, 10, 3, 8, DSTEEL); for (let x = 10; x < 26; x++) { const t = x > 21 ? x - 21 : 0; b.box(x, 0, 2 + t, x + 1, 1, 7, STEEL); b.set(x, 0, 2 + t, EDGE); if (x < 17 && x % 2) b.set(x, 0, 6, DSTEEL); } break;

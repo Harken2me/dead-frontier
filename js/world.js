@@ -60,6 +60,16 @@ export const set = (x, y, z, v) => { if (inb(x, y, z)) vox[ix(x, y, z)] = v; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
 export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);
+// wear layer: how decayed each block looks (dirt, peeling paint, water stains, mold, soot, cracks), drawn in the world shader.
+// Sparse: only blocks someone painted are stored. Value = level (0 clean/repaired .. 4 ruined) + kinds mask * 8
+// (mask bits 1 mold, 2 water, 4 soot, 8 cracks, 16 peeling; mask 0 = every kind, placed by noise). Unpainted blocks use DEF.wl.
+export const wear = new Map();
+export const WEAR_LEVELS = ['Clean', 'Worn', 'Abandoned', 'Severe', 'Ruined'], WEAR_KINDS = [['mold', 'Mold'], ['water', 'Water stains'], ['soot', 'Soot'], ['crack', 'Cracks'], ['peel', 'Peeling paint']];
+export const cellKey = (x, y, z) => (y * D + z) * W + x;
+export const getWear = (x, y, z) => wear.get(cellKey(x, y, z));
+export const setWear = (x, y, z, v) => { if (!inb(x, y, z)) return; if (v === undefined || v === null || v < 0) wear.delete(cellKey(x, y, z)); else wear.set(cellKey(x, y, z), v & 255); };
+// what the shader gets for a block: -1 none, else the packed value (explicit, or the block's default level with every kind)
+export const wearOf = (x, y, z, id) => { const v = wear.get(cellKey(x, y, z)); return v !== undefined ? v : (DEF[id].wl || 0); };
 export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
 export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];
 // surfaces items can rest on, per furniture model: heights above the floor (m), half width (local x) and half depth (local z)
@@ -203,12 +213,12 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
 export function generateFlat(top = 'grass') {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;
@@ -408,12 +418,12 @@ const FACES = []; for (let d = 0; d < 3; d++) for (const s of [1, -1]) FACES.pus
 const AOC = [.42, .6, .8, 1];
 const occ = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].opaque ? 1 : 0; };
 export function buildChunk(cx, cz) {
-  const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], n: [], i: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], n: [], i: [] };
+  const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] };
   const x0 = cx * CS, z0 = cz * CS; const P = [0, 0, 0], Q = [0, 0, 0];
   for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
     const id = get(x, y, z); if (!id || DEF[id].hidden) continue; const df = DEF[id];
     if (df.plant) { addPlant(C, x, y, z); continue; }
-    const T = df.cutout ? C : O;
+    const T = df.cutout ? C : O; const wv = df.plant ? 0 : wearOf(x, y, z, id), clean = wv === 0 && wear.has(cellKey(x, y, z));
     FACES.forEach((f, fi) => {
       P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
       if (nb && (DEF[nb].opaque || (df.cutout && nb === id))) return;
@@ -430,7 +440,7 @@ export function buildChunk(cx, cz) {
         let tu, tv; const wx = Q[0] - x, wy = Q[1] - y, wz = Q[2] - z;
         if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = wy; } else { tu = f.s > 0 ? wx : 1 - wx; tv = wy; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
-        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 ? -1 : 0);
+        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv);
         const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -444,14 +454,14 @@ function addPlant(T, x, y, z) {
   const tint = .85 + hash(x, z, 1) * .3;
   for (const [ax, az] of [[.45, .45], [.45, -.45]]) { const b = T.p.length / 3;
     T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
-    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tint, tint, tint); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); }
+    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tint, tint, tint); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
 }
 function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;
   g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(T.uv, 2));
   g.setAttribute('aL', new THREE.Float32BufferAttribute(T.l, 1)); g.setAttribute('aO', new THREE.Float32BufferAttribute(T.o, 1)); g.setAttribute('aD', new THREE.Float32BufferAttribute(T.dc, 1));
-  g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
+  g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(T.w, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 export function setLayers(names) { L = names; }
 
 // ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.

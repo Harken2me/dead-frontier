@@ -236,7 +236,7 @@ const setSig = s => [...s].sort().join(',');
 function baseline() { BL.door = Wd.doors.map(doorSig); BL.furn = Wd.furniture.map(f => JSON.stringify(furnRec(f))); BL.cont = new Map(); for (const [k, c] of CONT) if (k[0] !== 'z') BL.cont.set(k, contSig(c));
   BL.wi = new Map(WITEMS.map(w => [w.uid, JSON.stringify(wiRec(w))])); BL.loot = setSig(Wd.loot); BL.unl = setSig(unlocked); dirtyCells.clear(); }
 function collect() { const o = { t: 'd' }; let any = false;
-  if (dirtyCells.size) { const vx = []; for (const key of dirtyCells) { const [x, y, z] = key.split(',').map(Number), ci = z * W + x; vx.push(x, y, z, get(x, y, z), Wd.ovl[ci], Wd.crack[ci], Wd.dec[ci]); } dirtyCells.clear(); o.vx = vx; any = true; }
+  if (dirtyCells.size) { const vx = []; for (const key of dirtyCells) { const [x, y, z] = key.split(',').map(Number), ci = z * W + x; vx.push(x, y, z, get(x, y, z), Wd.ovl[ci], Wd.crack[ci], Wd.dec[ci], Wd.getWear(x, y, z) ?? -1); } dirtyCells.clear(); o.vx = vx; any = true; }
   const dr = []; Wd.doors.forEach((d, i) => { const s = doorSig(d); if (s !== BL.door[i]) { BL.door[i] = s; dr.push([i, d.state, d.locked ? 1 : 0]); } }); if (dr.length) { o.dr = dr; any = true; }
   const fu = []; Wd.furniture.forEach((f, i) => { const r = furnRec(f), s = JSON.stringify(r); if (s !== BL.furn[i]) { BL.furn[i] = s; fu.push([i, ...r]); } }); if (fu.length) { o.fu = fu; any = true; }
   const ct = []; for (const [k, c] of CONT) { if (k[0] === 'z') continue; const s = contSig(c); if (s !== BL.cont.get(k)) { BL.cont.set(k, s); ct.push([k, c.items.map(i => [i.k, i.n])]); } } if (ct.length) { o.ct = ct; any = true; }
@@ -245,7 +245,7 @@ function collect() { const o = { t: 'd' }; let any = false;
   const ls = setSig(Wd.loot); if (ls !== BL.loot) { BL.loot = ls; o.lo = [...Wd.loot]; any = true; } const us = setSig(unlocked); if (us !== BL.unl) { BL.unl = us; o.un = [...unlocked]; any = true; }
   if (any) sendBig(o); }
 function applyDiff(o) { N.applying = true; try {
-  if (o.vx) { const v = o.vx; const cols = new Set(); for (let i = 0; i < v.length; i += 7) { const [x, y, z, id, ov, cr, dc] = v.slice(i, i + 7), ci = z * W + x; set(x, y, z, id); Wd.ovl[ci] = ov; Wd.crack[ci] = cr; Wd.dec[ci] = dc; markDirty(x, z); cols.add(ci); }
+  if (o.vx) { const v = o.vx; const cols = new Set(); for (let i = 0; i < v.length; i += 8) { const [x, y, z, id, ov, cr, dc, wr] = v.slice(i, i + 8), ci = z * W + x; set(x, y, z, id); Wd.setWear(x, y, z, wr); Wd.ovl[ci] = ov; Wd.crack[ci] = cr; Wd.dec[ci] = dc; markDirty(x, z); cols.add(ci); }
     if (topCols) for (const ci of cols) { const x = ci % W, z = (ci - x) / W; topCols.set(colorAt(x, z), ci * 3); } }
   if (o.dr) for (const [i, st, lk] of o.dr) { const d = Wd.doors[i]; if (!d) continue; d.locked = !!lk;
     if (st !== d.state) { if (st === 'gone') { doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); if (d.g) scene.remove(d.g); d.state = 'gone'; }

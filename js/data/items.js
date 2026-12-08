@@ -11,7 +11,7 @@ const ITEMS = {
   hatchet: { label: 'Hatchet', weight: 1.4, tool: true }, pistol: { label: 'Pistol', weight: 1.1, tool: true },
   beans: { label: 'Canned beans', weight: .4, food: 30 }, water: { label: 'Water bottle', weight: .5, water: 35 }, bandage: { label: 'Bandage', weight: .1, heal: 25 },
   medkit: { label: 'First aid kit', weight: .5, heal: 60 }, soda: { label: 'Can of soda', weight: .35, water: 20, food: 5 },
-  crowbar: { label: 'Crowbar', weight: 2, tool: true }, ammo: { label: '9mm rounds', weight: 0 },
+  crowbar: { label: 'Crowbar', weight: 2, tool: true }, st_wear: { label: 'Wear brush', weight: 0, tool: true, studio: true }, st_decal: { label: 'Decal sprayer', weight: 0, tool: true, studio: true }, ammo: { label: '9mm rounds', weight: 0 },
   machete: { label: 'Machete', weight: .9, tool: true }, knife: { label: 'Combat knife', weight: .3, tool: true }, fireaxe: { label: 'Fire axe', weight: 2.6, tool: true }, bat: { label: 'Nailed bat', weight: 1.2, tool: true },
   r357: { label: '.357 rounds', weight: 0 }, shells: { label: 'Shotgun shells', weight: 0 }, r308: { label: '.308 rifle rounds', weight: 0 }, r556: { label: '5.56 rounds', weight: 0 }, arrow: { label: 'Arrows', weight: 0 }, bolt: { label: 'Crossbow bolts', weight: 0 }, fuel: { label: 'Fuel', weight: 0 }, rocket: { label: 'Rockets', weight: 0 }, flare: { label: 'Flares', weight: 0 },
   dogfood: { label: 'Dog food', weight: .45, food: 8 }, treats: { label: 'Dog treats', weight: .15, food: 3 }, catfood: { label: 'Cat food', weight: .2, food: 6 },

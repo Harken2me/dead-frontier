@@ -15,7 +15,7 @@ import { toast } from '../ui/hud.js';
 import { sfx } from '../core/audio.js';
 import { dirV, eyeV } from './interact.js';
 import { CONT, LOOT, openLoot, rollLoot } from './containers.js';
-import { blood, burst } from './combat.js';
+import { blood, bloodBurst, burst } from './combat.js';
 const { GY, solid } = Wd;
 
 // ---------- infected ----------
@@ -24,7 +24,7 @@ function zTex(shirt, pants) { return {
   skin: paintMat([108, 122, 92], 0), shirt: paintMat(shirt, .5), pants: paintMat(pants, .2),
   eye: new THREE.MeshStandardMaterial({ color: 0x220000, emissive: 0xffb36a, emissiveIntensity: 2.2 }), blood: new THREE.MeshStandardMaterial({ color: 0x4a0d0a, roughness: .6 }) }; }
 const ZM = [zTex([70, 84, 104], [54, 50, 46]), zTex([130, 120, 100], [40, 44, 60]), zTex([110, 50, 40], [70, 64, 50]), zTex([60, 70, 50], [52, 48, 44])];
-const zBlood = new THREE.MeshStandardMaterial({ color: 0x4a0d0a, roughness: .6 });
+const zBlood = new THREE.MeshStandardMaterial({ color: 0x4a0d0a, roughness: .6 }), zStump = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: .9 });
 // stance per type: [torso lean (negative = hunched forward), arm angle (1.35 = reaching forward)]
 const ZPOSE = { walker: [-.14, 1.35], runner: [-.32, 1.05], crawler: [0, 1.9], brute: [-.2, .55], tank: [-.12, .35], alpha: [-.22, .5], bloater: [-.04, .9], mutated: [-.26, .8], screamer: [.04, 1.2], stalker: [-.3, .9], spitter: [-.18, 1.1], armored: [-.08, 1.3], hazmat: [-.1, 1.3], frozen: [-.06, 1.2], burned: [-.24, 1.4], overgrown: [-.12, 1.1], nested: [-.1, .9], swimmer: [-.2, 1.2], dormant: [-.14, 1.35] };
 // which infected turns up where: Lucas's variant sheet; police near the station, more runners and stalkers at night
@@ -98,10 +98,11 @@ function rayZombie(o, d, maxD) { let best = null; for (const z of zombies) { if 
 const gibs = [];
 const JOINT = { head: [0, 1.5, 0], aL: [-.4, 1.42, 0], aR: [.4, 1.42, 0], lL: [-.14, .78, 0], lR: [.14, .78, 0] };
 function sever(z, part, dirv, quiet) { const piv = z.parts[part]; if (!piv || z.lost[part]) return; z.lost[part] = 1; const par = piv.parent, pp = piv.position.clone(); scene.attach(piv); z.parts[part] = new THREE.Group();
-  gibs.push({ m: piv, v: new THREE.Vector3(dirv.x * 3 + (rnd() - .5) * 2, 2.5 + rnd() * 2, dirv.z * 3 + (rnd() - .5) * 2), r: new THREE.Vector3((rnd() - .5) * 9, (rnd() - .5) * 6, (rnd() - .5) * 9), life: 30, rest: false });
-  boxM(part[0] === 'h' ? .3 : .22, .06, part[0] === 'h' ? .3 : .22, z.m.blood, pp.x, pp.y + (part[0] === 'l' ? -.03 : 0), pp.z, par);
-  const wp = pp.clone(); par.localToWorld(wp); burst(wp, 0x5a0f0c, 22, 4); burst(wp, 0x3a0807, 10, 2);
-  if (gibs.length > 40) { const o = gibs.shift(); scene.remove(o.m); }
+  // Blood & Gore setting: off and low drop the limb out of sight (no flying parts); medium keeps fewer, shorter-lived parts
+  const gore = state.gore ?? 3; if (gore < 2) scene.remove(piv); else gibs.push({ m: piv, v: new THREE.Vector3(dirv.x * 3 + (rnd() - .5) * 2, 2.5 + rnd() * 2, dirv.z * 3 + (rnd() - .5) * 2), r: new THREE.Vector3((rnd() - .5) * 9, (rnd() - .5) * 6, (rnd() - .5) * 9), life: gore === 2 ? 10 : 30, rest: false });
+  boxM(part[0] === 'h' ? .3 : .22, .06, part[0] === 'h' ? .3 : .22, gore ? z.m.blood : zStump, pp.x, pp.y + (part[0] === 'l' ? -.03 : 0), pp.z, par);
+  const wp = pp.clone(); par.localToWorld(wp); bloodBurst(wp, 0x5a0f0c, 22, 4); bloodBurst(wp, 0x3a0807, 10, 2);
+  while (gibs.length > (gore === 2 ? 15 : 40)) { const o = gibs.shift(); scene.remove(o.m); }
   const legs = (z.lost.lL ? 1 : 0) + (z.lost.lR ? 1 : 0); if (legs && !z.crawl) { z.crawl = true; z.speed *= .32; z.rig.rotation.x = -1.32; z.rig.position.y = .22; }
   if (!quiet) toast(part === 'head' ? 'Decapitated' : part[0] === 'a' ? 'Arm severed' : 'Leg severed'); }
 function updateGibs(dt) { for (let i = gibs.length - 1; i >= 0; i--) { const g = gibs[i]; g.life -= dt; if (g.life <= 0) { scene.remove(g.m); gibs.splice(i, 1); continue; } if (g.rest) continue;
@@ -111,10 +112,10 @@ function updateGibs(dt) { for (let i = gibs.length - 1; i >= 0; i--) { const g =
 state.hitT = 0;
 function hitMark(kill) { const h = $('hitm'); h.classList.toggle('k', kill); h.style.opacity = 1; state.hitT = kill ? .35 : .18; }
 function zDeath(z) { const c = z.pos.clone().add(new THREE.Vector3(0, 1.1 * z.sc, 0)), d = z.pos.distanceTo(P.pos);
-  if (z.type === 'bloater') { burst(c, 0x8a8a3a, 30, 6); burst(c, 0x5a0f0c, 20, 5); sfx.pop(); if (d < 3.6) { P.hp -= 32 * (1 - d / 3.6) * (1 - ARMOR()); P.hurtT = .4; toast('The bloater burst'); } if (!state.netGuest) for (const o of zombies) if (o !== z && !o.dead && o.pos.distanceTo(z.pos) < 3) hurtZombie(o, 45, dirV, 'body'); z.g.scale.multiplyScalar(.75); }
+  if (z.type === 'bloater') { burst(c, 0x8a8a3a, 30, 6); bloodBurst(c, 0x5a0f0c, 20, 5); sfx.pop(); if (d < 3.6) { P.hp -= 32 * (1 - d / 3.6) * (1 - ARMOR()); P.hurtT = .4; toast('The bloater burst'); } if (!state.netGuest) for (const o of zombies) if (o !== z && !o.dead && o.pos.distanceTo(z.pos) < 3) hurtZombie(o, 45, dirV, 'body'); z.g.scale.multiplyScalar(.75); }
   if (z.type === 'overgrown' || z.type === 'nested') spores(c, d, 3.4, z.type === 'nested' ? 14 : 10);
   if (z.type === 'nested' && !state.netGuest && rnd() < .5) { const n = makeZombie(z.pos.x + .8, z.pos.z + .4, 'overgrown'); n.state = 'chase'; n.alert = 8; toast('Something crawls out of the nest'); }
-  if (z.type === 'tank') { burst(c, 0x5a0f0c, 40, 5); burst(c, 0x6a6a66, 14, 4); } }
+  if (z.type === 'tank') { bloodBurst(c, 0x5a0f0c, 40, 5); burst(c, 0x6a6a66, 14, 4); } }
 function hurtZombie(z, dmg, dirv, part = 'body', sharp = 1, by = null) {
   if (z.remote) { if (hooks.zHit) hooks.zHit(z, dmg, dirv, part, sharp); z.stun = .35; hitMark(false); blood(z.pos.clone().add(new THREE.Vector3(0, 1.3, 0))); sfx.hit(); return; }
   dmg *= 1 - (part === 'head' ? z.T.headArmor || 0 : z.T.armor || 0); if (part !== 'body' && z.php[part] !== undefined && !z.lost[part]) { z.php[part] -= dmg * sharp; if (z.php[part] <= 0) { sever(z, part, dirv); if (part === 'head') dmg = 999; } } z.hp -= part === 'body' || part === 'head' ? dmg : dmg * .6; z.stun = .35; if (!by) hitMark(z.hp <= 0); z.state = 'chase'; z.alert = 8; z.vel.x += dirv.x * 3; z.vel.z += dirv.z * 3; blood(z.pos.clone().add(new THREE.Vector3(0, 1.3, 0)));

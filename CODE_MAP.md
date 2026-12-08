@@ -10,12 +10,12 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 | File | What it does |
 |---|---|
 | js/core/util.js | Small shared helpers: $ lookup, touch detection, clamp/lerp, seeded random |
-| js/core/render.js | Renderer, sky dome, lights, post effects, world material and chunk meshes |
+| js/core/render.js | Renderer, sky dome, lights, post effects, world material (incl. the wear layer shader WEAR_GLSL) and chunk meshes |
 | js/world/scenery.js | Signs, cars, poles and other static voxel scenery |
 | js/world/doors.js | Doors: 1 x 2 openings with a voxel leaf that swings on its hinge |
 | js/game/tasks.js | Timed actions with tools (progress bar, tool animation, cancel rules) |
 | js/world/furniture.js | Furniture: visuals, conditions, the action menu (search, clean, repair, move, dismantle), sitting, carrying |
-| js/world/decor.js | Decals, street signs, utility poles and the motel note |
+| js/world/decor.js | Decals (floor, wall, ceiling; DECAL_KINDS; gore setting hides blood), street signs, utility poles and the motel note |
 | js/data/items.js | Item, weapon, ammo, wearable and recipe tables |
 | js/game/inventory.js | Inventory slots: give, take, count, equip and unequip |
 | js/ui/icons.js | Item icons, hotbar, attack button icons and prompt icons |
