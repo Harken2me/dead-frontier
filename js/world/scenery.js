@@ -40,7 +40,7 @@ const boxM = (w, h, d, mat, x, y, z, g) => { const m = new THREE.Mesh(new THREE.
 const paintMat = (base, rust) => new THREE.MeshStandardMaterial({ roughness: .8, map: pxTex(16, 16, (g, w, h) => { speck(g, w, h, base, 24); for (let i = 0; i < rust * 40; i++) { g.fillStyle = rnd() < .5 ? '#6a3a22' : '#93582f'; g.fillRect(rnd() * 16 | 0, rnd() * 16 | 0, 1 + (rnd() * 3 | 0), 1 + (rnd() * 2 | 0)); } }) });
 const tireM = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 1 }), glassM = new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: .15, metalness: .5 });
 const siren = [];
-const VEHK = new Set(['van', 'ambulance', 'ambopen', 'suv', 'bus']);
+const VEHK = new Set(['van', 'ambulance', 'ambopen', 'suv', 'bus', 'reefer']);
 function makeCar(c) { const sd = c.sd ?? ((c.x * 31 + c.z * 17) | 0), g = VEHK.has(c.kind) ? vehModel(c.kind, sd) : carModel(c.kind, sd);
   if (c.flip) { const f = new THREE.Group(); g.rotation.z = Math.PI; g.position.y = 2.35; f.add(g); f.position.set(c.x, c.y ?? GY + 1, c.z); f.rotation.y = c.ry; scene.add(f); c.g = f; return; }
   if (c.kind === 'police') { const y = g.userData.lightBarY + .07;
