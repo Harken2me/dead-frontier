@@ -25,8 +25,10 @@ function doorVisual(d) { if (d.g) { scene.remove(d.g); d.g.traverse(o => o.geome
   if (d.state === 'fallen' && d.axis === 'z') { g.position.set(d.x, d.y + 3 / 16 + .01, d.z + .5 + d.sIn * .1); g.rotation.y = Math.PI / 2; m.rotation.z = (d.sIn < 0 ? 1 : -1) * Math.PI / 2; }
   else if (d.state === 'fallen') { g.position.set(d.x + .5 + d.sIn * .1, d.y + 3 / 16 + .01, d.z); m.rotation.z = (d.sIn < 0 ? 1 : -1) * Math.PI / 2; g.rotation.y = (Wd.hash(d.x, d.z) - .5) * .5; }
   else { if (d.axis === 'z') g.position.set(d.x + (d.b ? 1 : 0), d.y, d.z + .5); else g.position.set(d.x + .5, d.y, d.z + (d.b ? 1 : 0)); d.ang = d.state === 'open' ? openAng(d) * (.75 + Wd.hash(d.z, d.x, 4) * .3) : d.state === 'hanging' ? openAng(d) * .45 : 0; d.tgt = d.ang;
-    if (d.state === 'hanging') { m.rotation.x = .13; m.position.y = .13; } g.rotation.y = dBase(d) + d.ang; }
+    if (d.state === 'hanging' && d.style !== 'slide') { m.rotation.x = .13; m.position.y = .13; } setLeaf(d, g); }
   scene.add(g); d.g = g; }
+// sliding doors move along their track into the wall pocket instead of swinging
+const setLeaf = (d, g) => { if (d.style === 'slide') { g.rotation.y = dBase(d); g.children[0].position.z = -Math.abs(d.ang) / (Math.PI / 2) * .94; } else g.rotation.y = dBase(d) + d.ang; };
 function buildDoors() { for (const d of Wd.doors) { if (d.state !== 'fallen') { doorMap.set(dKey(d.x, d.y, d.z), d); doorMap.set(dKey(d.x, d.y + 1, d.z), d); } doorVisual(d); } }
 function setDoorCells(d, id) { setBlock(d.x, d.y, d.z, id); setBlock(d.x, d.y + 1, d.z, id); }
 function toggleDoor(d, viaPair) {
@@ -43,6 +45,6 @@ function toggleDoor(d, viaPair) {
   if (!viaPair) { sfx.place(); if (d.pair && d.pair.state !== 'fallen') toggleDoor(d.pair, true); } }
 function breakDoor(d) { if (d.state === 'boarded') { d.state = 'closed'; doorVisual(d); give(B.planks, 2, true); toast('Pulled the boards off'); return; }
   doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); setDoorCells(d, 0); scene.remove(d.g); d.state = 'gone'; give(B.planks, 2, true); }
-function updateDoors(dt) { for (const d of Wd.doors) if (d.g && d.tgt !== undefined && Math.abs(d.tgt - d.ang) > .001) { d.ang += (d.tgt - d.ang) * Math.min(1, dt * 9); d.g.rotation.y = dBase(d) + d.ang; } }
+function updateDoors(dt) { for (const d of Wd.doors) if (d.g && d.tgt !== undefined && Math.abs(d.tgt - d.ang) > .001) { d.ang += (d.tgt - d.ang) * Math.min(1, dt * (d.style === 'slide' ? 4 : 9)); setLeaf(d, d.g); } }
 
 export { openAng, doorMap, dKey, doorAt, doorVisual, buildDoors, toggleDoor, breakDoor, updateDoors };

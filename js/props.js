@@ -159,7 +159,7 @@ export function carModel(kind, seed) {
 const DPAINT = [[84, 102, 84], [126, 58, 46], [170, 164, 148], [68, 82, 100], [96, 72, 52], [64, 92, 96]];
 // hospital doors: ward (veneer, narrow vision panel, kick plate, lever), fire (steel, wired glass, push bar, closer arm),
 // swing (one leaf of a pair of ward double doors: tall kick plates, push plates, big vision panel), stall (restroom partition door)
-export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door' };
+export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door', slide: 'Sliding glass doors' };
 function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k => h3(seed, k, 3), outX = outSign > 0 ? 5 : 0, inX = outSign > 0 ? 0 : 5, outLeaf = outSign > 0 ? 4 : 1, inLeaf = outSign > 0 ? 1 : 4;
   const VENEER = [[172, 132, 88], [150, 112, 74], [184, 160, 120]][Math.floor(r(1) * 3)], FIRE = [[118, 52, 42], [112, 120, 112], [84, 98, 112]][Math.floor(r(1) * 3)], LAM = [190, 180, 158], SS = [176, 178, 176];
   const bloody = r(6) < .35, hx = 3 + r(7) * 8, hy = 12 + r(8) * 8;
@@ -176,6 +176,12 @@ function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k 
       if (style === 'fire' && out && y === 27 && z >= 5 && z <= 10) return [214, 210, 200];
       return null; }
     if (style === 'stall' && (x === 1 || x === 4)) return null; // thin laminate partition door
+    if (style === 'slide') { // automatic entrance leaf: anodised frame, full glass, push rail, red EMERGENCY band; power's out, so it is pushed open by hand
+      const AL = [92, 86, 76], fr = z <= 1 || z >= 14 || y <= 2 || y >= 29, rail = y >= 14 && y <= 15;
+      if (fr || rail) { if (x === 0 || x === 5) return null; const c = weather(AL, x, y, z, seed, { rust: .1, dirtY: 4 }); return z === 1 || z === 14 || y === 2 || y === 29 ? mul(c, .8) : c; }
+      if (x !== 2 && x !== 3) return null; if (r(9) < .25 && Math.hypot(z - hx, y - hy - 4) < 3 + h3(x, y, z, seed + 4) * 4) return null; // a smashed hole
+      if (y >= 22 && y <= 23 && x === (outSign > 0 ? 3 : 2)) return z % 3 === 1 ? [236, 230, 220] : [176, 40, 34];
+      if ((y - z * 1.3 + 40) % 23 < 1.2 && h3(x, y, z, seed + 9) < .7) return [190, 204, 208, 1]; return [70, 82, 86, 1]; }
     const edge = z <= 0 || z >= 15 || y <= lo || y >= hi;
     // vision panels (glass, material 1) and their frames
     const win = style === 'ward' ? (z >= 9 && z <= 11 && y >= 17 && y <= 26) : style === 'fire' ? (z >= 4 && z <= 11 && y >= 18 && y <= 25) : style === 'swing' ? (z >= 3 && z <= 12 && y >= 16 && y <= 26) : false;
