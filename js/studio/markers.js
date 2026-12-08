@@ -15,14 +15,17 @@ import { makeZombie } from '../game/zombies.js';
 import { addWItem } from '../game/worlditems.js';
 import { REMAINS_OUTFITS } from '../world/remains.js';
 
-export const MARKER_KINDS = { player_spawn: { name: 'Player wakes here', col: '#5cc46a' }, infected: { name: 'Infected spawn', col: '#d8483a' }, loot: { name: 'Loot spot', col: '#e8a83a' }, story: { name: 'Story point', col: '#5a9ae8' } };
+export const MARKER_KINDS = { player_spawn: { name: 'Player wakes here', col: '#5cc46a' }, infected: { name: 'Infected spawn', col: '#d8483a' }, loot: { name: 'Loot spot', col: '#e8a83a' }, story: { name: 'Story point', col: '#5a9ae8' }, npc: { name: 'Person (NPC) spot', col: '#b07ae8' } };
+// NPC spots: who stands here when people come to the game (no NPC system yet, so playtests skip them). Name, role and faction travel with templates.
+export const NPC_ROLES = { survivor: 'Survivor', trader: 'Trader', medic: 'Medic', guard: 'Guard', quest: 'Quest giver', raider: 'Raider', hermit: 'Hermit' };
+export const FACTIONS = { none: 'No faction', restoration: 'Restoration Authority', free: 'Free Territories', iron: 'Iron Union', shepherds: 'Shepherds', banner: 'Black Banner', ark: 'Ark Initiative', forgotten: 'The Forgotten' };
 export const ZOUTFITS = { patient: 'Patient', nurse: 'Nurse', surgeon: 'Surgeon', doctor: 'Doctor', security: 'Security guard', civilian: 'Civilian' };
 export const ZKINDS = { walker: 'Walker', runner: 'Runner', crawler: 'Crawler' };
 // loot tables a loot spot can roll from (the hospital ones first)
 export const LOOT_SPOTS = ['medshelf', 'drugcab', 'medcart', 'crashcart', 'supplyshelf', 'nstation', 'pharmcounter', 'bedcab', 'medcrate', 'home', 'food', 'tools', 'police'];
 state.stMarker = { kind: 'infected', outfit: 'patient', zt: 'walker', n: 2, loot: 'medshelf', rolls: 2 };
 
-export const markerLabel = m => m.kind === 'infected' ? `Infected ×${m.n || 1} · ${ZOUTFITS[m.outfit] || m.outfit} ${ZKINDS[m.zt] ? '· ' + ZKINDS[m.zt].toLowerCase() : ''}` : m.kind === 'loot' ? `Loot · ${m.loot} ×${m.rolls || 2}` : m.kind === 'story' ? `Story · ${m.story || m.id}` : MARKER_KINDS[m.kind]?.name || m.kind;
+export const markerLabel = m => m.kind === 'infected' ? `Infected ×${m.n || 1} · ${ZOUTFITS[m.outfit] || m.outfit} ${ZKINDS[m.zt] ? '· ' + ZKINDS[m.zt].toLowerCase() : ''}` : m.kind === 'loot' ? `Loot · ${m.loot} ×${m.rolls || 2}` : m.kind === 'story' ? `Story · ${m.story || m.id}` : m.kind === 'npc' ? `${m.name || 'Person'} · ${(NPC_ROLES[m.role] || 'Survivor').toLowerCase()}${m.fac && m.fac !== 'none' ? ' · ' + FACTIONS[m.fac] : ''}` : MARKER_KINDS[m.kind]?.name || m.kind;
 let uid = 0; export function markerId(kind) { const used = new Set(Wd.markers.map(m => m.id)); let id; do id = kind + '_' + (++uid); while (used.has(id)); return id; }
 
 // ---- visuals: post + base ring + label sprite (studio only, hidden in playtest) ----
@@ -37,7 +40,7 @@ function build(m) { const K = MARKER_KINDS[m.kind] || MARKER_KINDS.story, col = 
   const head = new THREE.Mesh(m.kind === 'player_spawn' ? new THREE.ConeGeometry(.14, .3, 12) : new THREE.OctahedronGeometry(.13), mat); head.position.y = 1.6; if (m.kind === 'player_spawn') { head.rotation.x = -Math.PI / 2; head.position.set(0, .3, -.34); } g.add(head); // spawn: arrow shows the way you face
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: labelTex(markerLabel(m), K.col), depthTest: false, transparent: true })); sp.scale.set(1.6, .3, 1); sp.position.y = 1.95; sp.renderOrder = 5; g.add(sp);
   g.position.set(m.x, m.y, m.z); g.rotation.y = m.ry || 0; g.userData.sig = sigOf(m); scene.add(g); return g; }
-const sigOf = m => [m.kind, m.x, m.y, m.z, m.ry, m.n, m.outfit, m.zt, m.loot, m.rolls, m.story].join();
+const sigOf = m => [m.kind, m.x, m.y, m.z, m.ry, m.n, m.outfit, m.zt, m.loot, m.rolls, m.story, m.name, m.role, m.fac].join();
 const disposeG = g => { scene.remove(g); g.traverse(o => { o.geometry?.dispose(); if (o.material) { o.material.map?.dispose(); o.material.dispose(); } }); };
 export function syncMarkers() { const show = !!state.studio && !state.playtest, live = new Set(Wd.markers);
   for (const [m, g] of VIS) if (!live.has(m) || !show || g.userData.sig !== sigOf(m)) { disposeG(g); VIS.delete(m); }
@@ -49,7 +52,7 @@ export function rayMarker(eye, dir, maxT = 9) { let best = null, bt = maxT; cons
     const px = eye.x + dir.x * t - m.x, pz = eye.z + dir.z * t - m.z, py = eye.y + dir.y * t; if (px * px + pz * pz < .35 * .35 && py > m.y - .2 && py < m.y + 2.1) { bt = t; best = m; } } return best; }
 export function addMarker(sp) { const S = state.stMarker, m = { id: markerId(S.kind), kind: S.kind, x: sp.x, y: sp.y, z: sp.z, ry: sp.ry || 0 };
   if (S.kind === 'player_spawn') for (let i = Wd.markers.length - 1; i >= 0; i--) if (Wd.markers[i].kind === 'player_spawn') Wd.markers.splice(i, 1); // only one wake spot
-  if (S.kind === 'infected') Object.assign(m, { outfit: S.outfit, zt: S.zt, n: S.n }); if (S.kind === 'loot') Object.assign(m, { loot: S.loot, rolls: S.rolls });
+  if (S.kind === 'infected') Object.assign(m, { outfit: S.outfit, zt: S.zt, n: S.n }); if (S.kind === 'loot') Object.assign(m, { loot: S.loot, rolls: S.rolls }); if (S.kind === 'npc') Object.assign(m, { name: 'Survivor', role: 'survivor', fac: 'none' });
   Wd.markers.push(m); return m; }
 export function removeMarker(m) { const i = Wd.markers.indexOf(m); if (i >= 0) Wd.markers.splice(i, 1); }
 
