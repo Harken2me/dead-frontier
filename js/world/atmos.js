@@ -83,6 +83,36 @@ const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ color: 0xffd27
 let spI = 0;
 export function emitSparks(x, y, z, n = 8) { for (let k = 0; k < n; k++) { const i = spI++ % SPN; spPos[i * 3] = x; spPos[i * 3 + 1] = y; spPos[i * 3 + 2] = z; spVel[i].v.set((Math.random() - .5) * 2.4, -Math.random() * 1.2, (Math.random() - .5) * 2.4); spVel[i].life = .5 + Math.random() * .6; } }
 
+// ---------- contact shadows: a soft dark patch under anything standing on a floor, so furniture and props sit on the ground instead of floating ----------
+const CT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 4, 32, 32, 32); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(.45, 'rgba(0,0,0,.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const ctMat = new THREE.MeshBasicMaterial({ map: CT, color: 0x000000, transparent: true, opacity: .5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, fog: true });
+const ctGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const _inv = new THREE.Matrix4(), _bb = new THREE.Box3(), _b2 = new THREE.Box3(), _m = new THREE.Matrix4();
+export function addContact(g, x, y, z) { if (!g || g.userData.contact) return; const fy = Math.floor(y - .05); if (!Wd.solid(Math.floor(x), fy, Math.floor(z)) || y - (fy + 1) > .08) return;
+  g.updateMatrixWorld(true); _inv.copy(g.matrixWorld).invert(); _bb.makeEmpty();
+  g.traverse(o => { if (!o.isMesh || !o.geometry) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _b2.copy(o.geometry.boundingBox).applyMatrix4(_m.multiplyMatrices(_inv, o.matrixWorld)); _bb.union(_b2); });
+  if (_bb.isEmpty()) return; const sx = _bb.max.x - _bb.min.x, sz = _bb.max.z - _bb.min.z, sy = _bb.max.y - _bb.min.y, sc = g.scale.x || 1; if (sy * sc < .12 || sx * sz * sc * sc < .03 || _bb.min.y * sc > .1) return;
+  const m = new THREE.Mesh(ctGeo, ctMat); m.scale.set(sx * 1.3 + .25 / sc, 1, sz * 1.3 + .25 / sc); m.position.set((_bb.min.x + _bb.max.x) / 2, (.012 - (y - (fy + 1))) / sc, (_bb.min.z + _bb.max.z) / 2); m.renderOrder = 0; m.castShadow = m.receiveShadow = false; m.userData.noRay = true; g.add(m); g.userData.contact = m; }
+
+// ---------- leaks: drops fall from a 'leak' prop, ripple on the floor and slowly grow a puddle ----------
+const DRN = 48, drPos = new Float32Array(DRN * 3), drV = new Float32Array(DRN), drF = new Float32Array(DRN); for (let i = 0; i < DRN; i++) drPos[i * 3 + 1] = -999;
+const drGeo = new THREE.BufferGeometry(); drGeo.setAttribute('position', new THREE.BufferAttribute(drPos, 3));
+const drops = new THREE.Points(drGeo, new THREE.PointsMaterial({ color: 0xb8c8d0, size: .028, transparent: true, opacity: .8, depthWrite: false })); drops.frustumCulled = false; scene.add(drops);
+const RIP = Array.from({ length: 10 }, () => { const r = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc8d4dc, transparent: true, opacity: 0, depthWrite: false })); r.visible = false; r.userData.t = 1; scene.add(r); return r; });
+let drI = 0, ripI = 0; const leaks = [];
+const PUD = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = 'rgba(30,34,38,.7)'; g.beginPath(); for (let i = 0; i <= 24; i++) { const a = i / 24 * 6.28, rr = 56 * (.82 + .18 * Math.sin(i * 2.7) * Math.cos(i * 1.3)); g.lineTo(64 + Math.cos(a) * rr, 64 + Math.sin(a) * rr); } g.fill();
+  g.fillStyle = 'rgba(50,56,60,.4)'; g.beginPath(); g.arc(60, 58, 26, 0, 6.28); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const pudMat = new THREE.MeshStandardMaterial({ map: PUD, transparent: true, depthWrite: false, roughness: .05, metalness: .1, polygonOffset: true, polygonOffsetFactor: -3 });
+function floorUnder(o) { for (let y = Math.floor(o.y - .01); y > o.y - 12; y--) if (Wd.solid(Math.floor(o.x), y, Math.floor(o.z))) return y + 1; return null; }
+function leakDrops(dt) { for (const o of leaks) { if (o._fy === undefined) o._fy = floorUnder(o); if (o._fy === null || !o.g) continue;
+    if (!o.g.userData.pud) { const p = new THREE.Mesh(ctGeo, pudMat); p.userData.noRay = true; p.receiveShadow = true; scene.add(p); o.g.userData.pud = p; const g0 = o.g; p.onBeforeRender = () => { if (!g0.parent) scene.remove(p); }; }
+    o.pud = Math.min(1, (o.pud ?? .3) + dt / 900); const pr = (.35 + o.pud * 1.1) * (o.v === 1 ? 1.3 : 1); const p = o.g.userData.pud; p.position.set(o.x + (o.v === 1 ? Math.cos(o.ry || 0) * -.06 : 0), o._fy + .008, o.z); p.scale.set(pr, 1, pr * .8); p.rotation.y = (o.sd || 0) % 6;
+    o._dt = (o._dt ?? Math.random()) - dt; if (o._dt <= 0) { o._dt = (o.v === 1 ? .5 : 1.1) + Math.random() * (o.v === 1 ? .6 : 1.6); const i = drI++ % DRN; drPos[i * 3] = o.x; drPos[i * 3 + 1] = o.y - .02; drPos[i * 3 + 2] = o.z; drV[i] = 0; drF[i] = o._fy; } }
+  for (let i = 0; i < DRN; i++) { if (drPos[i * 3 + 1] < -900) continue; drV[i] -= 9.8 * dt; drPos[i * 3 + 1] += drV[i] * dt; if (drPos[i * 3 + 1] <= drF[i] + .01) { const r = RIP[ripI++ % RIP.length]; r.position.set(drPos[i * 3], drF[i] + .012, drPos[i * 3 + 2]); r.userData.t = 0; r.visible = true; drPos[i * 3 + 1] = -999; } }
+  drGeo.attributes.position.needsUpdate = true;
+  for (const r of RIP) { if (!r.visible) continue; r.userData.t += dt; const t = r.userData.t; if (t > .7) { r.visible = false; continue; } r.scale.setScalar(.02 + t * .2); r.material.opacity = .55 * (1 - t / .7); } }
+
 // ---------- per-frame update (called from updateLights) ----------
 let srcT = 0; const near = [];
 export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = camera.position;
@@ -102,7 +132,9 @@ export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = came
     const F = []; for (const o of Wd.decor) { if (!o.g || !FLY_SRC.has(o.type)) continue; if (o.type === 'mealtray' && o.v === 1) continue; const d = (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 + (o.y - cp.y) ** 2; if (d < 625) F.push([o, d]); }
     F.sort((a, b) => a[1] - b[1]); for (let i = 0; i < FN; i++) { const e = F[i], v = flyU.uS.value[i]; if (!e) v.set(0, -999, 0, 0); else v.set(e[0].x, e[0].y + (e[0].type === 'remains' ? .15 : .05), e[0].z, e[0].type === 'mealtray' || e[0].type === 'rotfood' ? .5 : 1); }
     // things that sway, within 25 m
+    leaks.length = 0; for (const o of Wd.decor) if (o.type === 'leak' && o.g && (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 900) leaks.push(o);
     near.length = 0; for (const o of Wd.decor) if (SWAY[o.type] && o.g && (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 625) near.push(o); }
+  leakDrops(dt);
   for (const o of near) { const S = SWAY[o.type]; const inner = pivotOf(o); if (!inner) continue; const ph = (o.sd || 0) % 97, torn = o.v === 2 || (o.cond ?? 2) >= 4;
     const gust = .55 + .45 * Math.sin(t * .23 + ph) * Math.sin(t * .071 + ph * 2), a = S * (torn ? 1.8 : 1) * gust, th = Math.sin(t * (1.1 + (ph % 7) * .08) + ph) * a, h = o.g.userData.swayTop || 0;
     inner.rotation.x = th; inner.position.set(0, h - h * Math.cos(th), -h * Math.sin(th)); }

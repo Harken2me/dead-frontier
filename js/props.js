@@ -8,6 +8,7 @@ const sm = t => t * t * (3 - 2 * t);
 function vn3(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi); let r = 0;
   for (let k = 0; k < 8; k++) { const dx = k & 1, dy = k >> 1 & 1, dz = k >> 2 & 1; r += h3(xi + dx, yi + dy, zi + dz, s) * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz); } return r; }
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const EXT = {}; // models other modules register (items.js adds the detailed radio)
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const lin = v => Math.pow(Math.max(0, Math.min(255, v)) / 255, 2.2);
 
@@ -552,7 +553,7 @@ function extraProp2(type, seed, cond, v, tx) { const r = k => h3(seed, k, 29); c
     case 'presents': { const b = []; const C = [[170, 50, 60], [60, 100, 160], [90, 150, 80], [210, 180, 70]]; for (let i = 0; i < 3; i++) { const x = i * 6, h = 3 + i * 2 % 5, c = C[(i + Math.floor(r(1) * 4)) % 4]; b.push([x, 0, i % 2 * 3, x + 4, h, i % 2 * 3 + 4, c], [x + 2, 0, i % 2 * 3, x + 2, h + 1, i % 2 * 3 + 4, [240, 230, 200]], [x, h, i % 2 * 3 + 2, x + 4, h, i % 2 * 3 + 2, [240, 230, 200]]); } return bm(18, 8, 8, b, { rust: 0 }); }
     case 'schoolbag': { const C = [[170, 50, 60], [60, 100, 160], [200, 150, 60], [120, 70, 150]][Math.floor(r(1) * 4)]; return bm(8, 10, 5, [[0, 0, 0, 7, 9, 3, C], [1, 1, 4, 6, 5, 4, mul(C, .8)], [2, 3, 5, 5, 4, 5, [230, 226, 210]], [1, 9, 1, 6, 9, 2, mul(C, .7)], [3, 6, 4, 4, 6, 4, [200, 200, 200]]], { rust: 0 }); }
     case 'toycar': return bm(6, 3, 4, [[0, 1, 0, 5, 1, 3, [190, 40, 34]], [1, 2, 0, 4, 2, 3, [80, 120, 160], 1], [0, 0, 0, 0, 0, 0, DARK], [5, 0, 0, 5, 0, 0, DARK], [0, 0, 3, 0, 0, 3, DARK], [5, 0, 3, 5, 0, 3, DARK]], { rust: .3 });
-    case 'eradio': return bm(10, 7, 4, [[0, 0, 0, 9, 5, 3, [190, 90, 40]], [1, 1, 4, 5, 4, 4, DARK], [7, 2, 4, 8, 3, 4, [210, 200, 170]], [8, 6, 1, 8, 6, 1, STEEL], [8, 6, 1, 8, 6, 1, STEEL], [1, 6, 1, 1, 6, 1, DARK], [2, 6, 1, 7, 6, 1, DARK]], { rust: .5 });
+    case 'eradio': if (EXT.radio) return EXT.radio(); return bm(10, 7, 4, [[0, 0, 0, 9, 5, 3, [190, 90, 40]], [1, 1, 4, 5, 4, 4, DARK], [7, 2, 4, 8, 3, 4, [210, 200, 170]], [8, 6, 1, 8, 6, 1, STEEL], [8, 6, 1, 8, 6, 1, STEEL], [1, 6, 1, 1, 6, 1, DARK], [2, 6, 1, 7, 6, 1, DARK]], { rust: .5 });
     default: return hospProp(type, seed, cond, v, tx);
   } }
 
@@ -1059,7 +1060,7 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign', 'cguard', 'bumper', 'threshold', 'sprinkler', 'smokedet', 'accesspanel', 'vase', 'bpcuff', 'examlight', 'sheet', 'pillow', 'grabrail', 'showerseat', 'handshower', 'showercurtain', 'tubestation', 'gasvalve', 'wowcart', 'pyxis', 'isocart', 'maghold', 'paspeaker', 'nameslot', 'chute', 'wireshelf', 'bedpan', 'basin', 'mealtray', 'liftrack', 'sheeting', 'hungsheet', 'sandbags', 'foldtable', 'restraints']);
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign', 'cguard', 'bumper', 'threshold', 'sprinkler', 'smokedet', 'accesspanel', 'vase', 'bpcuff', 'examlight', 'sheet', 'pillow', 'grabrail', 'showerseat', 'handshower', 'showercurtain', 'tubestation', 'gasvalve', 'wowcart', 'pyxis', 'isocart', 'maghold', 'paspeaker', 'nameslot', 'chute', 'wireshelf', 'bedpan', 'basin', 'mealtray', 'liftrack', 'sheeting', 'hungsheet', 'sandbags', 'foldtable', 'restraints', 'hangtile', 'leak', 'bedroll', 'firetin', 'canpile', 'campstove', 'candles']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
@@ -1152,6 +1153,47 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
     case 'restraints': { // padded bed restraints with buckles and straps; cut open = straps sliced, hanging loose
       const PD = [196, 190, 170], ST3 = [60, 70, 90], b = []; for (const z of [0, 10]) { b.push([4, 0, z, 7, 1, z + 2, PD], [5, 1, z, 6, 1, z + 2, [170, 170, 166]], [0, 0, z + 1, 3, 0, z + 1, ST3]); if (lk === 0) b.push([8, 0, z + 1, 14, 0, z + 1, ST3]); else b.push([8, 0, z + 1, 9, 0, z + 1, ST3], [12, 0, z + 1, 14, 0, z + 1, ST3]); }
       if (cond >= 4) b.push([5, 1, 1, 6, 1, 1, P_BLD]); return bm(15, 2, 13, b, { rust: .3, dirtY: 0 }); }
+    // ---- realism details (2026-12-08): hanging ceiling tile, leaks, abandoned survivor camp ----
+    case 'hangtile': { // 600 mm ceiling tile dropped out of its grid, hanging by one edge (1/32 m voxels); a bent T-bar, insulation and a wire poking out
+      const TL = [204, 198, 180], TB = [184, 184, 180], b = [[0, 31, 0, 23, 31, 0, TB], [0, 31, 0, 0, 31, 23, TB], [23, 31, 0, 23, 31, 10, TB], [23, 28, 10, 23, 30, 11, mul(TB, .9)]];
+      const steep = lk === 0 ? .9 : .45, broken = cond >= 4;
+      for (let u = 0; u < 20; u++) for (let w = 0; w < 20; w++) { if (broken && w > 11 && u > 9 && h3(u, w, seed, 5) < .85) continue; const y = 30 - Math.round(w * steep + u * w * .006), z = 1 + Math.round(w * (lk === 0 ? .42 : .88));
+        const stain = Math.hypot(u - 12, w - 10) < 6 + r(u * 20 + w) * 1.5, ring = Math.abs(Math.hypot(u - 12, w - 10) - 6.5) < .7; b.push([u + 2, y, z, u + 2, y, z, ring ? [120, 92, 58] : stain ? [168, 144, 104] : (u * 3 + w * 7) % 11 === 0 ? mul(TL, .9) : TL]);
+        if (w === 0 || w === 19 || u === 0 || u === 19) b.push([u + 2, y - 1, z, u + 2, y - 1, z, mul(TL, .82)]); } // edge thickness
+      b.push([4, 29, 1, 8, 30, 5, [226, 196, 120]], [5, 27, 2, 6, 28, 3, [226, 196, 120]], [17, 12, 3, 17, 30, 3, [40, 40, 42]], [17, 12, 4, 18, 12, 5, [180, 110, 60]], [18, 11, 5, 18, 11, 5, [200, 160, 60]]);
+      const m = bm(24, 32, 24, b, { rust: .2, dirtY: 0 }); m.scale.setScalar(.5); return m; }
+    case 'leak': { // a ceiling drip (wet stained patch with a hanging drop) or a dripping pipe joint; drops, ripples and the growing puddle come from atmos.js
+      if (lk === 0) { const b = []; for (let x = 0; x < 8; x++) for (let z = 0; z < 8; z++) { const d = Math.hypot(x - 3.5, z - 3.5); if (d < 3.9) b.push([x, 1, z, x, 1, z, d < 1.6 ? [64, 54, 42] : d < 2.8 ? [96, 80, 58] : [130, 108, 78]]); }
+        b.push([3, 0, 3, 4, 0, 4, [150, 172, 182], 1]); const m = bm(8, 2, 8, b, { rust: 0, dirtY: 0 }); m.scale.setScalar(.5); return m; }
+      const PP = [120, 112, 100], RU = [130, 70, 36], b = [[0, 2, 1, 31, 3, 2, PP], [13, 1, 0, 16, 4, 3, RU], [14, 0, 1, 15, 0, 2, [110, 120, 120]], [0, 4, 1, 1, 5, 2, [90, 90, 92]], [30, 4, 1, 31, 5, 2, [90, 90, 92]]];
+      for (let x = 2; x < 30; x += 3) if (r(x) < .5) b.push([x, 2, 1, x, 2, 2, mul(RU, .9)]); b.push([12, 1, 1, 12, 1, 2, [60, 80, 70]], [17, 1, 1, 17, 1, 2, [60, 80, 70]]);
+      return bm(32, 6, 4, b, { rust: .7, dirtY: 0 }); }
+    case 'bedroll': { // sleeping bag on flattened cardboard, a rolled jacket for a pillow, a paperback and a water bottle; kicked aside = bag twisted off the cardboard
+      const CB = [150, 118, 76], BG = [[64, 84, 70], [120, 60, 46], [60, 70, 100]][Math.floor(r(1) * 3)], b = [[0, 0, 0, 31, 0, 13, CB], [9, 0, 0, 9, 0, 13, mul(CB, .85)], [22, 0, 0, 22, 0, 13, mul(CB, .85)]];
+      const off = lk === 1 ? 4 : 0; for (let x = 3; x < 29; x++) { const t = lk === 1 ? Math.round(Math.sin(x * .3) * 2) : 0; b.push([x, 1, 2 + off + t, x, x < 8 ? 3 : 2, 11 + off + t > 15 ? 15 : 11 + off + t, x % 6 === 0 ? mul(BG, .85) : BG]); }
+      b.push([3, 3, 3, 4, 3, 10, mul(BG, 1.2)], [27, 1, 2, 30, 3, 11, [70, 66, 60]], [28, 3, 3, 29, 3, 10, [80, 76, 68]], [20, 1, 0, 23, 1, 0, [214, 200, 170]], [24, 1, 12, 24, 4, 13, [170, 200, 210], 1]);
+      if (cond >= 3) b.push([14, 3, 5, 18, 3, 8, [92, 70, 44]]); if (cond >= 4) b.push([10, 3, 4, 13, 3, 6, P_BLD]); return bm(32, 5, 16, b, { rust: 0, dirtY: 2 }); }
+    case 'firetin': { // cut-down oil drum used as a burn barrel: punched air holes, scorched paint, ash and charred wood; smouldering = embers glowing
+      const DR = [70, 60, 50], b = [], hot = lk === 1;
+      for (let y = 0; y < 12; y++) for (let a = 0; a < 28; a++) { const x = Math.round(5 + Math.cos(a / 28 * 6.28) * 4.6), z = Math.round(5 + Math.sin(a / 28 * 6.28) * 4.6); const hole = y > 1 && y < 5 && a % 4 === 0;
+        b.push([x, y, z, x, y, z, hole ? (hot ? [255, 140, 40] : [20, 16, 14]) : y > 8 ? [40, 32, 28] : (a + y) % 7 === 0 ? [120, 66, 34] : DR]); }
+      for (let x = 2; x < 9; x++) for (let z = 2; z < 9; z++) if (Math.hypot(x - 5, z - 5) < 4) b.push([x, 7, z, x, 7, z, hot && r(x * 9 + z) < .35 ? [255, 120 + (r(x + z * 3) * 60 | 0), 30] : r(x * 7 + z) < .5 ? [120, 116, 110] : [52, 44, 38]]);
+      b.push([3, 8, 4, 8, 8, 5, [30, 24, 20]], [5, 8, 2, 6, 9, 8, [36, 28, 22]]); for (let i = 0; i < 6; i++) { const a = r(i + 40) * 6.28; b.push([Math.round(5 + Math.cos(a) * 7) + 2, 0, Math.round(5 + Math.sin(a) * 7) + 2, Math.round(5 + Math.cos(a) * 7) + 2, 0, Math.round(5 + Math.sin(a) * 7) + 2, [70, 68, 64]]); }
+      return bm(16, 12, 16, b.map(q => [q[0] + 3, q[1], q[2] + 3, q[3] + 3, q[4], q[5] + 3, q[6]]).map((q, i) => i >= b.length - 6 ? [q[0] - 3, q[1], q[2] - 3, q[3] - 3, q[4], q[5] - 3, q[6]] : q), { rust: .9, dirtY: 0 }); }
+    case 'canpile': { // empty food cans opened with a knife, lids bent back, a spoon, wrappers and a bottle
+      const b = []; const CAN = [[170, 60, 40], [60, 100, 140], [190, 160, 60], [80, 120, 70], [176, 176, 170]];
+      for (let i = 0; i < 9; i++) { const x = Math.floor(r(i) * 20) + 1, z = Math.floor(r(i + 20) * 20) + 1, c = CAN[i % 5], lying = r(i + 40) < .45;
+        if (lying) b.push([x, 0, z, x + 3, 1, z + 1, c], [x + 4, 0, z, x + 4, 1, z + 1, [176, 176, 170]]); else b.push([x, 0, z, x + 1, 3, z + 1, c], [x, 4, z, x + 1, 4, z, [190, 190, 186]], [x, 5, z, x, 5, z, [190, 190, 186]]); }
+      b.push([4, 0, 18, 9, 0, 18, [190, 190, 186]], [3, 0, 17, 4, 0, 19, [190, 190, 186]], [14, 0, 3, 18, 0, 6, [200, 60, 50]], [10, 0, 10, 13, 0, 13, [220, 200, 120]], [18, 0, 18, 23, 1, 19, [70, 110, 80], 1]);
+      return bm(24, 6, 24, b, { rust: .6, dirtY: 0 }); }
+    case 'campstove': { // single-burner camping stove on its gas canister, a blackened pot on top; tipped = pot spilled
+      const b = [[0, 0, 0, 7, 3, 7, [60, 90, 150]], [1, 4, 1, 6, 4, 6, [170, 170, 166]], [3, 5, 3, 4, 5, 4, [60, 60, 62]], [0, 5, 3, 0, 6, 4, [160, 160, 156]], [7, 5, 3, 7, 6, 4, [160, 160, 156]], [1, 3, 0, 6, 3, 0, [230, 200, 60]]];
+      if (lk === 0) b.push([0, 6, 0, 7, 10, 7, [46, 42, 40]], [1, 10, 1, 6, 10, 6, [70, 56, 40]], [8, 9, 3, 10, 9, 4, [46, 42, 40]]); else b.push([9, 0, 0, 15, 4, 5, [46, 42, 40]], [9, 0, 6, 15, 0, 9, [110, 80, 50]]);
+      return bm(16, 11, 10, b, { rust: .4, dirtY: 0 }); }
+    case 'candles': { // melted candle stubs stuck to a saucer with wax runs; burnt down to nothing on the wrecked look
+      const b = [[0, 0, 0, 9, 0, 9, [214, 210, 196]], [1, 1, 1, 8, 1, 8, [204, 200, 186]]];
+      for (const [x, z, hgt] of [[2, 2, 5], [6, 3, 3], [3, 6, 4]]) { const hh = cond >= 4 ? 1 : hgt; b.push([x, 2, z, x + 1, 1 + hh, z + 1, [232, 226, 206]], [x, 2 + hh, z, x, 2 + hh, z, [30, 26, 22]], [x + 2, 2, z, x + 2, 2, z + 1, [232, 226, 206]]); }
+      const m = bm(10, 8, 10, b, { rust: 0, dirtY: 0 }); m.scale.setScalar(.6); return m; }
     // ---- batch A (2026-12-08): apocalypse looks first; clean versions come later with repairs ----
     case 'cguard': { // L-shaped corner guard: the wall corner sits in the empty quadrant at the model's centre; stainless or vinyl
       const C = lk ? [192, 180, 150] : [172, 174, 170], b = [[0, 0, 6, 6, 37, 6, C], [6, 0, 0, 6, 37, 6, C], [0, 37, 6, 6, 37, 6, mul(C, 1.1)], [6, 37, 0, 6, 37, 6, mul(C, 1.1)]];
@@ -1468,4 +1510,7 @@ Object.assign(HOSP_PROPS, { tubestation: { name: 'Pneumatic tube station', mount
   mealtray: { name: 'Meal tray', mount: 'surface', set: 'clutter', looks: ['Left to rot', 'Knocked over'] }, liftrack: { name: 'Ceiling patient lift', mount: 'ceil', looks: ['Sling hanging', 'Sling torn down'] },
   sheeting: { name: 'Quarantine plastic sheeting', mount: 'floor', set: 'collapse', looks: ['Zipped shut', 'Unzipped', 'Torn'] }, hungsheet: { name: 'Hung sheet ward divider', mount: 'floor', set: 'collapse' },
   sandbags: { name: 'Sandbag wall', mount: 'floor', set: 'collapse' }, foldtable: { name: 'Checkpoint sign-in table', mount: 'floor', set: 'collapse' }, restraints: { name: 'Bed restraints', mount: 'surface', set: 'collapse', looks: ['Buckled', 'Cut open'] } });
+Object.assign(HOSP_PROPS, { hangtile: { name: 'Ceiling tile hanging down', mount: 'ceil', set: 'detail', looks: ['Hanging by an edge', 'Dropped corner'] }, leak: { name: 'Leak (drips and a puddle)', mount: 'ceil', set: 'detail', looks: ['Ceiling drip', 'Pipe joint drip'] },
+  bedroll: { name: 'Bedroll on cardboard', mount: 'floor', set: 'collapse', looks: ['Laid out', 'Kicked aside'] }, firetin: { name: 'Burn barrel', mount: 'floor', set: 'collapse', looks: ['Burnt out', 'Smouldering'] }, canpile: { name: 'Empty cans and wrappers', mount: 'floor', set: 'collapse' },
+  campstove: { name: 'Camping stove and pot', mount: 'surface', set: 'collapse', looks: ['Pot on the burner', 'Pot spilled'] }, candles: { name: 'Melted candles on a saucer', mount: 'surface', set: 'collapse' } });
 Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

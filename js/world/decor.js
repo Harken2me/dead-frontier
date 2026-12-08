@@ -10,7 +10,8 @@ import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
-import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET } from './atmos.js';
+import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET, addContact } from './atmos.js';
+const NO_CT = new Set(['decal', 'tag', 'frame', 'light', 'shaft', 'letters', 'rug', 'clutter', 'candle', 'leak', 'hangtile']);
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 
 // decals: flat canvas planes for blood, puddles, soot, mold, water stains, cracked mirrors
@@ -43,6 +44,7 @@ function bloodDraw(kind, g, w, h) { const W2 = a => `rgba(255,255,255,${a})`; co
   else if (kind === 'bsoak') { const gr = g.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2); gr.addColorStop(0, W2(.85)); gr.addColorStop(.55, W2(.6)); gr.addColorStop(1, W2(0)); g.fillStyle = gr; blob(g, w / 2, h / 2, 56, 18); g.strokeStyle = W2(.8); g.lineWidth = 2.5; g.beginPath(); g.ellipse(w / 2, h / 2, 50, 44, .2, 0, 6.28); g.stroke(); } }
 // worn road or floor paint: flecks rubbed away, more in the middle where wheels and feet go
 const paintWear = (g, w, h, amt) => { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 900 * amt; i++) { const x = rnd() * w, y = rnd() * h; g.fillStyle = `rgba(0,0,0,${.3 + rnd() * .7})`; g.fillRect(x, y, 1 + rnd() * 4, 1 + rnd() * 2); } g.globalCompositeOperation = 'source-over'; };
+const nn2 = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
 function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; const t = pxTex(S2, S2, (g, w, h) => { g.clearRect(0, 0, w, h);
   if (BLOOD_SET[kind]) bloodDraw(kind, g, w, h);
   else if (kind === 'blood') { g.fillStyle = 'rgba(78,10,8,.85)'; blob(g, w * .5, h * .78, 18, 12); g.fillStyle = 'rgba(70,12,8,.55)'; for (let y = h * .75; y > h * .08; y -= 2) { const x = w * .5 + Math.sin(y * .05) * 6; g.fillRect(x - 7 + rnd() * 3, y, 12 - (h * .75 - y) * .05 + rnd() * 3, 3); }
@@ -111,6 +113,20 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
       const m = 1 + Math.floor(rnd() * 12), d = 1 + Math.floor(rnd() * 28); g.fillText(m + '/' + d, 64, 18); g.fillText(['RA-3', 'NG-7', 'FT-2', 'EMS'][Math.floor(rnd() * 4)], 22, 66); g.fillText(['INF', 'BIO', 'GAS', 'NONE'][Math.floor(rnd() * 4)], 107, 66); g.font = '700 24px Impact, Oswald, sans-serif'; g.fillText(String(Math.floor(rnd() * 9)), 64, 108); drips(20, 108, 80); });
     else { const T = { gr_dead: ['DEAD', 'INSIDE'], gr_meds: ['NO MEDS', 'LEFT'], gr_roof: ['EVAC', 'ROOF ↑'], gr_bitten: ['BITTEN', 'KEPT HERE'], gr_forgive: ['GOD', 'FORGIVE US'], gr_help: ['HELP', 'US'] }[kind] || ['?'];
       spray(() => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.translate(w / 2, h / 2); g.rotate((rnd() - .5) * .16); T.forEach((l, i) => { g.font = `700 ${l.length > 7 ? 22 : 30}px Impact, Oswald, sans-serif`; g.fillText(l, (rnd() - .5) * 6, (i - (T.length - 1) / 2) * 34); }); }); drips(16, 112, 62); } }
+  // wear marks: black rubber scuffs from gurney and wheelchair wheels, prints and wheel tracks wiped through settled dust, water rings on ceiling tiles
+  else if (kind === 'scuff') { for (let i = 0; i < 16; i++) { const x0 = rnd() * w, y0 = rnd() * h, a = (rnd() - .5) * 1.2, l = 14 + rnd() * 46, c = 16 + rnd() * 30 | 0; g.strokeStyle = `rgba(${c},${c - 4},${c - 6},${.25 + rnd() * .45})`; g.lineWidth = 1 + rnd() * 2.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(a) * l * .5 + (rnd() - .5) * 14, y0 + Math.sin(a) * l * .5 + (rnd() - .5) * 14, x0 + Math.cos(a) * l, y0 + Math.sin(a) * l); g.stroke(); }
+    g.fillStyle = 'rgba(30,26,24,.3)'; for (let i = 0; i < 30; i++) g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1); }
+  else if (kind === 'dustprints' || kind === 'wheeltrack') { const gr = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(150,138,116,.55)'); gr.addColorStop(.7, 'rgba(150,138,116,.4)'); gr.addColorStop(1, 'rgba(150,138,116,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(170,158,134,.35)'; for (let i = 0; i < 400; i++) g.fillRect(rnd() * w, rnd() * h, 1, 1);
+    g.globalCompositeOperation = 'destination-out';
+    if (kind === 'dustprints') for (let i = 0; i < 6; i++) { const x = w / 2 + (i % 2 ? 9 : -9) + (rnd() - .5) * 3, y = h - 12 - i * 21; g.save(); g.translate(x, y); g.rotate((rnd() - .5) * .25); g.fillStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.ellipse(0, -3, 5, 8, 0, 0, 6.28); g.fill(); g.beginPath(); g.ellipse(0, 8, 4, 4.5, 0, 0, 6.28); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.4)'; for (let k = -2; k <= 2; k++) g.fillRect(-4, -8 + k * 3 + 3, 8, 1); g.restore(); }
+    else { g.strokeStyle = 'rgba(0,0,0,.75)'; for (const dx of [-26, 26]) { g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2 + dx, h); g.bezierCurveTo(w / 2 + dx + 6, h * .6, w / 2 + dx - 8, h * .35, w / 2 + dx + 4, 0); g.stroke(); } }
+    g.globalCompositeOperation = 'source-over'; }
+  else if (kind === 'ceilring') { const cx = w / 2 + (rnd() - .5) * 14, cy = h / 2 + (rnd() - .5) * 14; g.fillStyle = 'rgba(118,88,48,.22)'; blob(g, cx, cy, 50, 14); g.fillStyle = 'rgba(96,70,36,.22)'; blob(g, cx + 4, cy + 3, 28, 12);
+    for (let i = 0; i < 5; i++) { g.strokeStyle = `rgba(${86 + i * 6},${62 + i * 4},${32 + i * 2},${.55 - i * .07})`; g.lineWidth = 1.5 + rnd() * 1.5; g.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * 6.28, r = (52 - i * 9) * (.85 + nn2(k + i * 31) * .3); k ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9); } g.closePath(); g.stroke(); }
+    g.fillStyle = 'rgba(60,46,30,.5)'; for (let i = 0; i < 18; i++) blob(g, cx + (rnd() - .5) * 26, cy + (rnd() - .5) * 26, 1 + rnd() * 3, 6); g.fillStyle = 'rgba(40,50,30,.35)'; for (let i = 0; i < 40; i++) g.fillRect(cx + (rnd() - .5) * 40, cy + (rnd() - .5) * 40, 1, 1); }
   else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
   else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
     g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
@@ -142,7 +158,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled', 'wayRed', 'wayBlue', 'wayGreen', 'xcode', 'gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled', 'wayRed', 'wayBlue', 'wayGreen', 'xcode', 'gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help', 'scuff', 'dustprints', 'wheeltrack', 'ceilring'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
@@ -181,8 +197,8 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; } }
-function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type)) addContact(m, o.x, o.y, o.z); } }
+function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
   for (let i = 0; i < tops.length - 1; i++) for (const off of [-1.1, 0, 1.1]) { const a = tops[i], b = tops[i + 1], pts = [];
