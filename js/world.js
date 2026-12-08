@@ -72,6 +72,7 @@ shaped('steelBeam', 'beam', 'primer', { hard: 4, label: 'Steel beam', wl: 2, hos
 shaped('ceilGrid', 'grid', 'tbar', { hard: .3, label: 'Ceiling gap (missing tile)', wl: 2, hosp: true }); shaped('ceilBroken', 'ceil', 'ceilBroken', { hard: .2, label: 'Broken ceiling tile', cutout: true, wl: 2, hosp: true });
 shaped('wiredGlass', 'pane', 'wiredGlass', { hard: .6, label: 'Wired glass', cutout: true, wl: 1, hosp: true }); shaped('wiredGlassBroken', 'pane', 'wiredBroken', { hard: .4, label: 'Wired glass, smashed', cutout: true, wl: 2, hosp: true });
 shaped('curtainGlass', 'pane', 'curtain', { hard: .6, label: 'Curtain wall glass', cutout: true, wl: 1, hosp: true }); shaped('curtainGlassBroken', 'pane', 'curtainBroken', { hard: .4, label: 'Curtain wall glass, smashed', cutout: true, wl: 2, hosp: true });
+shaped('ladder', 'ladder', 'ladder', { solid: false, hard: 1.5, label: 'Steel ladder', wl: 1, hosp: true, climb: true });
 shaped('spandrel', 'pane', 'spandrel', { hard: 1, label: 'Curtain wall panel', wl: 1, hosp: true }); shaped('glassRail', 'grail', 'glassRail', { hard: 1.5, label: 'Glass balcony railing', cutout: true, wl: 1, hosp: true });
 shaped('obsWindow', 'pane', 'obsWindow', { hard: .6, label: 'Observation window', cutout: true, wl: 1, hosp: true }); shaped('obsWindowBroken', 'pane', 'obsBroken', { hard: .4, label: 'Observation window, smashed', cutout: true, wl: 2, hosp: true });
 shaped('vinylSlab', 'slab', floorTex('vinylWhite'), { hard: 2, label: 'Vinyl tile slab', wl: 2, hosp: true }); shaped('terrazzoStair', 'stair', floorTex('terrazzo'), { hard: 3, label: 'Terrazzo stairs', wl: 2, hosp: true });
@@ -106,10 +107,10 @@ export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
-  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]],
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
-export const SHAPE_VIS = { grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
+export const SHAPE_VIS = { ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
 const FULL = [[0, 0, 0, 1, 1, 1]];
 function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, y1] = [1 - y1, 1 - y0];
   for (let i = 0; i < o; i++) [x0, z0, x1, z1] = [z0, 1 - x1, z1, 1 - x0]; return [x0, y0, z0, x1, y1, z1]; }
@@ -120,7 +121,7 @@ export function shapeBoxes(id, st, vis) { const sh = DEF[id].shape; if (!sh) ret
 export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? shapeBoxes(id, getState(x, y, z)) : FULL; }
 // state a newly placed shaped block gets from where the player looks and which face was clicked
 export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
-  if (sh === 'panel' && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
+  if ((sh === 'panel' || sh === 'ladder') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
   if (sh === 'ceil') return 0; const flip = (sh === 'slab' || sh === 'stair') && n && (n[1] === -1 || (!n[1] && hitFrac > .5)) ? 4 : 0; return turn | flip; }
 export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
 export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];

@@ -77,6 +77,8 @@ function worldSim(dt, night) {
     if (z.crawl) { z.parts.aL.rotation.x = 1.9 + Math.sin(z.t2 * 1.4) * .45; z.parts.aR.rotation.x = 1.9 - Math.sin(z.t2 * 1.4) * .45; z.parts.lL.rotation.x = .15; z.parts.lR.rotation.x = -.1; } else { z.parts.lL.rotation.x = Math.sin(z.t2) * .55; z.parts.lR.rotation.x = -Math.sin(z.t2) * .55; const scr = z.scrT > 0, sw = z.armA < .9 ? .5 : .12, f = sw > .2 ? 1 : .5; z.parts.aL.rotation.x = (scr ? 2.6 : z.armL) + Math.sin(z.t2 * f) * sw; z.parts.aR.rotation.x = (scr ? 2.6 : z.type === 'mutated' ? z.armR * .4 : z.armR) - Math.sin(z.t2 * f) * sw; } z.scrT = (z.scrT || 0) - dt; z.parts.head.rotation.z = (z.type === 'mutated' ? .35 : z.tilt || 0) + Math.sin(U.uTime.value + i) * .1;
     z.groan -= dt; if (z.groan <= 0) { z.groan = 5 + rnd() * 9; if (dist < 22 && z.type !== 'stalker') sfx.groan(1 - dist / 22); } }
   updateAnimals(dt); }
+// standing in or holding a ladder cell (feet or chest height)
+const onLadder = () => { const x = Math.floor(P.pos.x), z = Math.floor(P.pos.z); for (const dy of [.1, 1.1]) { const id = Wd.get(x, Math.floor(P.pos.y + dy), z); if (id && Wd.DEF[id].climb) return true; } return false; };
 function update(dt) {
   if (hooks.tick) hooks.tick(dt);
   U.uTime.value += dt; const night = applyTime(); updateWeather(dt); updateGibs(dt); settleWItems(dt); updateLights(dt, U.uTime.value);
@@ -95,8 +97,10 @@ function update(dt) {
     if (state.noclip) { P.pos.addScaledVector(P.vel, dt); P.pos.x = clamp(P.pos.x, .3, Wd.W - .3); P.pos.z = clamp(P.pos.z, .3, Wd.D - .3); P.pos.y = clamp(P.pos.y, .5, Wd.H + 20); P.ground = false; }
     else { [bx, bz] = moveBody(P, PW, PH, dt); P.ground = false; } }
   else {
-  P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1)); P.vel.y -= 26 * dt;
-  if (keys.Space && P.ground) { P.vel.y = 8.4; P.ground = false; }
+  P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1));
+  const lad = onLadder(); if (lad) { // ladders: forward or jump climbs, back or crouch goes down, letting go holds on
+    const up = mz < -.3 || keys.Space, down = mz > .3 || state.crouch; P.vel.y = up ? 3.2 : down ? -3.2 : 0; if (up || down) { stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = .38; } } P.ground = false; }
+  else { P.vel.y -= 26 * dt; if (keys.Space && P.ground) { P.vel.y = 8.4; P.ground = false; } }
   [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt); } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
   if (isTouch && !state.fly && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
     if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.4; } // auto-jump on phones
