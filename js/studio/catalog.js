@@ -34,7 +34,7 @@ export const PROP_NAME = {}; for (const [k, e] of Object.entries(GAME_PROPS)) if
 
 // vehicles: real cars (with colliders, trunks) and loose vehicle parts (decor 'veh')
 export const VEHICLES = { sedan: { name: 'Sedan' }, pickup: { name: 'Pickup truck' }, police: { name: 'Police car' }, wagon: { name: 'Station wagon' }, suv: { name: 'SUV' },
-  van: { name: 'Van', len: 3.6 }, ambulance: { name: 'Ambulance', len: 3.6 }, bus: { name: 'School bus', len: 5.4 }, burnt: { name: 'Burnt-out car' } };
+  van: { name: 'Van', len: 3.6 }, ambulance: { name: 'Ambulance', len: 3.6 }, ambopen: { name: 'Ambulance, back doors open', len: 3.6 }, bus: { name: 'School bus', len: 5.4 }, burnt: { name: 'Burnt-out car' } };
 export const VEH_PARTS = { moto: 'Motorbike', bike: 'Bicycle', cardoor: 'Car door', hood: 'Car bonnet', bumper: 'Bumper' };
 // cells a car blocks, like the town's car(): 2 high, a rotated box len x wid (half sizes, in metres at 1.5x scale)
 export function carCells(c, GY) { const AL = c.len || 3.2, AC = c.wid || 1.3, co = Math.cos(c.ry), sn = Math.sin(c.ry), y0 = Math.round(c.y ?? GY + 1), out = [];

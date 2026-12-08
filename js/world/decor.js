@@ -97,6 +97,8 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
   else if (kind === 'helipad') { g.lineWidth = 9; g.strokeStyle = '#d8b032'; g.beginPath(); g.arc(w / 2, h / 2, 54, 0, 6.28); g.stroke(); g.fillStyle = '#e4e0d4'; g.fillRect(36, 30, 12, 68); g.fillRect(80, 30, 12, 68); g.fillRect(48, 58, 32, 12); paintWear(g, w, h, .5); }
   else if (kind === 'arrow') { g.fillStyle = '#e4e0d4'; g.fillRect(54, 46, 20, 76); g.beginPath(); g.moveTo(30, 50); g.lineTo(64, 6); g.lineTo(98, 50); g.closePath(); g.fill(); paintWear(g, w, h, .45); }
   else if (kind === 'hatch') { g.strokeStyle = '#d8b032'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.save(); g.beginPath(); g.rect(6, 6, w - 12, h - 12); g.clip(); g.lineWidth = 7; for (let x = -h; x < w; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); } g.restore(); paintWear(g, w, h, .5); }
+  else if (kind === 'pbay') { g.fillStyle = '#e4e0d4'; g.fillRect(4, 0, 8, h); g.fillRect(w - 12, 0, 8, h); g.fillRect(4, h - 10, w - 8, 6); paintWear(g, w, h, .55); }
+  else if (kind === 'pdisabled') { g.fillStyle = '#3a5a9a'; g.fillRect(20, 20, w - 40, h - 40); g.fillStyle = '#e4e0d4'; g.beginPath(); g.arc(64, 40, 8, 0, 6.28); g.fill(); g.fillRect(58, 50, 12, 28); g.fillRect(58, 72, 30, 10); g.lineWidth = 7; g.strokeStyle = '#e4e0d4'; g.beginPath(); g.arc(60, 86, 18, .3, 3.6); g.stroke(); paintWear(g, w, h, .6); }
   else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
   else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
     g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
@@ -128,7 +130,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
@@ -185,16 +187,16 @@ const LIGHT_MODES = ['on', 'dim', 'flicker', 'off'];
 function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2); o.lampMats = [];
   g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: K.color });
     m.material = m.material.slice(); m.material[2] = lm; o.lampMats.push(lm); m.castShadow = false; } });
-  o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
+  o.dead = !!g.userData.dead; o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
 function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } }
 let lightT = 0;
 function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
-  for (const o of LIT) { if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
+  for (const o of LIT) { if (o.dead) continue; if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
     const s = Math.sin(t * 13 + o.sd) + Math.sin(t * 31.7 + o.sd * 3) * .6, off = Math.sin(t * .7 + o.sd) > .55 && s > .2; o.flk = off ? .05 : s > 1.15 ? .25 : 1; setLampGlow(o, o.flk); }
-  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
+  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
     POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
   for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
-    const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? 1.5 : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
+    const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? (K.top || 1.5) : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
     l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
 
 export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
