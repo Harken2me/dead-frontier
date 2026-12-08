@@ -288,6 +288,7 @@ export const COND = [{ rust: 0, dirt: 0, fade: 0 }, { rust: .4, dirt: .6, fade: 
 function boxModel(nx, ny, nz, boxes, seed, o = {}) {
   return voxMesh(nx, ny, nz, 1 / 16, (x, y, z) => { let hit = null;
     for (const b of boxes) if (x >= b[0] && x <= b[2 + 1] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]) hit = b;
+    if (!hit && o.fn) { const f = o.fn(x, y, z); if (f) hit = [0, 0, 0, 0, 0, 0, f[0], f[1]]; } // round shapes (drums, tanks, bores) from a voxel test; boxes win over it
     if (!hit || !hit[6]) return null; let c = hit[6]; const cd = o.cond ?? 2; if (o.tint && !hit[7] && !hit[8]) c = mix(c, mul(o.tint, (c[0] + c[1] + c[2]) / 380 + .35), .62);
     if (cd >= 4 && h3(x >> 1, y >> 1, z >> 1, seed + 77) < (cd === 4 ? .05 : .16)) return null; // missing chunks on badly damaged objects
     if (hit[7] === 1 || hit[7] === 2) return cd >= 3 && h3(x, y, z, seed + 3) < .3 ? null : [...c, hit[7]];
@@ -1067,13 +1068,245 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign', 'cguard', 'bumper', 'threshold', 'sprinkler', 'smokedet', 'accesspanel', 'vase', 'bpcuff', 'examlight', 'sheet', 'pillow', 'grabrail', 'showerseat', 'handshower', 'showercurtain', 'tubestation', 'gasvalve', 'wowcart', 'pyxis', 'isocart', 'maghold', 'paspeaker', 'nameslot', 'chute', 'wireshelf', 'bedpan', 'basin', 'mealtray', 'liftrack', 'sheeting', 'hungsheet', 'sandbags', 'foldtable', 'restraints', 'hangtile', 'leak', 'bedroll', 'firetin', 'canpile', 'campstove', 'candles', 'wiring', 'cellphone', 'glasses', 'wallet', 'keys', 'photoframe', 'purse', 'weeds', 'birdnest', 'leafpile', 'fungus', 'barricade', 'dropiv', 'clipspill', 'masks', 'gloves', 'evacbag', 'wchairtip', 'lifttiles', 'deadscreen', 'pigeons', 'rats', 'mist', 'mood']);
+const SCENE_PROPS = new Set(['ctscan', 'ctconsole', 'xraytable', 'xrayon', 'apronrack', 'ventilator', 'pumptower', 'dialysis', 'icuboom', 'anesthesia', 'backtable', 'mayostand', 'kickbucket', 'suctionstand', 'instrspill', 'cylrack', 'boiler', 'ahu', 'pumpset', 'breaker', 'transformer', 'fueltank', 'exptank', 'bmspanel', 'ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign', 'cguard', 'bumper', 'threshold', 'sprinkler', 'smokedet', 'accesspanel', 'vase', 'bpcuff', 'examlight', 'sheet', 'pillow', 'grabrail', 'showerseat', 'handshower', 'showercurtain', 'tubestation', 'gasvalve', 'wowcart', 'pyxis', 'isocart', 'maghold', 'paspeaker', 'nameslot', 'chute', 'wireshelf', 'bedpan', 'basin', 'mealtray', 'liftrack', 'sheeting', 'hungsheet', 'sandbags', 'foldtable', 'restraints', 'hangtile', 'leak', 'bedroll', 'firetin', 'canpile', 'campstove', 'candles', 'wiring', 'cellphone', 'glasses', 'wallet', 'keys', 'photoframe', 'purse', 'weeds', 'birdnest', 'leafpile', 'fungus', 'barricade', 'dropiv', 'clipspill', 'masks', 'gloves', 'evacbag', 'wchairtip', 'lifttiles', 'deadscreen', 'pigeons', 'rats', 'mist', 'mood']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
   if (type === 'shaft') return lightShaft({ v: lk }, seed);
   const P_DK = [36, 34, 32], BEIGE = [196, 186, 160];
   switch (type) {
+    // ---- batch B (2026-12-08): radiology, ICU and the operating room. Apocalypse looks only; clean versions come later with repairs ----
+    case 'ctscan': { // CT scanner: the gantry ring with its bore, dead status ring, side controls and laser window, and the couch that slides through the bore
+      const CV = [214, 214, 206], CV2 = mul(CV, .9), cx = 15.5, cy = 17, R = 6.3, TOP = 30, rc = 9, off = lk === 1, PAD = cond >= 3 ? [74, 84, 98] : [86, 100, 122], CR = [38, 38, 40];
+      const fn = (x, y, z) => { if (z > 13 || y > TOP) return null;
+        if (y > TOP - rc) { const ex = x < rc ? rc - .5 - x : x > 31 - rc ? x - (31 - rc) - .5 : 0; if (ex > 0 && ex * ex + (y - (TOP - rc) - .5) ** 2 > rc * rc) return null; } // rounded shoulders
+        const d = Math.hypot(x - cx, y - cy); if (d < R) return null; // the bore
+        if (d < R + 1) return [mul([208, 210, 210], z === 13 ? 1.04 : .95)]; // bore liner
+        if (off && z >= 10 && d < 14.5) { // front cover gone: the drum and what rides on it
+          if (y >= 24 && y <= 28 && x >= 12 && x <= 19 && z <= 12) return [y === 26 ? [200, 120, 40] : [150, 150, 146]]; // x-ray tube housing
+          if (y <= 11 && d >= 8.5 && d <= 13 && z <= 12) return [x % 2 ? [176, 120, 64] : [28, 28, 30]]; // detector arc
+          if ((x <= 4 || x >= 27) && y >= 14 && y <= 20 && z <= 11) return [[40, 92, 54]]; // data boards
+          if (z === 10) return [Math.abs(d - 13.6) < .6 ? [168, 112, 60] : [52, 54, 58]]; // drum face, copper slip ring
+          return null; }
+        if (z === 13 && d > R + 3.2) return null; // the raised surround round the bore
+        if (z >= 12 && d < R + 2.2) return [cond >= 3 ? [70, 82, 94] : [118, 152, 182]]; // status light ring (dead)
+        if (y <= 1) return [[78, 82, 86]];
+        if ((x === 0 || x === 31) && y >= 9 && y <= 22 && z >= 3 && z <= 10 && y % 3 === 0) return [[58, 60, 62]]; // side vents
+        if (z === 12 && (x === 7 || x === 24) && y > 1 && y < 27) return [CV2]; // cover seams
+        return [z === 0 ? CV2 : CV]; };
+      const b = [[2, 14, 13, 5, 19, 13, [58, 60, 64]], [3, 18, 14, 3, 18, 14, [60, 150, 80]], [4, 18, 14, 4, 18, 14, [190, 60, 50]], [3, 15, 14, 4, 16, 14, [200, 200, 196]], // left control pad
+        [26, 14, 13, 29, 19, 13, [58, 60, 64]], [27, 18, 14, 27, 18, 14, [60, 150, 80]], [28, 18, 14, 28, 18, 14, [190, 60, 50]], [27, 15, 14, 28, 16, 14, [200, 200, 196]], // right control pad
+        [12, 26, 13, 19, 28, 13, [30, 32, 34]], [13, 27, 14, 18, 27, 14, cond >= 3 ? [40, 44, 46] : [24, 40, 44]], [11, 24, 13, 20, 24, 13, [120, 40, 36]], [21, 25, 13, 23, 26, 13, [220, 190, 60]], // display, laser window, laser warning sticker
+        [13, 0, 0, 18, 6, 0, [40, 40, 42]], // cable duct at the back
+        [10, 0, 26, 21, 1, 46, [84, 88, 92]], [12, 2, 30, 19, 9, 44, [196, 196, 190]], [12, 3, 30, 19, 3, 44, [150, 150, 146]], [12, 5, 30, 19, 5, 44, [150, 150, 146]], [12, 7, 30, 19, 7, 44, [150, 150, 146]], // couch base and bellows
+        [11, 10, 16, 20, 11, 50, [200, 200, 194]], [11, 12, 3, 20, 12, 51, CR], [12, 13, 14, 19, 13, 50, PAD], [12, 14, 14, 12, 15, 18, [70, 70, 74]], [19, 14, 14, 19, 15, 18, [70, 70, 74]], [13, 14, 14, 18, 14, 14, [70, 70, 74]], // cradle, mattress, head holder
+        [11, 13, 28, 20, 14, 29, [30, 30, 32]], [15, 14, 28, 16, 14, 29, [170, 170, 166]], [11, 13, 40, 20, 14, 41, [30, 30, 32]], [15, 14, 40, 16, 14, 41, [170, 170, 166]], // straps
+        [12, 14, 48, 19, 14, 50, [232, 228, 218]], [10, 11, 44, 10, 12, 49, [160, 160, 156]], [21, 11, 44, 21, 12, 49, [160, 160, 156]], // paper roll, side handles
+        [7, 0, 38, 9, 1, 41, [60, 60, 62]], [22, 0, 38, 24, 1, 41, [60, 60, 62]]]; // foot pedals
+      if (cond >= 3) b.push([13, 13, 31, 17, 13, 37, [104, 30, 26]], [14, 13, 33, 16, 13, 36, P_BLD], [8, 12, 13, 9, 14, 13, P_BLD], [9, 11, 13, 9, 11, 13, P_BLD]); // a stain where someone lay, a hand smear on the cover
+      if (cond >= 4) b.push([14, 13, 38, 17, 13, 45, null], [11, 13, 40, 14, 14, 41, null], [11, 9, 41, 11, 12, 41, [30, 30, 32]]); // mattress slashed, strap cut and hanging
+      if (off) b.push([1, 0, 34, 9, 1, 49, CV], [2, 1, 35, 8, 1, 48, CV2], [24, 0, 2, 28, 3, 7, [176, 40, 32]], [25, 3, 3, 27, 3, 6, [60, 60, 62]]); // the cover panel on the floor, a red toolbox
+      if (lk === 2) b.push([11, 12, 34, 20, 15, 51, null], [11, 10, 36, 20, 11, 50, null], [22, 0, 30, 30, 0, 47, CR], [23, 1, 31, 29, 1, 46, PAD], [22, 0, 46, 30, 1, 47, [232, 228, 218]]); // cradle snapped off, lying beside the couch
+      return bm(32, 31, 52, b, { rust: .08, dirtY: 3, fn }); }
+    case 'ctconsole': { // CT operator desk: two monitors, keyboard, intercom with gooseneck mic, emergency stop, binders; smashed = screens broken, one knocked flat
+      const DK = [38, 38, 40], TOPC = [186, 180, 166], sm = lk === 1, b = [[0, 11, 0, 25, 12, 11, TOPC], [0, 0, 0, 1, 10, 11, mul(TOPC, .82)], [24, 0, 0, 25, 10, 11, mul(TOPC, .82)], [2, 3, 0, 23, 10, 1, mul(TOPC, .78)],
+        [17, 1, 1, 23, 10, 10, mul(TOPC, .9)], [17, 4, 11, 23, 4, 11, mul(TOPC, .7)], [17, 7, 11, 23, 7, 11, mul(TOPC, .7)], [19, 2, 11, 21, 2, 11, DK], [19, 5, 11, 21, 5, 11, DK], [19, 8, 11, 21, 8, 11, DK], // desk, drawer pedestal
+        [4, 13, 7, 12, 13, 9, [50, 50, 52]], [14, 13, 8, 15, 13, 9, [40, 40, 42]], [17, 13, 5, 20, 14, 8, [176, 176, 170]], [18, 15, 6, 18, 19, 6, [30, 30, 30]], [18, 20, 6, 18, 20, 8, [30, 30, 30]], [18, 15, 8, 19, 15, 8, [60, 150, 80]], // keyboard, mouse, intercom + mic
+        [21, 13, 8, 23, 15, 10, [220, 188, 40]], [21, 16, 8, 23, 16, 10, [186, 30, 28]], [20, 13, 1, 24, 16, 3, [50, 86, 146]], [21, 13, 1, 21, 16, 3, [226, 222, 210]], [0, 13, 8, 1, 14, 9, [200, 196, 188]], [1, 13, 3, 3, 13, 6, [230, 226, 214]]]; // e-stop, binder, mug, papers
+      const screen = (x0, y0, z0, w, h) => { b.push([x0 + w / 2 - 1, y0 - 3, z0, x0 + w / 2, y0 - 1, z0 + 1, DK], [x0, y0, z0, x0 + w, y0 + h, z0 + 1, DK], [x0 + 1, y0 + 1, z0 + 2, x0 + w - 1, y0 + h - 1, z0 + 2, [18, 22, 24]]);
+        if (sm) for (let i = 0; i < 9; i++) { const px = x0 + 1 + Math.floor(r(i + x0) * (w - 2)), py = y0 + 1 + Math.floor(r(i + 40 + x0) * (h - 2)); b.push([px, py, z0 + 2, px, py, z0 + 2, i % 3 ? [120, 126, 130] : [180, 186, 188]]); } };
+      screen(2, 16, 2, 10, 7); if (sm) b.push([13, 13, 1, 23, 14, 7, DK], [14, 13, 2, 22, 13, 6, [90, 96, 100]]); else screen(13, 16, 2, 10, 7);
+      if (cond >= 3) b.push([6, 12, 1, 9, 12, 3, [150, 140, 120]]); // a ring of dried coffee
+      return bm(26, 24, 12, b, { rust: .1, dirtY: 3 }); }
+    case 'xraytable': { // general x-ray room: floating table with pad and sheet, bucky tray, floor-rail tube stand with arm, tube head and collimator
+      const W2 = [200, 200, 194], aside = lk === 1, b = [[2, 0, 12, 10, 1, 30, [88, 92, 94]], [3, 2, 14, 9, 10, 28, [186, 186, 180]], [0, 11, 4, 12, 12, 37, [196, 198, 196]], [1, 13, 5, 11, 13, 36, [70, 84, 110]],
+        [2, 14, 9, 10, 14, 30, [226, 224, 214]], [3, 15, 12, 9, 15, 18, [220, 218, 206]], [13, 9, 18, 13, 10, 24, [60, 60, 62]], [0, 10, 18, 12, 10, 24, [150, 152, 150]], // pad, sheet with a ruck, bucky tray
+        [17, 0, 0, 19, 0, 39, [110, 112, 114]], [17, 1, 18, 20, 30, 21, W2], [16, 18, 17, 21, 23, 22, [180, 180, 176]], [18, 31, 19, 19, 31, 20, [60, 60, 62]]]; // floor rail, column, carriage
+      if (!aside) b.push([7, 24, 18, 16, 26, 21, [190, 190, 184]], [3, 21, 16, 10, 26, 23, [160, 160, 156]], [3, 24, 23, 6, 25, 23, [210, 130, 40]], [5, 17, 17, 9, 20, 22, [60, 62, 66]], [6, 17, 18, 8, 17, 21, [190, 190, 150]], [4, 18, 23, 8, 18, 24, [40, 40, 42]], [10, 27, 19, 16, 27, 19, [30, 30, 30]]);
+      else b.push([17, 24, 22, 20, 26, 30, [190, 190, 184]], [15, 21, 30, 22, 26, 37, [160, 160, 156]], [15, 24, 37, 18, 25, 37, [210, 130, 40]], [16, 17, 31, 21, 20, 35, [60, 62, 66]], [17, 17, 32, 20, 17, 34, [190, 190, 150]], [18, 27, 22, 18, 27, 30, [30, 30, 30]]);
+      if (cond >= 3) b.push([4, 14, 22, 7, 14, 26, [110, 34, 28]], [5, 14, 24, 6, 14, 25, P_BLD]); if (cond >= 4) b.push([1, 13, 5, 4, 13, 9, [40, 40, 42]], [6, 17, 18, 8, 17, 21, null]);
+      return bm(24, 32, 40, b, { rust: .12, dirtY: 3 }); }
+    case 'xrayon': { // red "X-RAY IN USE" warning light over the door, white letters in red acrylic, dead
+      const { W, H, px } = letterPixels('X-RAY|IN USE'), b = [[0, 0, 0, W + 5, H + 5, 3, [60, 60, 62]], [2, 2, 4, W + 3, H + 3, 4, cond >= 3 ? [96, 30, 28] : [130, 34, 30]]];
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (px[y * W + x]) b.push([x + 3, H + 2 - y, 4, x + 3, H + 2 - y, 4, [206, 176, 168]]);
+      if (cond >= 4) b.push([W - 8, 2, 4, W + 3, 9, 4, null], [W - 6, 3, 1, W + 1, 7, 1, [210, 200, 160]]); // lens smashed, the bulb behind
+      const m = bm(W + 6, H + 6, 5, b, { rust: .2, dirtY: 1 }); m.scale.setScalar(.125); return m; }
+    case 'apronrack': { // lead apron rack: wall bar, swing arms, aprons folded over them, thyroid collars on the ends
+      const AC = [[40, 60, 110], [90, 92, 96], [100, 60, 120], [40, 100, 106]], b = [[0, 14, 0, 19, 15, 1, ST], [0, 12, 0, 1, 17, 1, ST], [18, 12, 0, 19, 17, 1, ST]], picked = lk === 1;
+      [2, 7, 12, 17].forEach((x, i) => { b.push([x, 15, 1, x + 1, 15, 5, ST]); if (picked && (i === 1 || i === 3)) return; const c = AC[(i + Math.floor(r(3) * 4)) % 4];
+        if (picked && i === 2) { b.push([x - 1, 6, 2, x + 2, 14, 3, c], [x - 1, 14, 2, x + 2, 15, 4, c]); return; } // slipped half off the arm
+        b.push([x - 1, 1, 2, x + 2, 15, 4, c], [x - 1, 15, 1, x + 2, 16, 4, mul(c, 1.1)], [x - 1, 4, 4, x + 2, 4, 4, mul(c, .8)], [x, 14, 5, x + 1, 15, 5, mul(AC[(i + 1) % 4], .9)]); });
+      return bm(20, 17, 6, b, { rust: .25, dirtY: 2 }); }
+    case 'ventilator': { // ICU ventilator on its rolling stand: screen, body with patient ports, blue breathing circuit, humidifier, gas hoses, bag-valve mask in the basket
+      const BD = [214, 212, 204], TB = [96, 150, 200], cut = lk === 1, b = [[1, 1, 6, 12, 2, 7, [60, 62, 66]], [6, 1, 1, 7, 2, 12, [60, 62, 66]], [6, 3, 6, 7, 11, 7, [170, 170, 166]], [1, 12, 2, 12, 20, 10, BD], [1, 12, 10, 12, 12, 10, mul(BD, .8)],
+        [1, 21, 4, 12, 28, 6, [176, 176, 170]], [2, 22, 7, 11, 27, 7, cond >= 3 ? [40, 46, 48] : [20, 26, 28]], [3, 26, 7, 5, 26, 7, [52, 60, 64]], [12, 24, 5, 12, 25, 5, [200, 200, 196]], [3, 15, 11, 4, 16, 11, [206, 206, 200]], [8, 15, 11, 9, 16, 11, [206, 206, 200]], [5, 18, 11, 7, 18, 11, [60, 160, 90]],
+        [13, 13, 5, 13, 17, 8, [200, 214, 220], 1], [13, 13, 5, 13, 14, 8, [150, 186, 206], 1], [13, 18, 6, 13, 18, 7, [60, 100, 170]], [10, 3, 1, 10, 12, 1, [60, 140, 80]], [11, 3, 1, 11, 12, 1, [220, 190, 60]],
+        [0, 7, 8, 5, 7, 12, [150, 150, 146]], [1, 8, 9, 4, 10, 11, [70, 110, 190]], [2, 9, 12, 3, 10, 12, [200, 200, 196]]];
+      for (const [x, z] of [[1, 6], [12, 6], [6, 1], [6, 12]]) b.push([x, 0, z, x, 0, z, [28, 28, 28]]);
+      const rib = (x0, y0, z0, x1, y1, z1, i) => b.push([x0, y0, z0, x1, y1, z1, i % 2 ? TB : mul(TB, .78)]);
+      if (!cut) { for (let y = 8; y <= 15; y++) { rib(3, y, 12, 4, y, 13, y); rib(8, y, 12, 9, y, 13, y); } for (let x = 3; x <= 9; x++) rib(x, 7, 12, x, 7, 13, x); b.push([5, 6, 12, 7, 6, 13, [230, 230, 226]]); }
+      else { for (let y = 11; y <= 15; y++) rib(3, y, 12, 4, y, 13, y); for (let y = 13; y <= 15; y++) rib(8, y, 12, 9, y, 13, y); for (let x = 1; x <= 11; x++) rib(x, 0, 12, x, 0, 13, x); b.push([3, 10, 12, 4, 10, 13, [40, 40, 42]], [8, 12, 12, 9, 12, 13, [40, 40, 42]]); }
+      return bm(14, 29, 14, b, { rust: .12, dirtY: 3 }); }
+    case 'pumptower': { // IV pole on a five-caster base with three stacked infusion pumps, bags on the hooks and lines running down through the pumps
+      const PU = [206, 206, 200], b = [[2, 1, 7, 13, 1, 8, [150, 152, 150]], [7, 1, 2, 8, 1, 13, [150, 152, 150]], [7, 2, 7, 8, 33, 8, [180, 182, 180]], [3, 33, 7, 12, 33, 8, [180, 182, 180]], [3, 32, 7, 3, 32, 7, [180, 182, 180]], [12, 32, 7, 12, 32, 7, [180, 182, 180]]], empty = lk === 1;
+      for (const [x, z] of [[2, 7], [13, 7], [7, 2], [7, 13]]) b.push([x, 0, z, x, 0, z, [28, 28, 28]]);
+      [14, 18, 22].forEach((y, i) => b.push([3, y, 6, 12, y + 3, 11, PU], [7, y + 1, 5, 8, y + 2, 6, [60, 60, 62]], [4, y + 2, 12, 7, y + 3, 12, cond >= 3 && i === 1 ? [30, 34, 32] : [30, 56, 44]], [9, y + 1, 12, 11, y + 2, 12, [70, 110, 170]], [3, y, 12, 3, y + 3, 12, [150, 150, 146]], [4, y, 11, 11, y, 11, mul(PU, .8)]));
+      if (!empty) b.push([2, 27, 7, 5, 32, 8, [214, 226, 230], 1], [3, 28, 8, 4, 29, 8, [236, 236, 230]], [10, 26, 7, 13, 32, 8, [214, 226, 230], 1], [11, 28, 8, 12, 29, 8, [236, 236, 230]], [3, 26, 8, 3, 26, 8, [190, 200, 204]], [11, 25, 8, 11, 25, 8, [190, 200, 204]]);
+      else b.push([3, 29, 7, 5, 32, 7, [196, 206, 210], 1], [10, 30, 7, 12, 32, 7, [196, 206, 210], 1], [0, 0, 12, 3, 0, 15, [200, 212, 214], 1]);
+      b.push([3, 13, 12, 3, 25, 12, [200, 210, 210], 1], [11, 13, 12, 11, 25, 12, [200, 210, 210], 1], [3, 12, 12, 11, 12, 12, [200, 210, 210], 1]);
+      return bm(16, 34, 16, b, { rust: .1, dirtY: 3 }); }
+    case 'dialysis': { // dialysis machine: tilted screen, two blood pump rotors, dialyzer cartridge, red lines, concentrate jugs, a saline bag on the pole
+      const BD = [218, 216, 208], LN = cond >= 3 ? [92, 28, 24] : [150, 40, 36], torn = lk === 1, b = [[0, 2, 0, 10, 19, 9, BD], [0, 0, 0, 10, 1, 12, [40, 40, 42]], [1, 20, 2, 9, 26, 4, [184, 184, 178]], [2, 21, 5, 8, 25, 5, cond >= 3 ? [36, 42, 44] : [20, 26, 28]], [3, 25, 5, 4, 25, 5, [52, 60, 64]],
+        [1, 14, 10, 4, 17, 10, [48, 48, 50]], [2, 15, 11, 3, 16, 11, [220, 220, 214]], [6, 14, 10, 9, 17, 10, [48, 48, 50]], [7, 15, 11, 8, 16, 11, [220, 220, 214]], [1, 9, 10, 9, 12, 10, mul(BD, .9)], [2, 10, 11, 2, 11, 11, [60, 150, 80]], [4, 10, 11, 8, 10, 11, [60, 60, 62]],
+        [11, 8, 4, 11, 16, 5, [204, 196, 194], 1], [11, 9, 4, 11, 13, 5, [140, 50, 44], 1], [11, 17, 4, 11, 17, 5, [60, 90, 170]], [11, 7, 4, 11, 7, 5, [200, 40, 40]], [0, 1, 10, 10, 1, 12, [150, 150, 146]],
+        [1, 2, 10, 4, 6, 12, [230, 226, 200]], [6, 2, 10, 9, 6, 12, [214, 196, 80]], [2, 7, 11, 2, 7, 11, [40, 90, 170]], [7, 7, 11, 7, 7, 11, [200, 60, 50]], [9, 20, 7, 9, 30, 7, [180, 182, 180]], [8, 27, 7, 10, 30, 8, [214, 226, 230], 1], [11, 2, 2, 11, 6, 6, [60, 100, 180]]];
+      for (const [x, z] of [[0, 0], [10, 0], [0, 12], [10, 12]]) b.push([x, 0, z, x, 0, z, [24, 24, 24]]);
+      if (!torn) b.push([4, 16, 11, 6, 16, 11, LN], [9, 16, 11, 11, 16, 11, LN], [10, 12, 11, 11, 12, 11, LN], [11, 17, 6, 11, 22, 6, LN], [11, 22, 6, 11, 22, 11, LN]);
+      else b.push([11, 0, 6, 11, 16, 6, LN], [3, 0, 12, 11, 0, 12, LN], [2, 0, 13, 8, 0, 15, [96, 26, 22]], [4, 0, 14, 6, 0, 15, P_BLD]);
+      return bm(12, 31, 16, b, { rust: .1, dirtY: 3 }); }
+    case 'icuboom': { // ICU ceiling pendant: ceiling flange, drop tube, arm, service head with gas outlets, sockets, shelf, monitor and a drawer; hanging = the monitor dropped on its cable
+      const CC = [206, 206, 200], hang = lk === 1, b = [[1, 29, 2, 5, 29, 7, CC], [2, 22, 3, 4, 28, 6, CC], [2, 22, 3, 13, 24, 6, CC], [10, 2, 0, 14, 21, 5, CC], [10, 2, 0, 14, 2, 5, mul(CC, .85)],
+        [10, 19, 6, 10, 19, 6, [60, 150, 80]], [12, 19, 6, 12, 19, 6, [220, 190, 60]], [14, 19, 6, 14, 19, 6, [236, 236, 230]], [10, 18, 6, 14, 18, 6, [150, 150, 146]], // oxygen, air, vacuum outlets
+        [10, 8, 6, 14, 9, 6, [226, 120, 50]], [11, 8, 6, 11, 8, 6, [40, 40, 42]], [13, 8, 6, 13, 8, 6, [40, 40, 42]], [8, 11, 0, 15, 11, 9, [150, 152, 150]], [10, 3, 6, 14, 6, 6, mul(CC, .9)], [11, 5, 6, 13, 5, 6, [60, 60, 62]], // sockets, shelf, drawer
+        [15, 12, 1, 15, 17, 3, [204, 210, 212], 1], [15, 12, 1, 15, 13, 3, [120, 90, 70], 1]];
+      if (!hang) b.push([9, 12, 5, 14, 17, 7, [170, 170, 164]], [10, 13, 8, 13, 16, 8, cond >= 3 ? [36, 40, 42] : [20, 26, 28]]);
+      else b.push([9, 1, 6, 14, 6, 8, [40, 40, 42]], [10, 2, 9, 13, 5, 9, [60, 66, 68]], [11, 7, 7, 11, 10, 7, [30, 30, 30]], [11, 12, 5, 13, 12, 7, [30, 30, 30]]);
+      return bm(16, 30, 10, b, { rust: .1, dirtY: 1 }); }
+    case 'anesthesia': { // anaesthesia machine: drawers, steel work top, flowmeter tubes, vaporizers, bellows in a clear canister, CO2 absorber, cylinders on the side yoke, circuit and mask, monitor on top
+      const BD = [206, 206, 198], TB = [96, 150, 200], knock = lk === 1, b = [[2, 1, 1, 15, 12, 10, BD], [1, 13, 0, 16, 13, 12, [150, 152, 150]], [3, 14, 1, 14, 23, 5, mul(BD, .96)], [3, 16, 6, 7, 22, 6, [30, 30, 32]],
+        [4, 17, 6, 4, 21, 6, [200, 214, 214], 1], [5, 17, 6, 5, 21, 6, [200, 214, 214], 1], [6, 17, 6, 6, 21, 6, [200, 214, 214], 1], [4, 18, 6, 4, 18, 6, [60, 150, 80]], [5, 19, 6, 5, 19, 6, [70, 100, 170]], [6, 17, 6, 6, 17, 6, [226, 226, 220]],
+        [4, 15, 6, 4, 15, 7, [60, 150, 80]], [6, 15, 6, 6, 15, 7, [70, 100, 170]], [8, 18, 6, 9, 22, 8, [226, 196, 70]], [8, 23, 7, 9, 23, 7, [60, 60, 62]], [11, 18, 6, 12, 22, 8, [140, 100, 170]], [11, 23, 7, 12, 23, 7, [60, 60, 62]],
+        [14, 14, 8, 16, 20, 11, [210, 220, 224], 1], [15, 14, 9, 15, 18, 10, [70, 110, 180]], [15, 7, 8, 16, 12, 11, [190, 170, 210]], [15, 12, 8, 16, 12, 11, [60, 60, 62]], // bellows, absorber (spent, purple)
+        [0, 2, 2, 1, 12, 4, [50, 130, 70]], [0, 13, 2, 1, 13, 4, [176, 146, 76]], [0, 2, 6, 1, 12, 8, [50, 80, 160]], [0, 13, 6, 1, 13, 8, [176, 146, 76]], [1, 10, 1, 1, 11, 9, [60, 60, 62]], // oxygen and nitrous cylinders on the yoke
+        [8, 24, 2, 9, 24, 3, [60, 60, 62]], [3, 25, 1, 14, 30, 3, [170, 170, 164]], [4, 26, 4, 13, 29, 4, cond >= 3 ? [36, 40, 42] : [20, 26, 28]], [5, 29, 4, 7, 29, 4, [52, 60, 64]], [7, 14, 8, 10, 14, 11, [200, 196, 186]], [8, 14, 9, 9, 15, 9, [190, 60, 50]], [10, 14, 7, 12, 14, 8, [230, 230, 226]]]; // monitor, drug tray, laryngoscope
+      const rib = (x0, y0, z0, x1, y1, z1, i) => b.push([x0, y0, z0, x1, y1, z1, i % 2 ? TB : mul(TB, .78)]);
+      [3, 7, 11].forEach((y, i) => { const out = knock && i < 2, z = out ? 13 : 11; b.push([3, y - 1, z, 14, y + 1, z, mul(BD, .92)], [8, y, z + 1, 9, y, z + 1, [60, 60, 62]]); if (out) b.push([3, y - 1, 11, 3, y + 1, 12, mul(BD, .8)], [14, y - 1, 11, 14, y + 1, 12, mul(BD, .8)]); });
+      if (!knock) { for (let y = 6; y <= 13; y++) rib(14, y, 12, 14, y, 12, y); for (let x = 9; x <= 14; x++) rib(x, 6, 12, x, 6, 12, x); b.push([7, 6, 12, 9, 8, 13, [200, 212, 214], 1]); }
+      else { for (let x = 2; x <= 15; x++) rib(x, 0, 14, x, 0, 14, x); b.push([3, 0, 15, 5, 0, 15, [220, 80, 70]], [9, 0, 15, 9, 0, 15, [226, 196, 70]], [12, 0, 15, 13, 0, 15, [236, 236, 230]], [7, 0, 15, 8, 1, 15, [200, 212, 214], 1]); }
+      for (const [x, z] of [[2, 1], [15, 1], [2, 10], [15, 10]]) b.push([x, 0, z, x, 0, z, [24, 24, 24]]);
+      return bm(17, 31, 16, b, { rust: .1, dirtY: 3 }); }
+    case 'backtable': { // instrument back table under a blue drape: instruments in rows, steel basins, gauze, sharps counter, sutures, syringes; swept = drape dragged off, kit on the floor
+      const DR = [62, 104, 150], STL = [196, 200, 200], swept = lk === 1, b = [[1, 0, 1, 2, 27, 2, STL], [45, 0, 1, 46, 27, 2, STL], [1, 0, 21, 2, 27, 22, STL], [45, 0, 21, 46, 27, 22, STL], [1, 9, 1, 46, 10, 22, STL], [0, 27, 0, 47, 28, 23, STL]];
+      if (!swept) { b.push([0, 18, 0, 47, 29, 0, DR], [0, 18, 23, 47, 29, 23, DR], [0, 18, 0, 0, 29, 23, DR], [47, 18, 0, 47, 29, 23, DR], [0, 29, 0, 47, 29, 23, DR]);
+        for (let i = 0; i < 10; i++) { const x = 4 + i * 2, len = 5 + (i % 3); b.push([x, 30, 3, x, 30, 3 + len, STL], [x, 30, 3, x, 30, 4, i % 4 === 1 ? [200, 170, 60] : STL]); if (i % 2 === 0) b.push([x - 1, 30, 3, x + 1, 30, 3, STL]); }
+        for (const [cx0, cz0, rr] of [[33, 7, 4], [42, 8, 3]]) for (let x = cx0 - rr; x <= cx0 + rr; x++) for (let z = cz0 - rr; z <= cz0 + rr; z++) { const d = Math.hypot(x - cx0, z - cz0); if (d <= rr + .3) b.push([x, 30, z, x, d > rr - .8 ? 32 : 30, z, d > rr - .8 ? STL : mul(STL, .85)]); }
+        b.push([27, 30, 15, 32, 31, 20, [236, 234, 226]], [28, 32, 16, 30, 32, 18, cond >= 3 ? [120, 30, 26] : [236, 234, 226]], [38, 30, 16, 42, 32, 20, [190, 40, 40]], [35, 30, 16, 36, 30, 19, [200, 190, 120]], [5, 30, 14, 5, 30, 21, [226, 226, 226]], [8, 30, 15, 8, 30, 21, [226, 226, 226]], [5, 30, 13, 5, 30, 13, [60, 110, 200]]);
+        if (cond >= 3) b.push([12, 29, 14, 18, 29, 19, [70, 50, 60]], [20, 29, 6, 23, 29, 9, [70, 50, 60]]); }
+      else { b.push([0, 0, 23, 30, 0, 30, DR], [20, 1, 23, 30, 27, 23, DR], [20, 28, 0, 30, 28, 23, DR], [4, 11, 4, 8, 11, 8, STL], [5, 12, 4, 8, 13, 4, STL], [36, 0, 26, 40, 1, 30, STL]);
+        for (let i = 0; i < 6; i++) { const x = 4 + Math.floor(r(i) * 40), z = 24 + Math.floor(r(i + 9) * 6); b.push([x, 0, z, x + 4, 0, z, STL]); } }
+      const m = bm(48, 33, 31, b, { rust: .05, dirtY: 4 }); m.scale.setScalar(.5); return m; }
+    case 'mayostand': { // Mayo stand: U base on casters, post, cantilevered steel tray, draped with instruments; tipped = knocked over on its side
+      const STL = [196, 200, 200], DR = [62, 104, 150], b = [[0, 1, 0, 2, 2, 19, STL], [0, 1, 0, 21, 2, 2, STL], [1, 3, 1, 2, 34, 2, STL], [1, 32, 1, 2, 33, 2, [60, 60, 62]], [1, 34, 1, 12, 35, 2, STL], [2, 35, 3, 23, 36, 19, STL], [2, 35, 3, 23, 37, 3, STL], [2, 35, 19, 23, 37, 19, STL],
+        [2, 37, 4, 23, 37, 18, DR], [2, 30, 19, 23, 37, 19, DR]];
+      for (const [x, z] of [[0, 0], [0, 18], [20, 0]]) b.push([x, 0, z, x + 1, 0, z + 1, [28, 28, 28]]);
+      for (let i = 0; i < 7; i++) { const x = 5 + i * 2; b.push([x, 38, 6, x, 38, 11 + (i % 3), STL], [x - 1, 38, 6, x, 38, 6, STL]); } b.push([19, 38, 6, 21, 38, 15, [236, 234, 226]]); if (cond >= 3) b.push([7, 38, 12, 12, 38, 16, [110, 30, 26]]);
+      const m = bm(24, 39, 20, b, { rust: .05, dirtY: 3 }); m.scale.setScalar(.5); if (lk !== 1) return m; const g = new THREE.Group(); m.rotation.z = Math.PI / 2 - .05; m.position.set(.62, .02, 0); g.add(m); return g; }
+    case 'kickbucket': { // stainless kick bucket in its wheeled ring, bloody gauze inside and over the rim
+      const STL = [196, 200, 200], fn = (x, y, z) => { const d = Math.hypot(x - 9.5, z - 9.5), rB = 6 + y * .12;
+        if (y === 0) return Math.abs(d - 8.5) < .7 && ((Math.atan2(z - 9.5, x - 9.5) + 7) % 2.09) < .4 ? [[28, 28, 28]] : null; // three casters
+        if (y === 1 && Math.abs(d - 8.5) < .7) return [STL]; if (y >= 2 && y <= 13 && d < rB + .5 && (d > rB - .6 || y === 2)) return [y === 13 ? mul(STL, 1.08) : STL];
+        if (y >= 3 && y <= 6 + Math.floor(h3(x, z, seed) * 3) && d < rB - .6) { const q = h3(x, y, z + seed); return [q < .3 ? [236, 232, 222] : q < .7 ? [150, 34, 28] : [100, 26, 22]]; } return null; };
+      const b = [[2, 7, 9, 2, 13, 10, [236, 232, 222]], [3, 13, 9, 4, 14, 11, [160, 40, 34]]]; const m = bm(20, 15, 20, b, { rust: .05, dirtY: 2, fn }); m.scale.setScalar(.5); return m; }
+    case 'suctionstand': { // rolling suction stand: regulator with gauge, two canisters with what dried in them, tubing coiled on the hook
+      const STL = [180, 182, 180], b = [[2, 1, 7, 17, 2, 8, STL], [9, 1, 1, 10, 2, 14, STL], [9, 3, 7, 10, 38, 8, STL], [7, 34, 8, 12, 38, 11, [206, 206, 200]], [8, 35, 12, 11, 37, 12, [236, 236, 230]], [9, 36, 12, 9, 36, 12, [40, 40, 42]], [10, 35, 12, 10, 35, 12, [200, 40, 40]],
+        [1, 20, 6, 18, 20, 9, STL], [1, 13, 6, 18, 13, 9, STL]];
+      for (const x0 of [2, 12]) { b.push([x0, 14, 5, x0 + 5, 26, 10, [204, 210, 212], 1], [x0, 14, 5, x0, 26, 5, null], [x0 + 5, 14, 5, x0 + 5, 26, 5, null], [x0, 14, 10, x0, 26, 10, null], [x0 + 5, 14, 10, x0 + 5, 26, 10, null],
+        [x0, 27, 5, x0 + 5, 28, 10, [60, 100, 170]], [x0 + 2, 29, 7, x0 + 3, 29, 8, [60, 100, 170]], [x0 + 1, 14, 6, x0 + 4, 14 + (x0 === 2 ? 5 : 2), 9, x0 === 2 ? [96, 40, 30] : [140, 110, 60], 1]); }
+      b.push([4, 30, 7, 4, 33, 7, [200, 210, 210], 1], [4, 33, 7, 9, 33, 7, [200, 210, 210], 1], [14, 30, 7, 14, 32, 7, [200, 210, 210], 1], [12, 30, 11, 16, 30, 11, [200, 210, 210], 1]);
+      for (const [x, z] of [[2, 7], [17, 7], [9, 1], [9, 14]]) b.push([x, 0, z, x, 0, z, [28, 28, 28]]);
+      const m = bm(20, 39, 16, b, { rust: .1, dirtY: 3 }); m.scale.setScalar(.5); return m; }
+    case 'instrspill': { // surgical instruments scattered across the floor with an upturned tray and blood: forceps, scissors, scalpels, retractors
+      const STL = [200, 204, 204], b = [[20, 0, 14, 40, 2, 28, STL], [20, 2, 14, 40, 2, 28, mul(STL, .9)], [22, 0, 30, 34, 0, 36, [110, 30, 26]], [3, 0, 26, 12, 0, 32, [96, 26, 22]], [6, 0, 28, 9, 0, 30, P_BLD]];
+      for (let i = 0; i < 9; i++) { const x = 2 + Math.floor(r(i) * 44), z = 2 + Math.floor(r(i + 30) * 34), k = i % 4;
+        if (k === 0) b.push([x, 0, z, x + 9, 0, z, STL], [x, 0, z + 2, x + 9, 0, z + 2, STL], [x + 9, 0, z, x + 9, 0, z + 2, STL]); // forceps
+        else if (k === 1) b.push([x, 0, z, x + 2, 0, z + 2, STL], [x, 0, z + 4, x + 2, 0, z + 6, STL], [x + 3, 0, z + 2, x + 10, 0, z + 3, STL], [x + 1, 0, z + 1, x + 1, 0, z + 1, null], [x + 1, 0, z + 5, x + 1, 0, z + 5, null]); // scissors
+        else if (k === 2) b.push([x, 0, z, x + 7, 0, z + 1, [150, 156, 160]], [x + 8, 0, z, x + 10, 0, z, [226, 230, 232]]); // scalpel
+        else b.push([x, 0, z, x + 8, 0, z + 1, STL], [x + 8, 0, z, x + 8, 1, z + 4, STL]); } // retractor
+      for (let i = 0; i < 3; i++) { const x = 4 + Math.floor(r(i + 60) * 40), z = 4 + Math.floor(r(i + 70) * 30); b.push([x, 0, z, x + 4, 1, z + 3, [236, 232, 222]], [x + 1, 1, z + 1, x + 2, 1, z + 2, [150, 34, 28]]); }
+      const m = bm(52, 3, 40, b, { rust: .05, dirtY: 0 }); m.scale.setScalar(.25); return m; }
+    case 'cylrack': { // gas cylinder manifold against the wall: tall cylinders chained to the rack, copper pigtails into the header, regulator and gauges
+      const CYL = lk === 1 ? [[50, 130, 70], [50, 80, 160], [50, 130, 70], [50, 80, 160]] : [[50, 130, 70], [50, 130, 70], [50, 130, 70], [50, 130, 70]], CU = [184, 115, 51], fn = (x, y, z) => {
+        for (let i = 0; i < 4; i++) { const cx = 4 + i * 7, d = Math.hypot(x - cx, z - 4.5); if (i === 3 && cond >= 4 && y < 23) continue; // one cylinder gone
+          if (y <= 21 && d < 2.6) return [y > 18 ? mul(CYL[i], 1.15) : y === 6 ? [236, 236, 230] : CYL[i]]; if (y > 21 && y <= 23 && d < 1.3) return [[176, 146, 76]]; } return null; };
+      const b = [[0, 25, 0, 29, 25, 1, CU], [13, 19, 0, 17, 24, 1, [190, 190, 184]], [14, 22, 2, 16, 23, 2, [236, 236, 230]], [0, 14, 0, 29, 14, 0, [90, 92, 94]], [0, 0, 0, 0, 26, 1, [90, 92, 94]], [29, 0, 0, 29, 26, 1, [90, 92, 94]]];
+      for (let i = 0; i < 4; i++) { const cx = 4 + i * 7; b.push([cx, 24, 4, cx, 24, 4, CU], [cx, 24, 1, cx, 24, 4, CU]); for (let x = cx - 3; x <= cx + 3; x += 2) b.push([x, 14, 7, x, 14, 7, [120, 122, 124]]); }
+      return bm(30, 27, 9, b, { rust: .3, dirtY: 4, fn }); }
+    // ---- batch C (2026-12-08): the plant room. Pipes and ducts are joining blocks (world.js); these are the machines they run between ----
+    case 'boiler': { // fire-tube boiler: clad shell on a skid, red burner with its fan, sight glass, gauge, safety valves, main steam valve, flue to the ceiling; burst = cladding torn off a rusted shell
+      const CL = [176, 178, 174], burst = lk === 1, cx = 13.5, cy = 14, R = 11, fn = (x, y, z) => { const d = Math.hypot(x - cx, y - cy);
+        if (z >= 4 && z <= 44 && d < R) { if (burst && z >= 18 && z <= 32 && x > 15 && y > 10) { if (d > R - 1.2 && h3(x, y, z + seed) < .35) return [[214, 190, 90]]; return [d < R - 1 ? [120, 62, 36] : mul([132, 70, 40], .9 + h3(x, y, z, seed) * .2)]; } // torn cladding: rusted shell, insulation fluff
+          return [(z - 4) % 8 === 0 ? mul(CL, .82) : x === 13 && y > 23 ? mul(CL, .88) : CL]; }
+        if ((z === 2 || z === 3 || z === 45) && d < R - .5) return [z === 45 ? [150, 150, 146] : [112, 108, 100]]; // front plate, rear smokebox
+        if (y >= 24 && y <= 43 && z >= 4 && z <= 10 && Math.hypot(x - cx, z - 7) < 3.6) return [y % 6 === 0 ? [128, 124, 116] : [112, 110, 104]]; // flue
+        return null; };
+      const b = [[2, 0, 2, 25, 2, 47, [70, 72, 70]], [3, 3, 10, 24, 4, 12, [70, 72, 70]], [3, 3, 36, 24, 4, 38, [70, 72, 70]], // skid and saddles
+        [7, 6, 46, 20, 20, 49, [168, 48, 38]], [9, 8, 49, 18, 18, 49, [140, 40, 32]], [11, 10, 50, 16, 16, 50, [60, 60, 62]], [12, 21, 46, 15, 23, 48, [150, 150, 146]], [6, 9, 46, 6, 12, 47, [200, 200, 160]], // burner, fan housing, motor, sight port
+        [3, 12, 46, 4, 22, 46, [196, 210, 212], 1], [3, 12, 46, 4, 15, 46, [110, 140, 150], 1], [3, 11, 46, 4, 11, 47, [176, 146, 76]], [3, 23, 46, 4, 23, 47, [176, 146, 76]], // gauge glass, nearly empty
+        [17, 22, 46, 21, 26, 46, [236, 236, 230]], [18, 23, 47, 20, 25, 47, [236, 236, 230]], [19, 24, 47, 19, 24, 47, [30, 30, 30]], [19, 21, 45, 19, 22, 46, [176, 146, 76]], // pressure gauge
+        [8, 25, 20, 9, 28, 21, [176, 146, 76]], [8, 29, 20, 9, 29, 21, [150, 150, 146]], [18, 25, 22, 19, 28, 23, [176, 146, 76]], [18, 29, 22, 19, 29, 23, [150, 150, 146]], // safety valves
+        [12, 25, 27, 15, 27, 29, [70, 72, 72]], [13, 28, 28, 14, 30, 28, [150, 150, 146]], [11, 31, 26, 16, 31, 30, [176, 40, 32]], [13, 25, 29, 14, 27, 44, [196, 194, 186]], // main steam valve, lagged pipe forward
+        [0, 0, 30, 1, 10, 31, [176, 40, 32]], [0, 10, 30, 1, 10, 38, [176, 40, 32]]]; // blowdown line
+      if (cond >= 3) b.push([9, 3, 46, 12, 3, 49, [120, 70, 40]], [4, 0, 44, 14, 0, 49, [60, 50, 40]]); // rust weep under the burner, oily stain
+      if (burst) b.push([24, 0, 14, 27, 0, 30, [214, 190, 90]], [22, 0, 20, 27, 1, 24, CL]); // insulation and a cladding sheet on the floor
+      return bm(28, 44, 51, b, { rust: .5, dirtY: 6, fn }); }
+    case 'ahu': { // air handling unit: panel casing in sections, intake louvres, access doors with latch handles, gauge, ducts out the top; door off = fan and motor showing
+      const PN = [150, 162, 170], off = lk === 1, b = [[0, 2, 0, 55, 31, 27, PN], [0, 0, 0, 55, 1, 27, [70, 72, 74]], [0, 32, 6, 9, 37, 21, [160, 164, 166]], [44, 32, 6, 53, 37, 21, [160, 164, 166]], [0, 32, 5, 9, 32, 22, [120, 122, 124]], [44, 32, 5, 53, 32, 22, [120, 122, 124]]];
+      for (const x of [12, 24, 40]) b.push([x, 2, 28, x, 31, 28, mul(PN, .8)], [x, 31, 0, x, 31, 27, mul(PN, .85)]);
+      for (let y = 4; y <= 29; y += 2) b.push([0, y, 2, 0, y, 25, [70, 74, 78]]); // intake louvres
+      const door = (x0, x1) => b.push([x0, 4, 28, x1, 28, 28, mul(PN, 1.06)], [x1 - 1, 14, 29, x1 - 1, 18, 29, [40, 40, 42]], [x0, 8, 28, x0, 10, 29, [90, 90, 92]], [x0, 22, 28, x0, 24, 29, [90, 90, 92]]);
+      door(2, 10); door(14, 22); b.push([14, 20, 29, 16, 22, 29, [236, 236, 230]], [42, 24, 28, 53, 26, 28, [220, 190, 50]], [42, 12, 28, 53, 12, 28, [60, 60, 62]]); // filter gauge, arrow label, coil drain line
+      b.push([46, 0, 28, 47, 12, 29, [60, 60, 62]], [46, 0, 29, 52, 0, 31, [60, 70, 80]]); // condensate drain to the floor gully
+      if (!off) door(26, 38);
+      else { b.push([26, 4, 27, 38, 28, 28, null], [26, 4, 3, 38, 28, 3, [40, 42, 44]]); for (let x = 27; x <= 37; x++) for (let y = 5; y <= 27; y++) { const d = Math.hypot(x - 32, y - 16); if (d < 9 && d > 2 && (Math.floor(Math.atan2(y - 16, x - 32) * 3) % 2 === 0)) b.push([x, y, 10, x, y, 12, [120, 124, 126]]); if (d <= 2) b.push([x, y, 6, x, y, 14, [60, 110, 90]]); }
+        b.push([28, 1, 29, 38, 2, 32, mul(PN, 1.06)], [33, 2, 32, 35, 2, 32, [40, 40, 42]], [26, 4, 13, 38, 5, 26, [90, 92, 94]]); } // the door lying in front
+      if (cond >= 3) b.push([0, 2, 27, 11, 3, 27, [120, 80, 50]], [55, 6, 6, 55, 20, 12, [110, 90, 70]]);
+      return bm(56, 38, 33, b, { rust: .45, dirtY: 6 }); }
+    case 'pumpset': { // base-mounted circulation pump(s) on a concrete plinth: motor, coupling guard, volute, flanged pipe stubs, gauge
+      const pair = lk === 1, b = [[0, 0, 0, 25, 2, 13, [150, 148, 140]], [0, 2, 0, 25, 2, 13, mul([150, 148, 140], .92)]];
+      const pump = (px, mc) => { b.push([px, 3, 3, px + 11, 3, 10, [60, 62, 60]], [px + 5, 5, 4, px + 11, 10, 9, mc], [px + 5, 4, 5, px + 11, 11, 8, mc], [px + 11, 6, 5, px + 11, 9, 8, mul(mc, .7)], // frame, motor (octagonal), fan cowl
+          [px + 3, 6, 5, px + 4, 9, 8, [220, 150, 40]], [px, 4, 3, px + 2, 11, 10, [140, 46, 40]], [px, 5, 2, px + 2, 10, 2, [140, 46, 40]], [px + 1, 12, 5, px + 2, 15, 8, [90, 90, 88]], [px, 13, 4, px + 3, 13, 9, [80, 80, 78]], // coupling guard, volute, discharge with flange
+          [px - 1, 6, 5, px - 1, 9, 8, [80, 80, 78]], [px + 2, 14, 9, px + 3, 15, 9, [236, 236, 230]], [px + 7, 11, 6, px + 8, 12, 7, [60, 60, 62]]); // suction flange, gauge, terminal box
+        for (let x = px + 6; x <= px + 10; x += 2) b.push([x, 4, 4, x, 11, 4, mul(mc, .82)], [x, 4, 9, x, 11, 9, mul(mc, .82)]); }; // motor fins
+      if (!pair) pump(8, [60, 110, 90]); else { pump(1, [60, 110, 90]); pump(14, [60, 90, 140]); }
+      if (cond >= 3) b.push([pair ? 1 : 8, 2, 1, pair ? 5 : 12, 2, 4, [110, 70, 40]], [pair ? 14 : 8, 2, 10, pair ? 18 : 12, 2, 13, [50, 44, 36]]); // rust weep from the seal, oil
+      return bm(26, 16, 14, b, { rust: .5, dirtY: 3 }); }
+    case 'breaker': { // floor-standing distribution board: grey cabinet, warning sign, handle; scavenged = door gone, breakers pulled, copper stripped, cables hanging
+      const CB = [150, 152, 148], scav = lk === 1, b = [[0, 0, 0, 17, 33, 7, CB], [0, 0, 0, 17, 1, 7, [40, 40, 42]], [0, 33, 0, 17, 33, 7, mul(CB, 1.05)]];
+      if (!scav) { b.push([1, 2, 8, 16, 32, 8, mul(CB, 1.05)], [14, 15, 9, 14, 19, 9, [40, 40, 42]], [7, 25, 9, 10, 28, 9, [220, 190, 40]], [8, 26, 9, 9, 27, 9, [30, 30, 30]], [4, 22, 9, 13, 22, 9, [236, 236, 230]], [1, 31, 9, 16, 32, 9, [190, 40, 34]], [2, 31, 9, 15, 31, 9, [236, 236, 230]]);
+        for (let x = 2; x < 16; x += 3) b.push([x, 4, 8, x + 1, 5, 8, [70, 72, 70]]); }
+      else { b.push([1, 2, 2, 16, 32, 7, null], [1, 2, 1, 16, 32, 1, [96, 98, 96]], [8, 3, 2, 9, 31, 3, [70, 72, 70]]);
+        for (let y = 4; y <= 29; y += 3) for (const x of [2, 11]) { if (h3(seed, x * 40 + y, 6) < .45) continue; b.push([x, y, 3, x + 4, y + 1, 5, [40, 40, 42]], [x + 3, y, 6, x + 3, y, 6, [220, 220, 214]]); }
+        [[3, [30, 30, 30]], [5, [170, 40, 34]], [7, [40, 70, 160]], [12, [30, 30, 30]], [14, [220, 200, 60]]].forEach(([x, c], i) => b.push([x, 0, 7 + (i % 2), x, 8 + i * 2, 7 + (i % 2), c], [x, 0, 9, x + 1, 0, 11, c]));
+        b.push([10, 0, 9, 13, 0, 10, [184, 115, 51]]); } // a snipped copper offcut on the floor
+      return bm(18, 34, 12, b, { rust: .35, dirtY: 4 }); }
+    case 'transformer': { // dry-type transformer: vented enclosure, lifting lugs, warning sign, nameplate, conduit to the ceiling, earth strap; wrecked = burnt out
+      const EN = [116, 124, 118], b = [[0, 1, 0, 21, 25, 15, EN], [0, 0, 1, 21, 0, 3, [60, 60, 58]], [0, 0, 12, 21, 0, 14, [60, 60, 58]], [1, 26, 1, 2, 27, 2, EN], [19, 26, 1, 20, 27, 2, EN], [1, 26, 13, 2, 27, 14, EN], [19, 26, 13, 20, 27, 14, EN],
+        [8, 12, 16, 13, 15, 16, [220, 190, 40]], [9, 13, 16, 12, 14, 16, [30, 30, 30]], [15, 12, 16, 18, 13, 16, [200, 200, 190]], [9, 26, 6, 12, 31, 9, [150, 152, 150]], [21, 1, 4, 21, 6, 4, [90, 160, 60]], [21, 1, 5, 21, 6, 5, [220, 200, 50]]];
+      for (let y = 3; y <= 8; y += 2) b.push([2, y, 16, 19, y, 16, [50, 54, 52]], [0, y, 3, 0, y, 12, [50, 54, 52]], [21, y, 7, 21, y, 12, [50, 54, 52]]); for (let y = 18; y <= 23; y += 2) b.push([2, y, 16, 19, y, 16, [50, 54, 52]]);
+      if (cond >= 3) b.push([3, 9, 16, 4, 11, 16, [110, 70, 40]], [16, 9, 16, 17, 11, 16, [110, 70, 40]]); if (cond >= 4) b.push([0, 12, 5, 0, 24, 12, [30, 28, 26]], [3, 24, 16, 18, 25, 16, [36, 32, 28]], [8, 19, 16, 12, 22, 16, [20, 18, 16]]); // burnt out
+      return bm(22, 32, 17, b, { rust: .4, dirtY: 4 }); }
+    case 'fueltank': { // diesel day tank on saddles in a bund: fill pipe and cap, vent gooseneck, level gauge, manway, hazard placard; fuel in the bund when damaged
+      const TK = [70, 92, 68], cx = 11.5, cy = 13, R = 8.5, fn = (x, y, z) => { const d = Math.hypot(x - cx, y - cy); if (z >= 4 && z <= 35 && d < R) return [(z === 12 || z === 27) ? mul(TK, .85) : TK]; if ((z === 3 || z === 36) && d < R - 1) return [mul(TK, .92)]; return null; };
+      const b = [[0, 0, 0, 23, 3, 39, [150, 148, 140]], [1, 1, 1, 22, 1, 38, [120, 118, 110]], [1, 2, 1, 22, 3, 38, null], [4, 2, 6, 19, 6, 8, [80, 80, 78]], [4, 2, 31, 19, 6, 33, [80, 80, 78]],
+        [5, 21, 30, 6, 23, 31, [90, 90, 88]], [4, 24, 29, 7, 24, 32, [190, 40, 34]], [17, 21, 10, 17, 30, 10, [90, 90, 88]], [17, 30, 10, 19, 30, 10, [90, 90, 88]], [19, 28, 10, 19, 29, 10, [90, 90, 88]], // fill and vent
+        [10, 21, 18, 13, 23, 20, [236, 236, 230]], [11, 22, 21, 12, 22, 21, [30, 30, 30]], [8, 21, 9, 15, 22, 15, mul(TK, 1.1)], [9, 22, 10, 14, 22, 14, mul(TK, .95)], // gauge, manway
+        [9, 9, 37, 14, 15, 37, [236, 236, 230]], [10, 10, 37, 13, 14, 37, [200, 50, 40]], [11, 11, 37, 12, 12, 37, [236, 236, 230]], [2, 6, 37, 4, 8, 38, [176, 146, 76]], [3, 4, 37, 3, 6, 37, [90, 90, 88]]]; // placard, drain valve
+      if (cond >= 3) b.push([3, 2, 12, 12, 2, 26, [38, 34, 28]], [4, 5, 36, 6, 9, 36, [60, 50, 40]]); // fuel in the bund, a weep at the valve
+      return bm(24, 31, 40, b, { rust: .5, dirtY: 5, fn }); }
+    case 'exptank': { // red expansion vessel on legs with its pipe stub, pressure label and gauge
+      const RD = [176, 40, 34], fn = (x, y, z) => { const d = Math.hypot(x - 5, z - 5), top = y > 15 ? Math.sqrt(Math.max(0, 1 - ((y - 15) / 4) ** 2)) * 4.3 : y < 5 ? Math.sqrt(Math.max(0, 1 - ((5 - y) / 2.5) ** 2)) * 4.3 : 4.3; if (y >= 3 && y <= 19 && d < top) return [y === 11 ? mul(RD, .85) : RD]; return null; };
+      const b = [[1, 0, 1, 1, 4, 1, [70, 70, 72]], [9, 0, 1, 9, 4, 1, [70, 70, 72]], [1, 0, 9, 1, 4, 9, [70, 70, 72]], [9, 0, 9, 9, 4, 9, [70, 70, 72]], [5, 0, 5, 5, 2, 5, [90, 90, 88]], [5, 0, 5, 10, 0, 5, [90, 90, 88]],
+        [3, 9, 9, 7, 13, 9, [236, 236, 230]], [4, 12, 10, 6, 12, 10, [30, 30, 30]], [5, 20, 5, 5, 21, 5, [176, 146, 76]], [4, 22, 4, 6, 22, 6, [236, 236, 230]]];
+      return bm(11, 23, 11, b, { rust: .6, dirtY: 3, fn }); }
+    case 'bmspanel': { // building controls cabinet: indicator lamps, selector switches, small display, labels; door gone = DIN rails, relays, terminal blocks, a PLC and the wiring loom
+      const CB = [200, 198, 188], b = [[0, 0, 0, 15, 19, 4, CB]];
+      if (lk === 0) { b.push([1, 1, 5, 14, 18, 5, mul(CB, 1.04)], [3, 9, 5, 9, 12, 5, cond >= 3 ? [30, 40, 34] : [20, 50, 34]], [13, 8, 6, 13, 11, 6, [40, 40, 42]]);
+        [[2, [150, 40, 34]], [4, [190, 150, 50]], [6, [60, 120, 70]], [8, [150, 40, 34]], [10, [60, 120, 70]]].forEach(([x, c]) => b.push([x, 15, 5, x, 16, 6, c], [x, 14, 5, x, 14, 5, [236, 236, 230]]));
+        [3, 6, 9].forEach(x => b.push([x, 5, 5, x + 1, 6, 6, [30, 30, 30]], [x, 7, 5, x + 1, 7, 5, [236, 236, 230]])); }
+      else { b.push([1, 1, 1, 14, 18, 4, null], [1, 1, 0, 14, 18, 0, [150, 150, 146]]);
+        for (const y of [4, 9, 14]) { b.push([1, y, 1, 14, y, 1, [170, 170, 166]]); for (let x = 2; x < 14; x++) b.push([x, y - 1, 2, x, y + 1, 3, (x + y) % 4 === 0 ? [236, 236, 226] : [120, 122, 124]]); }
+        b.push([2, 15, 1, 6, 17, 3, [120, 124, 126]], [3, 17, 4, 3, 17, 4, [60, 200, 80]], [7, 10, 3, 7, 10, 3, [60, 200, 80]], [1, 6, 3, 14, 6, 3, [40, 90, 170]], [1, 11, 3, 14, 11, 3, [200, 40, 34]], [9, 0, 4, 9, 6, 5, [40, 90, 170]], [11, 0, 4, 11, 4, 5, [200, 40, 34]]); }
+      const m = bm(16, 20, 7, b, { rust: .2, dirtY: 2 }); return m; }
     // ---- realism pass (2026-12-08): hospital fittings people recognise, and signs of the collapse ----
     case 'tubestation': { // pneumatic tube terminal: send door with a carrier inside, keypad, receiving bin, the tube running up to the ceiling
       const BG = [206, 200, 184], b = [[0, 0, 0, 9, 15, 4, BG], [1, 8, 5, 8, 14, 5, [170, 190, 196], 1], [3, 10, 2, 6, 12, 4, [196, 206, 210]], [3, 9, 2, 6, 9, 4, [60, 90, 160]], [3, 13, 2, 6, 13, 4, [60, 90, 160]],
@@ -1603,4 +1836,17 @@ Object.assign(HOSP_PROPS, { hangtile: { name: 'Ceiling tile hanging down', mount
   barricade: { name: 'Last-stand barricade', mount: 'floor', set: 'stand', looks: ['Piled high', 'Pushed in'] }, dropiv: { name: 'Dropped IV bag', mount: 'floor', set: 'stand', looks: ['Bag', 'Burst'] }, clipspill: { name: 'Dropped clipboard', mount: 'floor', set: 'stand' },
   masks: { name: 'Dropped face masks', mount: 'floor', set: 'stand' }, gloves: { name: 'Dropped gloves', mount: 'floor', set: 'stand' }, evacbag: { name: 'Dropped duffel bag', mount: 'floor', set: 'stand' }, pigeons: { name: 'Pigeons (scatter when you come close)', mount: 'floor', set: 'nature' }, rats: { name: 'Rats (scurry away)', mount: 'floor', set: 'nature' },
   mist: { name: 'Low mist', mount: 'floor', set: 'lightfx', looks: ['Thin', 'Thick'] }, mood: { name: 'Area colour mood', mount: 'floor', set: 'lightfx', looks: ['Cold (morgue)', 'Sickly (wards)', 'Warm (camp)', 'Grim (drained)'] }, wchairtip: { name: 'Tipped wheelchair', mount: 'floor', set: 'stand' } });
+// batch B and C (2026-12-08): radiology, ICU, operating room, plant room. Apocalypse looks only; clean versions later. solid = blocks the cells it stands in.
+Object.assign(HOSP_PROPS, { ctscan: { name: 'CT scanner', mount: 'floor', set: 'rad', solid: true, looks: ['Intact', 'Front cover off', 'Couch snapped'] }, ctconsole: { name: 'CT control desk', mount: 'floor', set: 'rad', solid: true, looks: ['Screens dark', 'Smashed'] },
+  xraytable: { name: 'X-ray table and tube stand', mount: 'floor', set: 'rad', solid: true, looks: ['Tube over the table', 'Tube swung aside'] }, xrayon: { name: 'X-ray in use warning light', mount: 'wall', d: .6, set: 'rad' },
+  apronrack: { name: 'Lead apron rack', mount: 'wall', d: 6, set: 'rad', looks: ['Full', 'Picked over'] },
+  ventilator: { name: 'Ventilator', mount: 'floor', set: 'icu', looks: ['Circuit attached', 'Circuit cut'] }, pumptower: { name: 'IV pole with infusion pumps', mount: 'floor', set: 'icu', looks: ['Bags hanging', 'Bags run dry'] },
+  dialysis: { name: 'Dialysis machine', mount: 'floor', set: 'icu', looks: ['Lines in place', 'Lines torn out'] }, icuboom: { name: 'Ceiling service pendant', mount: 'ceil', set: 'icu', looks: ['Monitor on the shelf', 'Monitor dropped on its cable'] },
+  anesthesia: { name: 'Anaesthesia machine', mount: 'floor', set: 'or', looks: ['Set up', 'Knocked about'] }, backtable: { name: 'Instrument back table', mount: 'floor', set: 'or', solid: true, looks: ['Laid out', 'Swept off'] },
+  mayostand: { name: 'Mayo instrument stand', mount: 'floor', set: 'or', looks: ['Standing', 'Knocked over'] }, kickbucket: { name: 'Kick bucket', mount: 'floor', set: 'or' }, suctionstand: { name: 'Suction canister stand', mount: 'floor', set: 'or' },
+  instrspill: { name: 'Spilled surgical instruments', mount: 'floor', set: 'or' }, cylrack: { name: 'Gas cylinder manifold', mount: 'floor', set: 'plant', solid: true, looks: ['Oxygen', 'Oxygen and nitrous'] },
+  boiler: { name: 'Boiler', mount: 'floor', set: 'plant', solid: true, looks: ['Cold', 'Cladding torn off'] }, ahu: { name: 'Air handling unit', mount: 'floor', set: 'plant', solid: true, looks: ['Doors shut', 'Fan door off'] },
+  pumpset: { name: 'Circulation pump', mount: 'floor', set: 'plant', solid: true, looks: ['Single', 'Duty and standby pair'] }, breaker: { name: 'Distribution board', mount: 'floor', set: 'plant', solid: true, looks: ['Door shut', 'Scavenged for copper'] },
+  transformer: { name: 'Transformer', mount: 'floor', set: 'plant', solid: true }, fueltank: { name: 'Diesel day tank', mount: 'floor', set: 'plant', solid: true }, exptank: { name: 'Expansion vessel', mount: 'floor', set: 'plant', solid: true },
+  bmspanel: { name: 'Building controls panel', mount: 'wall', d: 7, set: 'plant', looks: ['Door shut', 'Door gone, wiring showing'] } });
 Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

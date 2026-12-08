@@ -230,6 +230,32 @@ H.glassRail = () => img((x, y) => { if (y < 5) return noisy(y === 4 ? [104, 106,
 H.elev = (part, open) => { return img((x, y) => { if (x < 4 || x > 59) return noisy([70, 72, 74], 8, r()); if (part === 'high' && y < 10) { if (y > 2 && y < 8 && x > 26 && x < 38) return x % 4 === 0 ? [40, 20, 18] : [24, 22, 22]; return noisy([92, 94, 96], 8, r()); }
   const gap = open ? 12 : 0, cx = 31.5; if (Math.abs(x - cx) < gap) return part === 'low' && y > 58 ? [30, 28, 26] : noisy([14, 14, 16], 4, r());
   if (Math.abs(x - cx) < gap + 1) return [40, 42, 44]; const c = noisy([168, 170, 172], 10, ((x * 13) % 7) / 7); return part === 'low' && y > 60 ? shade(c, .6) : c; }); };
+// ---- plant room (batch C): pipes, fittings and ducts that join up on their own ----
+// painted steel pipe: grey-green enamel, rust blooms where the paint has gone, a darker underside band of grime
+H.pipePaint = (base, rustK = 1) => { const n = vnoise(8), m = vnoise(16); return img((x, y) => { const v = n[y * S + x], w = m[y * S + x]; let c = noisy(base, 10, w);
+  if (v > .74 - .08 * rustK && w > .45) return noisy(v > .82 ? [96, 52, 30] : [132, 74, 40], 18, r()); if (y > 36 && y < 40) c = shade(c, .86); if (y > 24 && y < 27) c = shade(c, 1.08); if (r() < .015) c = shade(c, .7); return c; }); };
+// lagged pipe: canvas-wrapped insulation, painted once, now yellowed and water-stained, a torn patch showing the mineral wool
+H.pipeLag = () => { const n = vnoise(8), m = vnoise(32); return img((x, y) => { const v = n[y * S + x]; let c = noisy([206, 200, 184], 8, m[y * S + x]); if ((x + y) % 9 === 0) c = shade(c, .94);
+  if (v > .7) c = blend(c, [150, 128, 90], (v - .7) * 2.5); if (x % 32 === 0 || x % 32 === 1) c = shade(c, .82); return c; }); }; // a lap seam every 50 cm
+// copper medical gas line: tarnished brown copper going green at the joints
+H.pipeCopper = () => { const n = vnoise(8); return img((x, y) => { const v = n[y * S + x]; let c = noisy([168, 104, 60], 14, v); if (v > .72) c = blend(c, [80, 140, 110], (v - .72) * 2.4); if (y > 30 && y < 33) c = shade(c, 1.15); return c; }); };
+// cast fittings and flanges: dark iron, rust in the recesses, a few bright bolt heads
+H.pipeFit = () => { const n = vnoise(8); return img((x, y) => { const v = n[y * S + x]; let c = noisy([70, 68, 64], 14, v); if (v > .6) c = blend(c, [110, 60, 34], (v - .6) * 1.8); if (x % 16 === 8 && y % 16 === 8) return [150, 146, 136]; return c; }); };
+H.valveRed = () => { const n = vnoise(8); return img((x, y) => { const v = n[y * S + x]; return v > .72 ? noisy([92, 50, 30], 16, r()) : noisy([168, 40, 32], 14, v); }); };
+// pressure gauge: white dial, black ticks round the rim, a needle stuck at zero, a brass bezel, cracked glass
+H.gaugeFace = () => img((x, y) => { const dx = x - 31.5, dy = y - 31.5, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx); if (d > 30) return noisy([150, 120, 60], 12, r()); if (d > 27) return noisy([176, 146, 76], 10, r());
+  if (d > 21 && d < 25 && Math.abs(Math.sin(a * 12)) < .12 && dy < 10) return [30, 30, 30]; const na = -2.3; if (Math.abs(dx * Math.sin(na) - dy * Math.cos(na)) < 1.2 && dx * Math.cos(na) + dy * Math.sin(na) > -3 && d < 22) return [190, 30, 26];
+  if (d < 3) return [30, 30, 30]; if (Math.abs(dx - dy * .4 - 6) < .6 && d < 26) return [170, 176, 176]; return noisy([228, 226, 216], 6, r()); });
+// galvanized hanger rod and strap: threaded rod stripes, zinc gone dull
+H.hanger = () => img((x, y) => noisy((x + y) % 3 === 0 ? [104, 106, 108] : [146, 148, 150], 10, r()));
+// foil-wrapped duct insulation: crinkled aluminium, taped seams, dust settled on top
+H.ductFoil = () => { const n = vnoise(16), m = vnoise(8); return img((x, y) => { const v = n[y * S + x]; let c = noisy([196, 198, 196], 18, v); if (Math.abs(((x * .7 + y * 1.3) % 6) - 3) < .6) c = shade(c, .86);
+  if (x % 32 < 3) c = noisy([214, 212, 200], 8, r()); if (m[y * S + x] > .7) c = blend(c, [140, 130, 110], .35); return c; }); };
+H.foilTape = () => img((x, y) => noisy((x + y * 3) % 7 === 0 ? [176, 176, 170] : [214, 214, 206], 10, r()));
+// duct joint flange (TDC): darker galvanized steel with corner clips
+H.ductFlange = () => { const n = vnoise(8); return img((x, y) => { const v = n[y * S + x]; if ((x < 6 || x > 57) && (y < 6 || y > 57)) return [70, 72, 74]; return noisy([120, 124, 126], 12, v); }); };
+// supply grille: slotted aluminium face, the slots black, dust caked round them
+H.grille = () => img((x, y) => { if (x < 4 || x > 59 || y < 4 || y > 59) return noisy([176, 176, 170], 8, r()); if (y % 6 < 3) return r() < .15 ? [92, 86, 76] : [20, 20, 22]; return noisy([166, 166, 160], 10, r()); });
 export async function buildTextures(load) {
   const layers = [], names = {}; const add = (name, data) => { names[name] = layers.length; layers.push(data); };
   const fromFile = async (name, file) => add(name, await load(file));
@@ -252,6 +278,8 @@ export async function buildTextures(load) {
   add('sealed', H.sealed()); add('rubber', H.rubber()); add('smallTile', H.smallTile()); add('drainTile', H.smallTile(undefined, undefined, true));
   add('dryGreen', H.drywall([164, 186, 166])); add('dryCream', H.drywall([204, 194, 166])); add('dryWhite', H.drywall([206, 204, 196])); add('wallTile', H.wallTile()); add('wainscot', H.wainscot([164, 186, 166]));
   add('extPanel', H.extPanel()); add('glassBlock', H.glassBlock()); add('column', H.column()); add('primer', H.primer()); add('duct', H.duct()); add('tbar', H.tbar());
+  add('pipeSteel', H.pipePaint([124, 136, 126])); add('pipeRed', H.pipePaint([164, 44, 36], 1.4)); add('pipeLag', H.pipeLag()); add('pipeCopper', H.pipeCopper()); add('pipeFit', H.pipeFit()); add('valveRed', H.valveRed()); add('gaugeFace', H.gaugeFace());
+  add('hanger', H.hanger()); add('ductFoil', H.ductFoil()); add('foilTape', H.foilTape()); add('ductFlange', H.ductFlange()); add('grille', H.grille());
   add('ceilBroken', H.ceilBroken(layers[names.ceilTile])); add('roofGravel', H.roofGravel()); add('metalWindow', H.metalWindow()); add('wiredGlass', H.wiredGlass()); add('wiredBroken', H.wiredGlass(true));
   add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('oldRail', H.oldRail()); add('grate', H.grate()); add('trenchX', H.trench(false, layers[names.smallTile])); add('trenchZ', H.trench(true, layers[names.smallTile])); add('boarded', H.boarded()); add('hazardYB', H.hazardYB()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true)); add('partRail', H.partRail()); add('coveBase', H.coveBase()); add('endCap', H.endCap()); add('winFrame', H.winFrame()); add('winSill', H.winSill()); add('winGlass', H.winGlass()); add('winCracked', H.winGlass('cracked')); add('winTaped', H.winGlass('taped')); add('winSmashed', H.winGlass('smashed'));
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
