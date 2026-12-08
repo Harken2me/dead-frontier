@@ -566,12 +566,16 @@ function vbox(nx, ny, nz, boxes, wheels, seed, W) { const S = .1; return voxMesh
 export function vehModel(kind, seed) { const r = k => h3(seed, k, 31); const GL = [70, 84, 90], DK = [36, 34, 32], BMP = [92, 90, 84], HL = [224, 214, 172], TL = [150, 32, 26];
   const W = { rust: .4 + r(1) * .5, dirtY: 6, fade: .18, lowRust: 6, broken: [0, .15, .35, .6][Math.floor(r(2) * 4)], burnt: false };
   let m, sc = CAR_SCALE; const g = new THREE.Group();
-  if (kind === 'van' || kind === 'ambulance') { const amb = kind === 'ambulance', P = amb ? [222, 220, 212] : [[206, 202, 192], [120, 130, 140], [150, 110, 70]][Math.floor(r(3) * 3)], NZ = 50;
+  if (kind === 'van' || kind === 'ambulance' || kind === 'ambopen') { const open = kind === 'ambopen', amb = kind === 'ambulance' || open, P = amb ? [222, 220, 212] : [[206, 202, 192], [120, 130, 140], [150, 110, 70]][Math.floor(r(3) * 3)], NZ = 50;
     const b = [[1, 2, 2, 18, amb ? 21 : 19, amb ? 33 : 40, P], [1, 2, amb ? 34 : 41, 18, 11, 47, P], [2, 12, amb ? 34 : 41, 17, 18, amb ? 38 : 41, P], [2, 12, amb ? 39 : 41, 17, 17, 41, GL, 1],
       [1, 12, amb ? 35 : 34, 1, 17, amb ? 38 : 39, GL, 1], [18, 12, amb ? 35 : 34, 18, 17, amb ? 38 : 39, GL, 1], [1, 3, 1, 18, 4, 1, BMP], [1, 3, 48, 18, 4, 48, BMP], [2, 8, 47, 4, 9, 47, HL, 2], [15, 8, 47, 17, 9, 47, HL, 2], [7, 4, 47, 12, 7, 47, DK],
       [2, 9, 2, 3, 12, 2, TL, 2], [16, 9, 2, 17, 12, 2, TL, 2], [9, 3, 2, 10, amb ? 20 : 18, 2, mul(P, .7)], [1, 3, 22, 1, amb ? 18 : 16, 22, mul(P, .7)], [18, 3, 22, 18, amb ? 18 : 16, 22, mul(P, .7)]];
     if (amb) { const R = [170, 36, 30]; b.push([1, 10, 2, 1, 11, 47, R], [18, 10, 2, 18, 11, 47, R], [1, 13, 15, 1, 19, 17, R], [1, 15, 13, 1, 17, 19, R], [18, 13, 15, 18, 19, 17, R], [18, 15, 13, 18, 17, 19, R], [4, 19, 35, 15, 19, 37, [60, 60, 64]], [5, 20, 35, 8, 20, 37, [200, 40, 30], 2], [11, 20, 35, 14, 20, 37, [40, 70, 200], 2], [2, 9, 2, 17, 9, 2, R]); }
     else if (r(4) < .5) b.push([1, 9, 4, 1, 14, 30, [170, 60, 40]], [18, 9, 4, 18, 14, 30, [170, 60, 40]]);
+    if (open) { const IN = [176, 178, 172], R = [170, 36, 30]; // back doors swung right round against the sides; a hollow, looted patient bay
+      b.push([2, 4, 2, 17, 20, 32, null], [2, 3, 2, 17, 4, 32, [74, 74, 72]], [2, 21, 2, 17, 21, 32, IN], [2, 5, 33, 17, 20, 33, IN], [2, 5, 5, 3, 19, 31, mul(IN, .92)], [16, 5, 5, 17, 19, 31, mul(IN, .92)],
+        [2, 12, 8, 4, 12, 28, [150, 150, 146]], [15, 12, 8, 17, 12, 28, [150, 150, 146]], [7, 5, 8, 12, 6, 26, [60, 60, 62]], [7, 7, 9, 12, 7, 25, [184, 176, 160]], [9, 5, 18, 11, 7, 20, [96, 26, 22]], [14, 5, 24, 16, 8, 27, [196, 40, 34]],
+        [0, 4, 2, 0, 20, 10, P], [0, 10, 2, 0, 11, 10, R], [0, 13, 4, 0, 18, 8, GL, 1], [19, 4, 2, 19, 20, 10, P], [19, 10, 2, 19, 11, 10, R], [19, 13, 4, 19, 18, 8, GL, 1]); }
     m = vbox(20, 23, NZ, b, [[11, 3.3, 3.4, 0, 2], [11, 3.3, 3.4, 17, 19], [39, 3.3, 3.4, 0, 2], [39, 3.3, 3.4, 17, 19]], seed, W); g.userData.lightBarY = 2.2; }
   else if (kind === 'suv') { const P = [[40, 44, 48], [120, 30, 28], [180, 178, 170], [60, 80, 60]][Math.floor(r(3) * 4)], b = [[1, 3, 2, 18, 10, 46, P], [2, 11, 6, 17, 17, 36, P], [2, 12, 7, 17, 16, 35, GL, 1], [1, 12, 8, 1, 16, 34, GL, 1], [18, 12, 8, 18, 16, 34, GL, 1], [1, 11, 21, 1, 17, 22, P], [18, 11, 21, 18, 17, 22, P], [1, 11, 28, 1, 17, 29, P], [18, 11, 28, 18, 17, 29, P],
       [2, 17, 8, 17, 17, 34, P], [3, 18, 10, 4, 18, 32, DK], [15, 18, 10, 16, 18, 32, DK], [1, 3, 1, 18, 5, 1, BMP], [1, 3, 47, 18, 5, 47, BMP], [2, 8, 46, 4, 9, 46, HL, 2], [15, 8, 46, 17, 9, 46, HL, 2], [6, 5, 46, 13, 8, 46, DK], [2, 8, 2, 3, 10, 2, TL, 2], [16, 8, 2, 17, 10, 2, TL, 2], [7, 6, 1, 12, 9, 1, [140, 140, 136]], [1, 3, 2, 18, 4, 46, DK]];
@@ -586,7 +590,7 @@ export function vehModel(kind, seed) { const r = k => h3(seed, k, 31); const GL 
   else if (kind === 'cardoor' || kind === 'hood' || kind === 'bumper') { const P = [[150, 40, 34], [60, 80, 110], [180, 176, 166], [110, 120, 70]][Math.floor(r(3) * 4)];
     const b = kind === 'cardoor' ? [[0, 0, 0, 9, 0, 11, P], [1, 1, 1, 8, 1, 10, mul(P, .9)], [1, 1, 6, 8, 1, 10, GL, 1], [4, 1, 3, 5, 1, 3, [150, 146, 136]]] : kind === 'hood' ? [[0, 0, 0, 17, 0, 12, P], [1, 1, 1, 16, 1, 11, mul(P, .92)]] : [[0, 0, 0, 17, 1, 1, BMP], [0, 0, 2, 1, 1, 2, BMP], [16, 0, 2, 17, 1, 2, BMP]];
     m = vbox(18, 2, 13, b, [], seed, { ...W, rust: 1.2 }); sc = 1.4; }
-  g.add(m); const outer = new THREE.Group(); outer.add(g); outer.scale.setScalar(sc); outer.userData.lightBarY = (kind === 'ambulance' ? 2.15 : 0); return outer; }
+  g.add(m); const outer = new THREE.Group(); outer.add(g); outer.scale.setScalar(sc); outer.userData.lightBarY = (kind === 'ambulance' || kind === 'ambopen' ? 2.15 : 0); return outer; }
 const CHR = () => [176, 178, 176];
 
 // ================= LIGHT FIXTURES =================
@@ -1047,11 +1051,53 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft']);
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft', 'xray', 'instrack', 'soap', 'crt', 'archive', 'aed', 'ctrack', 'cctv', 'cctvmon', 'generator', 'wheelstop', 'psign']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
   if (type === 'shaft') return lightShaft({ v: lk }, seed);
+  const P_DK = [36, 34, 32], BEIGE = [196, 186, 160];
+  switch (type) {
+    case 'xray': { // wall lightbox with two films clipped on (a chest and a skull); power's out so it's dark unless repaired
+      const lit = cond <= 1, b = [[0, 0, 0, 19, 13, 1, [190, 188, 180]], [1, 1, 2, 18, 12, 2, lit ? [226, 232, 236] : [150, 156, 160], lit ? 2 : 0]];
+      const film = (x0, skull) => { b.push([x0, 2, 3, x0 + 7, 11, 3, [24, 28, 32]]); if (skull) { for (let y = 4; y <= 9; y++) for (let x = x0 + 1; x <= x0 + 6; x++) if (Math.hypot(x - x0 - 3.5, y - 6.8) < 2.9) b.push([x, y, 3, x, y, 3, [170, 176, 180]]); b.push([x0 + 2, 6, 3, x0 + 2, 6, 3, [24, 28, 32]], [x0 + 5, 6, 3, x0 + 5, 6, 3, [24, 28, 32]], [x0 + 3, 3, 3, x0 + 4, 4, 3, [150, 156, 160]]); }
+        else { b.push([x0 + 3, 3, 3, x0 + 4, 10, 3, [150, 156, 160]]); for (let y = 4; y <= 9; y += 1) b.push([x0 + 1, y, 3, x0 + 2, y, 3, y % 2 ? [120, 126, 130] : [24, 28, 32]], [x0 + 5, y, 3, x0 + 6, y, 3, y % 2 ? [120, 126, 130] : [24, 28, 32]]); }
+        b.push([x0 + 3, 11, 3, x0 + 4, 12, 4, [150, 150, 146]]); };
+      film(2, false); if (r(1) < .7 || cond < 3) film(10, true); if (cond >= 4) b.push([10, 2, 3, 17, 7, 3, null], [3, 1, 2, 6, 4, 2, null]); return bm(20, 14, 5, b, { rust: .2 }); }
+    case 'instrack': { // wall rail with hanging hooks: a saw, shears, forceps, a mallet and an apron
+      const b = [[0, 10, 0, 23, 11, 1, ST]], T = [[2, [150, 152, 150], 4], [6, [170, 172, 170], 5], [10, [120, 90, 60], 4], [14, [176, 178, 176], 6], [19, [200, 196, 180], 8]];
+      for (const [x, c, l] of T) { if (cond >= 4 && r(x) < .45) continue; b.push([x, 9, 1, x, 9, 2, [60, 60, 62]], [x, 9 - l, 2, x + (l > 6 ? 3 : 1), 8, 2, c]); } return bm(24, 12, 3, b, { rust: .5 }); }
+    case 'soap': { const b = [[0, 0, 0, 4, 7, 2, [222, 222, 216]], [1, 1, 3, 3, 5, 3, cond >= 3 ? [120, 130, 120] : [170, 210, 190]], [1, 0, 2, 3, 0, 3, [190, 190, 184]], [2, -1, 3, 2, 0, 3, [210, 210, 204]]];
+      if (cond >= 4) b.push([1, 4, 3, 3, 7, 3, null]); return bm(5, 8, 4, b.map(q => [q[0], q[1] + 1, ...q.slice(2)]), { rust: 0, dirtY: 2 }); }
+    case 'crt': { // beige CRT monitor with a deep back, on a desk; damaged = cracked, wrecked = screen kicked in
+      const b = [[0, 0, 2, 11, 1, 9, BEIGE], [1, 2, 0, 10, 10, 2, BEIGE], [2, 3, 3, 9, 9, 11, mul(BEIGE, .94)], [3, 4, 12, 8, 8, 13, mul(BEIGE, .9)], [2, 3, 0, 9, 9, 0, [26, 30, 30]], [9, 1, 0, 9, 1, 0, [60, 160, 80]], [0, 2, 0, 0, 10, 2, mul(BEIGE, .85)], [11, 2, 0, 11, 10, 2, mul(BEIGE, .85)], [0, 10, 0, 11, 10, 2, mul(BEIGE, .9)]];
+      if (cond >= 3) b.push([4, 5, 0, 4, 8, 0, [140, 150, 150]], [5, 6, 0, 7, 6, 0, [140, 150, 150]]); if (cond >= 4) b.push([3, 4, 0, 8, 8, 1, null], [4, 5, 2, 7, 7, 2, [20, 20, 20]]); return bm(12, 11, 14, b.map(q => [q[0], q[1], 13 - q[5], q[3], q[4], 13 - q[2], ...q.slice(6)]), { rust: 0 }); }
+    case 'archive': { // a stack of archive boxes with handholds and scrawled labels, one slumped and split
+      const K = [184, 156, 112], b = [], box = (x, y, z, w2, h2, d2, sag) => { b.push([x, y, z, x + w2, y + h2, z + d2, K], [x, y + h2, z, x + w2, y + h2, z + d2, mul(K, .92)], [x + 2, y + h2 - 2, z - 0, x + 4, y + h2 - 1, z, [60, 48, 36]], [x + w2 - 5, y + 2, z, x + w2 - 2, y + 4, z, [230, 226, 214]], [x + w2 - 4, y + 3, z, x + w2 - 3, y + 3, z, [40, 40, 60]]); if (sag) b.push([x + 1, y + h2, z + 1, x + w2 - 1, y + h2, z + d2 - 1, mul(K, .7)]); };
+      box(0, 0, 0, 10, 7, 7, false); box(11, 0, 0, 10, 7, 7, cond >= 3); box(0, 8, 0, 10, 7, 7, false); if (r(2) < .6) box(5, 16, 1, 10, 7, 7, cond >= 4); if (cond >= 4) b.push([16, 0, 8, 20, 0, 12, [230, 226, 214]], [12, 0, 9, 14, 0, 13, [220, 214, 196]]); const m = bm(22, 24, 14, b, { rust: 0, dirtY: 3 }); m.scale.setScalar(.62); return m; }
+    case 'aed': { const G2 = [40, 150, 80], b = [[0, 0, 0, 9, 11, 2, [226, 224, 218]], [1, 1, 3, 8, 10, 3, [120, 150, 140], 1], [2, 2, 2, 7, 7, 2, G2], [3, 4, 2, 6, 5, 2, [230, 230, 224]], [4, 3, 2, 5, 6, 2, [230, 230, 224]], [1, 9, 3, 8, 10, 3, [30, 120, 60]], [7, 5, 3, 7, 6, 4, [150, 150, 146]]];
+      if (cond >= 3) b.push([2, 2, 2, 7, 7, 2, [40, 42, 40]]); if (cond >= 4) b.push([1, 1, 3, 8, 10, 3, null]); return bm(10, 12, 5, b, { rust: 0 }); }
+    case 'ctrack': { // ceiling curtain track (2 m) with gliders; damaged = the curtain hangs from half of it, wrecked = track bent down
+      const b = [[0, 3, 0, 31, 4, 1, [200, 200, 196]]]; for (let x = 2; x < 31; x += 3) b.push([x, 2, 0, x, 2, 1, [150, 150, 146]]); if (cond >= 3) { const C = [132, 170, 150]; for (let x = 1; x < 14; x++) b.push([x, -22, 0, x, 1, 0, x % 2 ? C : mul(C, .86)]); }
+      const m = bm(32, 27, 2, b.map(q => [q[0], q[1] + 22, ...q.slice(2)]), { rust: .1 }); m.position.y = -27 / 16; if (cond >= 4) { const g = new THREE.Group(); const piv = new THREE.Group(); piv.position.x = -1; m.position.x = 1; piv.add(m); piv.rotation.z = .3; g.add(piv); return g; } return m; }
+    case 'cctv': { // security camera on a wall arm, aimed down; wrecked = hanging by its cable, lens smashed
+      const b = [[0, 0, 0, 3, 4, 0, [196, 194, 186]], [1, 2, 1, 2, 3, 4, [160, 160, 156]], [0, 1, 5, 3, 4, 12, [214, 212, 204]], [0, 4, 4, 3, 4, 13, [180, 178, 172]], [1, 2, 13, 2, 3, 13, cond >= 4 ? [60, 60, 60] : [20, 20, 26]], [3, 3, 6, 3, 3, 6, cond >= 3 ? [40, 40, 40] : [200, 30, 20], cond >= 3 ? 0 : 2]];
+      const m = bm(4, 5, 14, b, { rust: .3 }); if (cond >= 4) { m.rotation.x = 1.1; m.position.y = -.25; } else m.rotation.x = .3; return m; }
+    case 'cctvmon': { // security desk monitor bank: 2 x 2 small CRTs on a steel shelf, all dead
+      const b = [[0, 0, 0, 23, 1, 9, [80, 82, 82]], [0, 13, 0, 23, 13, 9, [80, 82, 82]], [0, 0, 0, 0, 25, 1, [80, 82, 82]], [23, 0, 0, 23, 25, 1, [80, 82, 82]]];
+      for (const [x, y] of [[1, 2], [12, 2], [1, 14], [12, 14]]) { b.push([x, y, 0, x + 10, y + 9, 8, [52, 54, 54]], [x + 1, y + 1, 9, x + 9, y + 8, 9, [20, 24, 24]]); if (cond >= 3 && r(x + y) < .5) b.push([x + 3, y + 3, 9, x + 6, y + 5, 9, [120, 130, 130]]); }
+      if (cond >= 4) b.push([12, 14, 0, 22, 23, 9, null]); const m = bm(24, 26, 10, b, { rust: .2, dirtY: 4 }); m.scale.setScalar(.55); return m; }
+    case 'generator': { // portable diesel generator on a wheeled frame: tank, engine, control panel, exhaust; wrecked = panel ripped, fuel leak
+      const Y = [196, 150, 40], b = [[0, 0, 0, 1, 14, 15, P_DK], [26, 0, 0, 27, 14, 15, P_DK], [0, 14, 0, 27, 15, 1, P_DK], [0, 14, 14, 27, 15, 15, P_DK], [0, 0, 0, 27, 1, 1, P_DK], [0, 0, 14, 27, 1, 15, P_DK],
+        [2, 9, 2, 25, 13, 13, Y], [3, 13, 3, 6, 14, 5, [40, 40, 40]], [2, 2, 2, 14, 8, 13, [70, 70, 72]], [15, 2, 2, 25, 8, 13, [90, 92, 90]], [16, 3, 14, 24, 7, 14, [44, 44, 46]], [17, 4, 15, 18, 5, 15, [200, 30, 20]], [20, 4, 15, 21, 5, 15, [150, 150, 146]], [23, 4, 15, 23, 6, 15, [220, 220, 210]],
+        [4, 2, 1, 12, 7, 1, [56, 56, 58]], [-1, 10, 6, 0, 16, 7, [60, 60, 62]], [0, -2, 1, 2, 0, 3, [30, 30, 30]], [0, -2, 12, 2, 0, 14, [30, 30, 30]]];
+      if (cond >= 4) b.push([16, 3, 14, 24, 7, 14, null], [18, 4, 15, 22, 6, 15, [190, 60, 40]], [4, 0, 16, 12, 0, 20, [40, 34, 30]]);
+      const m = bm(29, 19, 21, b.map(q => [q[0] + 1, q[1] + 2, ...q.slice(2)]), { rust: cond >= 4 ? .7 : .35, dirtY: 6 }); m.scale.setScalar(.7); return m; }
+    case 'wheelstop': { const C = [176, 172, 160], b = [[0, 0, 0, 27, 2, 3, C], [0, 3, 1, 27, 3, 2, mul(C, 1.05)], [6, 0, 0, 7, 3, 3, [214, 170, 40]], [20, 0, 0, 21, 3, 3, [214, 170, 40]]]; if (cond >= 3) b.push([12, 2, 0, 15, 3, 1, null]); if (cond >= 4) b.push([0, 0, 0, 4, 3, 3, null]); return bm(28, 4, 4, b, { rust: 0, dirtY: 2 }); }
+    case 'psign': { // parking sign: blue P plate on a galvanised post; wrecked = bent over
+      const POLE = [150, 152, 150], b = [[3, 0, 2, 4, 36, 3, POLE], [0, 36, 3, 7, 44, 3, [44, 80, 150]], [1, 37, 4, 6, 43, 4, [44, 80, 150]], [2, 38, 4, 2, 42, 4, [236, 234, 228]], [3, 42, 4, 4, 42, 4, [236, 234, 228]], [5, 40, 4, 5, 41, 4, [236, 234, 228]], [3, 40, 4, 4, 40, 4, [236, 234, 228]]];
+      const m = bm(8, 45, 6, b, { rust: .4 }); if (cond >= 4) { const g = new THREE.Group(); m.rotation.z = .5; m.position.x = .4; g.add(m); return g; } return m; } }
+
   switch (type) {
     case 'blinds': { const S = [214, 206, 186], S2 = mul(S, .86), RAIL = [196, 190, 172], b = [[0, 19, 0, 15, 20, 1, RAIL]];
       if (lk === 0) { for (let y = 1; y < 19; y++) b.push([0, y, 0, 15, y, 0, y % 2 ? S : S2], [0, y, 1, 15, y, 1, y % 2 ? S2 : mul(S, .76)]); b.push([0, 0, 0, 15, 0, 1, RAIL]); }
@@ -1219,4 +1265,7 @@ export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v ===
       ${sl ? 'a *= .25 + .75 * step(.45, fract(vU.y * ' + ((z1 - z0) * 5.5 / s).toFixed(2) + '));' : ''}
       gl_FragColor = vec4(${h3(seed, 9, 51) < .7 ? 'vec3(1., .82, .58)' : 'vec3(.9, .93, 1.)'} * a * uDay, 1.); }` });
   const pool = new THREE.Mesh(pg, pm); pool.castShadow = pool.receiveShadow = false; pool.renderOrder = 2; grp.add(pool); grp.userData.shaft = true; return grp; }
+Object.assign(HOSP_PROPS, { xray: { name: 'X-ray lightbox', mount: 'wall', d: 5 }, instrack: { name: 'Instrument rack', mount: 'wall', d: 3 }, soap: { name: 'Soap dispenser', mount: 'wall', d: 4 }, crt: { name: 'Old CRT computer', mount: 'surface' },
+  archive: { name: 'Archive boxes', mount: 'floor' }, aed: { name: 'AED defibrillator cabinet', mount: 'wall', d: 5 }, ctrack: { name: 'Ceiling curtain track', mount: 'ceil' }, cctv: { name: 'Security camera', mount: 'wall', d: 14 },
+  cctvmon: { name: 'CCTV monitor bank', mount: 'surface' }, generator: { name: 'Diesel generator', mount: 'floor', set: 'outside' }, wheelstop: { name: 'Parking wheel stop', mount: 'floor', set: 'outside' }, psign: { name: 'Parking sign (P)', mount: 'floor', set: 'outside' } });
 Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

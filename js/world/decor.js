@@ -97,6 +97,8 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
   else if (kind === 'helipad') { g.lineWidth = 9; g.strokeStyle = '#d8b032'; g.beginPath(); g.arc(w / 2, h / 2, 54, 0, 6.28); g.stroke(); g.fillStyle = '#e4e0d4'; g.fillRect(36, 30, 12, 68); g.fillRect(80, 30, 12, 68); g.fillRect(48, 58, 32, 12); paintWear(g, w, h, .5); }
   else if (kind === 'arrow') { g.fillStyle = '#e4e0d4'; g.fillRect(54, 46, 20, 76); g.beginPath(); g.moveTo(30, 50); g.lineTo(64, 6); g.lineTo(98, 50); g.closePath(); g.fill(); paintWear(g, w, h, .45); }
   else if (kind === 'hatch') { g.strokeStyle = '#d8b032'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.save(); g.beginPath(); g.rect(6, 6, w - 12, h - 12); g.clip(); g.lineWidth = 7; for (let x = -h; x < w; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); } g.restore(); paintWear(g, w, h, .5); }
+  else if (kind === 'pbay') { g.fillStyle = '#e4e0d4'; g.fillRect(4, 0, 8, h); g.fillRect(w - 12, 0, 8, h); g.fillRect(4, h - 10, w - 8, 6); paintWear(g, w, h, .55); }
+  else if (kind === 'pdisabled') { g.fillStyle = '#3a5a9a'; g.fillRect(20, 20, w - 40, h - 40); g.fillStyle = '#e4e0d4'; g.beginPath(); g.arc(64, 40, 8, 0, 6.28); g.fill(); g.fillRect(58, 50, 12, 28); g.fillRect(58, 72, 30, 10); g.lineWidth = 7; g.strokeStyle = '#e4e0d4'; g.beginPath(); g.arc(60, 86, 18, .3, 3.6); g.stroke(); paintWear(g, w, h, .6); }
   else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
   else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
     g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
@@ -128,7 +130,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
