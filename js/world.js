@@ -76,6 +76,8 @@ shaped('ladder', 'ladder', 'ladder', { solid: false, hard: 1.5, label: 'Steel la
 shaped('spandrel', 'pane', 'spandrel', { hard: 1, label: 'Curtain wall panel', wl: 1, hosp: true }); shaped('glassRail', 'grail', 'glassRail', { hard: 1.5, label: 'Glass balcony railing', cutout: true, wl: 1, hosp: true });
 shaped('obsWindow', 'pane', 'obsWindow', { hard: .6, label: 'Observation window', cutout: true, wl: 1, hosp: true }); shaped('obsWindowBroken', 'pane', 'obsBroken', { hard: .4, label: 'Observation window, smashed', cutout: true, wl: 2, hosp: true });
 shaped('vinylSlab', 'slab', floorTex('vinylWhite'), { hard: 2, label: 'Vinyl tile slab', wl: 2, hosp: true }); shaped('terrazzoStair', 'stair', floorTex('terrazzo'), { hard: 3, label: 'Terrazzo stairs', wl: 2, hosp: true });
+// polished floors: top faces carry a sheen level 1..4 (packed into the wear attribute as shine * 8); wear and patchy grime dull it in the shader
+for (const [n, sh] of [['vinylWhite', 3], ['vinylFleck', 3], ['terrazzo', 4], ['sealedConcrete', 2], ['rubberFloor', 1], ['morgueTile', 3], ['floorDrain', 3], ['vinylSlab', 3], ['terrazzoStair', 4]]) if (B[n]) DEF[B[n]].shine = sh;
 shaped('drywallPanel', 'pane', { all: 'dryGreen' }, { hard: 1, label: 'Drywall partition, pale green', wl: 2, hosp: true }); shaped('tilePanel', 'panel', 'wallTile', { hard: 1, label: 'Wall tile facing', wl: 2, hosp: true });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
@@ -499,7 +501,7 @@ export function buildChunk(cx, cz) {
         let tu, tv; const wx = Q[0] - x, wy = Q[1] - y, wz = Q[2] - z;
         if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = wy; } else { tu = f.s > 0 ? wx : 1 - wx; tv = wy; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
-        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv);
+        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
         const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -516,7 +518,7 @@ function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id)
     for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
       T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;
       if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy); }
-      T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv); T.o.push(-1); T.dc.push(-1); }
+      T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 function addPlant(T, x, y, z) {
   const ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = L['plant' + k];

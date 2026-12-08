@@ -1006,10 +1006,11 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases']);
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
+  if (type === 'shaft') return lightShaft({ v: lk }, seed);
   switch (type) {
     case 'blinds': { const S = [214, 206, 186], S2 = mul(S, .86), RAIL = [196, 190, 172], b = [[0, 19, 0, 15, 20, 1, RAIL]];
       if (lk === 0) { for (let y = 1; y < 19; y++) b.push([0, y, 0, 15, y, 0, y % 2 ? S : S2], [0, y, 1, 15, y, 1, y % 2 ? S2 : mul(S, .76)]); b.push([0, 0, 0, 15, 0, 1, RAIL]); }
@@ -1129,3 +1130,38 @@ function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = 
   const m = boxModel(pw, ph + drop + 1, 1, b, seed, { rust: .3, cond }); g.add(m);
   for (const sd of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7 })); f.position.set(0, ph / 32, sd * (1 / 32 + .003)); if (sd < 0) f.rotation.y = Math.PI; g.add(f); }
   const tilt = cond >= 3 && h3(seed, 9, 37) < .5; g.children.forEach(q => q.position.y -= (ph + drop + 1) / 16); if (tilt) { g.rotation.z = .18; } const outer = new THREE.Group(); outer.add(g); return outer; }
+
+// ---- light shafts: soft beams of daylight with drifting dust, slanting in from a window to the floor. Additive, no shadows,
+// they fade out at night and in rain (SHAFT_U.uDay, set by the day cycle). Back face at local z = 0 (the window), beam runs out along +z.
+export const SHAFT_U = { uDay: { value: 1 }, uTime: { value: 0 } };
+const SHAFT_LOOKS = [[1.0, 1.4, 2.6, 0], [.55, 1.2, 2.4, 0], [1.0, 1.4, 2.6, 1], [2.0, 1.4, 3.2, 0]]; // width, window height, reach to floor, slatted
+function shaftMat(sl, warm, reach, hw) {
+  return new THREE.ShaderMaterial({ uniforms: SHAFT_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying vec3 vP, vW; void main(){ vP = position; vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float uDay, uTime; varying vec3 vP, vW;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
+      void main(){ float t = clamp(vP.z / ${reach.toFixed(3)}, 0., 1.), across = abs(vP.x) / ${hw.toFixed(3)};
+        float a = (1. - smoothstep(.5, 1., across)) * smoothstep(0., .1, t) * (1. - smoothstep(.55, 1., t) * .7) * .2;
+        ${sl ? 'a *= .3 + .7 * step(.45, fract((vP.y + vP.z * .96) * 5.5));' : ''}
+        vec3 q = floor(vec3(vW.x * 24., vW.y * 24. - uTime * .5, vW.z * 24.)); float d = step(.997, h(q)) * (.5 + .5 * sin(uTime * 2. + h(q + 3.) * 30.)) * (1. - smoothstep(.7, 1., across));
+        gl_FragColor = vec4(${warm ? 'vec3(1., .84, .6)' : 'vec3(.9, .93, 1.)'} * (a + d * .45) * uDay, 1.); }` }); }
+export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v === undefined || o.v === null ? Math.floor(h3(seed, 5, 51) * n) : ((o.v % n) + n) % n;
+  const [w, wh, reach, sl] = SHAFT_LOOKS[lk], top = 2.5, bot = top - wh, hw = w / 2; // window from bot..top on the wall; beam lands on the floor out to `reach`
+  const fall = top, P = [], I = []; // the slant: every point moves out by reach * (its drop) / top as it falls
+  const pt = (x, y, z) => { P.push(x, y, z); return P.length / 3 - 1; };
+  // a slanted prism: window rectangle at z = 0, its sun-cast footprint on the floor, plus side and top/bottom faces
+  const s = reach / fall, w0 = [pt(-hw, bot, 0), pt(hw, bot, 0), pt(hw, top, 0), pt(-hw, top, 0)], f = [pt(-hw, 0, bot * s), pt(hw, 0, bot * s), pt(hw, 0, top * s), pt(-hw, 0, top * s)];
+  const quad = (a, b, c, d) => I.push(a, b, c, a, c, d); quad(w0[0], w0[1], f[1], f[0]); quad(w0[3], w0[2], f[2], f[3]); quad(w0[0], w0[3], f[3], f[0]); quad(w0[1], w0[2], f[2], f[1]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+  const mat = shaftMat(sl, h3(seed, 9, 51) < .7, top * s, hw);
+  mat.fragmentShader = mat.fragmentShader.replace('S_REACH', (top * s).toFixed(3)).replace('S_HALF', hw.toFixed(3));
+  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = false; m.renderOrder = 3; m.userData.noRay = true; const grp = new THREE.Group(); grp.add(m);
+  // the warm pool where the beam lands on the floor, soft edged, with the slat stripes when it comes through blinds
+  const z0 = bot * s, z1 = top * s, pg = new THREE.PlaneGeometry(w, z1 - z0); pg.rotateX(-Math.PI / 2); pg.translate(0, .012, (z0 + z1) / 2);
+  const pm = new THREE.ShaderMaterial({ uniforms: SHAFT_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
+    vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uDay; varying vec2 vU; void main(){ vec2 e = min(vU, 1. - vU); float a = smoothstep(0., .18, e.x) * smoothstep(0., .14, e.y) * .3;
+      ${sl ? 'a *= .25 + .75 * step(.45, fract(vU.y * ' + ((z1 - z0) * 5.5 / s).toFixed(2) + '));' : ''}
+      gl_FragColor = vec4(${h3(seed, 9, 51) < .7 ? 'vec3(1., .82, .58)' : 'vec3(.9, .93, 1.)'} * a * uDay, 1.); }` });
+  const pool = new THREE.Mesh(pg, pm); pool.castShadow = pool.receiveShadow = false; pool.renderOrder = 2; grp.add(pool); grp.userData.shaft = true; return grp; }
+Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

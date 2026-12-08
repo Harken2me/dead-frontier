@@ -126,17 +126,17 @@ const WEAR_GLSL = `
     return col; }`;
 
 // ---------- world material (texture array + overlays + paint) ----------
-const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 } };
+const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 }, uAmb: { value: 1 } };
 function worldMat(cutout) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, side: cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: cutout ? .5 : 0, transparent: false });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr; varying vec3 vW, vNw; uniform float uTime;`)
+      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw; uniform float uTime;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = aW; vNw = normal; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
+      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
       if (aS > .5) { float sw = sin(uTime * 1.8 + wp0.x * .7 + wp0.z * .5) * .08; transformed.x += sw; transformed.z += sw * .6; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uT, uOv, uDec; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr; varying vec3 vW, vNw;
+      uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
       ${WEAR_GLSL}`)
@@ -152,8 +152,14 @@ function worldMat(cutout) {
         tc.rgb *= 1. - streak - spl; float moss = (1. - smoothstep(${GY + 1}., ${(GY + 1.7).toFixed(1)}, vW.y)) * smoothstep(.5, .8, nn(vec2(cw * 1.7, vW.y * 2.5) + 7.)); tc.rgb = mix(tc.rgb, vec3(.2, .23, .1), moss * .7); }
       if (vWr > .5) tc.rgb = wearCol(tc.rgb, vW, vNw, vWr);
       diffuseColor.rgb *= tc.rgb;`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      // polished floors (DEF.shine): a soft sheen that catches window light and lamps, duller and patchier the more worn
+      if (vSh > .5 && vNw.y > .5) { float pol = nn(vW.xz * .8 + 31.) * .6 + nn(vW.xz * 3.1) * .4; float r = .2 + vWr * .1 + smoothstep(.35, .85, pol) * (.16 + vWr * .07); roughnessFactor = clamp(mix(roughnessFactor, r, vSh / 4.), .2, .95); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * vE;`);
+      totalEmissiveRadiance += diffuseColor.rgb * vE;
+      // polished floors: a faint sky-coloured gloss at grazing angles, as if the floor reflected the room (fades with wear and at night)
+      if (vSh > .5 && vNw.y > .5) { vec3 vd = normalize(cameraPosition - vW); float fr = pow(1. - clamp(vd.y, 0., 1.), 4.); float gl = vSh / 4. * clamp(1.15 - vWr * .22, .2, 1.) * (.55 + .45 * nn(vW.xz * .8 + 31.));
+        totalEmissiveRadiance += vec3(.72, .76, .8) * fr * gl * .16 * uAmb; }`);
   };
   return m;
 }
