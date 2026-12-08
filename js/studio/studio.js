@@ -23,7 +23,9 @@ import { sfx } from '../core/audio.js';
 import { aim, eyeV, dirV } from '../game/interact.js';
 import { markDirty, scene } from '../core/render.js';
 import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES } from '../world/decor.js';
-import { LIGHT_KINDS, doorModel, HOSP_DOORS } from '../props.js';
+import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp } from '../props.js';
+import { furnAt, openActions } from '../world/furniture.js';
+import { makeZombie, zombies } from '../game/zombies.js';
 import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
 import { setBlock } from '../game/interact.js';
 import { cur } from '../game/inventory.js';
@@ -100,7 +102,7 @@ $('studioClose').onclick = () => $('studioOv').classList.remove('show');
 
 // ---------- inside a project ----------
 let lastSave = 0, saving = false;
-export async function saveProject(quiet) { if (!STUDIO || saving) return false; saving = true; let ok = false;
+export async function saveProject(quiet) { if (!STUDIO || saving || state.playtest) return false; saving = true; let ok = false;
   try { const tpl = TW.capture([0, 0, 0, Wd.W - 1, Wd.H - 1, Wd.D - 1], { id: 'proj_' + slug(STUDIO.name), name: STUDIO.name, category: 'studio_project', spawns: false }); tpl.ground = Wd.GY;
     const data = { tpl, player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch }, set: { clock: state.clock, freeze: !!state.timeFrozen, fly: !!state.fly, noclip: !!state.noclip, speed: state.flySpeed, enemies: !!state.enemies }, slots: slots.map(s => s ? [R.itemToName(s.k), s.n] : null), t: Date.now() };
     await putData(STUDIO.id, data); const L = listProjects(), p = L.find(q => q.id === STUDIO.id); if (p) { p.t = data.t; p.bytes = JSON.stringify(tpl).length; saveList(L); }
@@ -121,16 +123,17 @@ export async function studioBoot() { state.studio = true; state.enemies = false;
   hooks.startGame(); toast(isTouch ? 'Developer Studio · ☰ opens the library and tools' : 'Developer Studio · B library · G fly · N noclip · ☰ tools'); }
 
 // studio bar: name, position, quick toggles
-function drawStudioBar() { $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
+function drawStudioBar() { $('stPlay').textContent = playtesting() ? 'Stop test' : 'Play'; $('stPlay').classList.toggle('on', playtesting()); $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
 export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip = false; P.vel.set(0, 0, 0); drawStudioBar(); toast(v ? 'Flying · Space up, C down' : 'Walking'); }
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; updatePreview(); BT.buildTick(); BT.trackMaterial(); P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0;
+export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); BT.buildTick(); BT.trackMaterial();
+  if (state.playtest) { if (P.hp <= 1) { stopPlaytest('You died in the playtest. Back in the studio'); } else { const res = 1; P.food = Math.max(0, P.food - dt * .085); P.water = Math.max(0, P.water - dt * .12); } } else { P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0; }
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
-  $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => saveProject();
-  $('stSelB').onclick = () => { giveTool('st_select'); openTools('build'); }; $('stUndo').onclick = () => BT.undo(); $('stFloors').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); };
+  $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => { if (playtesting()) { toast('Stop the playtest to save'); return; } saveProject(); };
+  $('stSelB').onclick = () => { giveTool('st_select'); openTools('build'); }; $('stPlay').onclick = () => { if (playtesting()) stopPlaytest(); else startPlaytest(); }; $('stInspB').onclick = () => giveTool('st_inspect'); $('stUndo').onclick = () => BT.undo(); $('stFloors').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); };
   addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return;
     const ctl = e.ctrlKey || e.metaKey;
     if (ctl && e.code === 'KeyZ') { e.preventDefault(); if (e.shiftKey) BT.redo(); else BT.undo(); return; } if (ctl && e.code === 'KeyY') { e.preventDefault(); BT.redo(); return; }
@@ -138,7 +141,7 @@ if (STUDIO) {
     if (e.code === 'Delete' && BT.selBox()) { BT.clearSel(); return; } if (e.code === 'PageUp') { e.preventDefault(); BT.moveCut(1); drawStudioBar(); } if (e.code === 'PageDown') { e.preventDefault(); BT.moveCut(-1); drawStudioBar(); }
     if (ctl) return;
     if (e.code === 'KeyG') toggleFly(); if (e.code === 'KeyN') toggleClip(); if (e.code === 'KeyB') { if ($('stOv').classList.contains('show')) closeOv('stOv'); else openTools('library'); } });
-  $('pQuit').textContent = 'Save and leave the studio'; $('pQuit').onclick = async () => { $('pQuit').disabled = true; $('pQuit').textContent = 'Saving…'; await saveProject(true); leaveStudio(true); };
+  $('pQuit').textContent = 'Save and leave the studio'; $('pQuit').onclick = async () => { if (playtesting()) stopPlaytest(); $('pQuit').disabled = true; $('pQuit').textContent = 'Saving…'; await saveProject(true); leaveStudio(true); };
   $('saveB').onclick = () => saveProject(); $('night').style.display = 'none'; $('pMp').style.display = 'none';
   $('stClose').onclick = () => closeOv('stOv');
 }
@@ -160,7 +163,7 @@ function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carryin
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
-  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. Props, signs and lights come with the object tools.</p>`;
+  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. The Hospital tab has every hospital piece: blocks, doors, furniture, props, notes, lights and decals.</p>`;
     body.querySelectorAll('.stCats button').forEach(b => b.onclick = () => { cat = b.dataset.c; drawTools(); });
     const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch && cat !== 'tools') setTimeout(() => q.focus(), 30); if (cat === 'tools') { drawToolsCat(); body.querySelector('.spHint').remove(); } else fillGrid(); }
   else if (tab === 'build') drawBuild(body);
@@ -184,7 +187,7 @@ function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => 
       <div class="stRow"><button class="btn" id="stSaveNow">Save now</button><button class="btn alt" id="stExport">Export project file</button><button class="btn alt" id="stLeave">Save and leave the studio</button></div>
       <p class="spHint">The project saves on this device every minute and when you leave. Export a file to back it up or open it on another device. Cutting out templates (a room, a floor, a building) comes with the selection tools.</p>`;
     $('stSaveNow').onclick = async () => { await saveProject(); drawTools(); }; $('stExport').onclick = async () => { await saveProject(true); exportProject(STUDIO.id); };
-    $('stLeave').onclick = async () => { await saveProject(true); leaveStudio(true); }; } }
+    $('stLeave').onclick = async () => { if (playtesting()) stopPlaytest(); await saveProject(true); leaveStudio(true); }; } }
 function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntries(); if (!E.length) { g.innerHTML = '<div class="dEmpty">Nothing matches that search.</div>'; return; }
   for (const e of E) { if (e.head) { const h = document.createElement('div'); h.className = 'stHead'; h.innerHTML = `<b>${esc(e.head)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}`; if (e.opts) { const r = document.createElement('div'); r.className = 'stRow2'; r.innerHTML = e.opts(); h.appendChild(r); e.wire && e.wire(r); } g.appendChild(h); continue; }
     const el = document.createElement('button'); el.className = 'stCell'; el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`; el.onclick = e.pick; g.appendChild(el);
@@ -307,8 +310,8 @@ function placeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0
 function removeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id === B.doorC || id === B.doorO); const d = h && doorAt(h.x, h.y, h.z); if (!d) { toast('Aim at a door to remove it'); return; }
   for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } sfx.click(); }
 const prevAtk = hooks.toolAttack, prevPlace = hooks.toolPlace;
-hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
-hooks.toolPlace = k => { if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
+hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_prop') { if (pressed) placeProp(); return true; } if (state.studio && k === 'st_inspect') { if (pressed) inspect(); return true; } if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
+hooks.toolPlace = k => { if (state.studio && k === 'st_prop') { removeProp(); return true; } if (state.studio && k === 'st_inspect') { inspect(); return true; } if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
 
 // ---------- Hospital tab: every hospital piece in one place, grouped ----------
 const doorIcons = new Map();
@@ -321,6 +324,9 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
   sec('Doors', 'Doors open away from you. Pick how they are set:', doors, { opts: () => DOOR_STATES.map(([k, n]) => `<button data-ds="${k}" class="${D.st === k ? 'on' : ''}">${n}</button>`).join('') + `<button data-dd="1" class="${D.double ? 'on' : ''}">Double</button>`,
     wire: r => { r.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.st = b.dataset.ds; fillGrid(); }); r.querySelector('[data-dd]').onclick = () => { D.double = !D.double; fillGrid(); }; } });
   sec('Furniture', 'Goes straight into your hands to set down. R turns it.', HOSP.furniture.filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) })));
+  sec('Props and wall fittings', 'Attack places it on the floor, a table or a wall (it picks the right one). Place removes the nearest prop. ' + (isTouch ? '⟳' : 'R') + ' turns it.',
+    Object.entries(HOSP_PROPS).filter(([k, P2]) => m(P2.name + ' ' + k)).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: () => { state.stProp.type = k; pickItem('st_prop', 1); } })));
+  sec('Documents', 'A readable note: you type its title and text. The inspector edits it later.', m('note document letter memo chart') ? [{ k: 'doc', label: 'Readable note', icon: () => propIcon('letter'), pick: () => { state.stProp.type = 'letter'; pickItem('st_prop', 1); } }] : []);
   for (const g of ['decor', 'lights', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
   return out; }
 
@@ -331,3 +337,65 @@ export function putFurn(type, x, y, z, ry = 0, o = {}) { const cells = [[x, y, z
   const xs = cells.map(c => c[0]), zs = cells.map(c => c[2]); const f = { type, cells, ry, x: (Math.min(...xs) + Math.max(...xs) + 1) / 2, y, z: (Math.min(...zs) + Math.max(...zs) + 1) / 2, name: Wd.FNAME[type][0], box: !!Wd.FNAME[type][1], cond: o.cond ?? 2, tilt: false, locked: !!o.locked, sd: o.sd ?? ((Math.random() * 1e6) | 0), idx: Wd.furniture.length };
   if (o.v !== undefined) f.v = o.v; cells.forEach(([a, b, c]) => { Wd.set(a, b, c, B.furn); furnMap.set(a + ',' + b + ',' + c, f); markDirty(a, c); }); Wd.furniture.push(f); furnVisual(f); return f; }
 if (STUDIO) window.__bt.putFurn = putFurn;
+
+// ---------- prop placer (DEV5): hospital fittings and props on floors, furniture tops and walls ----------
+state.stProp = { type: 'vitals', rot: 0 };
+const propIcons = new Map();
+function propIcon(t) { if (!propIcons.has(t)) { let u = ''; try { const m = smallProp(t, 11, 1); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(t, u); } return propIcons.get(t); }
+const META = t => HOSP_PROPS[t] || (t === 'letter' ? { name: 'Readable note', mount: 'surface' } : { name: t, mount: 'floor' });
+function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = META(state.stProp.type), rot = state.stProp.rot * Math.PI / 180;
+  if (M.mount === 'wall') { if (h.ny) return null; const off = (M.d || 1) / 32 + .004; return { x: p.x + h.nx * off, y: Math.round(p.y * 16) / 16, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz) }; }
+  if (h.ny !== 1) return null; let y = h.y + 1;
+  if (h.id === B.furn) { if (M.mount !== 'surface') return null; const f = furnAt(h.x, h.y, h.z); if (f && f.g) y = new THREE.Box3().setFromObject(f.g).max.y - .02; }
+  return { x: p.x, y, z: p.z, ry: Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot }; }
+let ppv = null, ppvSig = '';
+function updatePropPreview() { const on = state.studio && state.playing && cur()?.k === 'st_prop' && !P.carry, sp = on ? propSpot() : null;
+  if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type;
+  if (!ppv || ppvSig !== t) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; decorVisual(ppv); ppvSig = t; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
+  ppv.g.visible = true; ppv.g.position.set(sp.x, sp.y, sp.z); ppv.g.rotation.y = sp.ry; }
+function placeProp() { const sp = propSpot(), t = state.stProp.type, M = META(t); if (!sp) { toast(`Aim at ${M.mount === 'wall' ? 'a wall' : M.mount === 'surface' ? 'a floor or a table top' : 'the floor'} for the ${M.name.toLowerCase()}`); return; }
+  const o = { type: t, ...sp, sd: (Math.random() * 1e6) | 0, cond: 2 }; if (t === 'letter') { const title = prompt('Title of the note', 'Note'); if (title === null) return; const text = prompt('What does it say?', '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
+  Wd.decor.push(o); decorVisual(o); sfx.place(); }
+const nearDecor = (p, pred, maxD = 1.1) => { let best = null, bd = maxD; for (const o of Wd.decor) if (pred(o)) { const d = Math.hypot(o.x - p.x, (o.y - p.y) * .6, o.z - p.z); if (d < bd) { bd = d; best = o; } } return best; };
+function removeDecorObj(o) { removeDecorVisual(o); Wd.decor.splice(Wd.decor.indexOf(o), 1); if (o.type === 'letter') { const i = Wd.letters.findIndex(l => Math.hypot(l.x - o.x, l.z - o.z) < .05 && Math.abs(l.y - o.y) < .05); if (i >= 0) Wd.letters.splice(i, 1); } }
+function removeProp() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist), o = nearDecor(p, q => q.type !== 'decal' && q.type !== 'light' && q !== ppv);
+  if (!o) { toast('No prop here'); return; } removeDecorObj(o); sfx.click(); }
+
+// ---------- inspector: aim at anything you placed to see it and change it ----------
+function inspectTarget() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
+  if (h.id === B.furn) { const f = furnAt(h.x, h.y, h.z); if (f) return { kind: 'furn', f }; }
+  if (h.id === B.doorC || h.id === B.doorO) { const d = doorAt(h.x, h.y, h.z); if (d) return { kind: 'door', d }; }
+  const o = nearDecor(p, q => q !== ppv && q !== pv, 1.2); if (o) return { kind: 'decor', o }; return { kind: 'block', h }; }
+function inspect() { const t = inspectTarget(); if (!t) { toast('Aim at something'); return; } if (t.kind === 'furn') { openActions(t.f); return; } showInsp(t); }
+const DSTATES = ['closed', 'open', 'locked', 'boarded', 'hanging'];
+function showInsp(t) { const el = $('stInsp'); const close = () => { el.classList.remove('show'); }; let title = '', info = '', btns = [];
+  if (t.kind === 'door') { const d = t.d, cur2 = d.locked ? 'locked' : d.state; title = (HOSP_DOORS[d.style] || d.style + ' door'); info = `State: ${cur2} · at ${d.x}, ${d.y}, ${d.z}`;
+    btns = [['Next state', () => { const n = DSTATES[(DSTATES.indexOf(cur2) + 1) % DSTATES.length]; d.locked = n === 'locked'; d.state = n === 'locked' ? 'closed' : n; const id = d.state === 'open' || d.state === 'hanging' ? B.doorO : B.doorC; setBlock(d.x, d.y, d.z, id); setBlock(d.x, d.y + 1, d.z, id); doorVisual(d); showInsp(t); }],
+      ['Swap hinge side', () => { d.b = d.b ? 0 : Math.PI; doorVisual(d); }], ['Opens the other way', () => { d.sIn = -d.sIn; doorVisual(d); }], ['Remove', () => { for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } close(); }]]; }
+  else if (t.kind === 'decor') { const o = t.o, M = META(o.type), L = HOSP_PROPS[o.type]?.looks; title = o.type === 'light' ? (LIGHT_KINDS[o.kind]?.name || 'Light') : o.type === 'decal' ? 'Decal: ' + (DECAL_LABEL[o.kind] || o.kind) : M.name; info = `At ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)}${L ? ' · look: ' + L[((o.v ?? 0) % L.length + L.length) % L.length] : ''}${o.type === 'light' ? ' · ' + o.mode : ''}`;
+    const redraw = () => { decorVisual(o); showInsp(t); }; btns = [['Turn 15°', () => { o.ry = (o.ry || 0) + Math.PI / 12; redraw(); }], ['Turn 90°', () => { o.ry = (o.ry || 0) + Math.PI / 2; redraw(); }]];
+    if (L) btns.push(['Change look', () => { o.v = ((o.v ?? -1) + 1) % L.length; redraw(); }]); if (o.type !== 'decal' && o.type !== 'light') btns.push(['Condition', () => { o.cond = ((o.cond ?? 2) + 1) % 5; redraw(); }]);
+    if (o.type === 'light') btns.push(['Next state', () => { o.mode = LIGHT_MODES[(LIGHT_MODES.indexOf(o.mode) + 1) % LIGHT_MODES.length]; redraw(); }]);
+    if (o.type === 'decal') btns.push(['Bigger', () => { o.w *= 1.2; o.h *= 1.2; redraw(); }], ['Smaller', () => { o.w /= 1.2; o.h /= 1.2; redraw(); }]);
+    if (o.type === 'letter') { const l = Wd.letters.find(q => Math.hypot(q.x - o.x, q.z - o.z) < .05 && Math.abs(q.y - o.y) < .05); if (l) { info += ` · "${l.title}"`; btns.push(['Edit text', () => { const a = prompt('Title', l.title); if (a !== null) l.title = a.slice(0, 80); const b = prompt('Text', l.text); if (b !== null) l.text = b.slice(0, 2000); showInsp(t); }]); } }
+    if (o.text !== undefined) btns.push(['Edit sign text', () => { const a = prompt('Sign text', o.text); if (a !== null) { o.text = a.slice(0, 40); redraw(); } }]);
+    btns.push(['Remove', () => { removeDecorObj(o); close(); }]); }
+  else { const id = Wd.get(t.h.x, t.h.y, t.h.z), w = Wd.getWear(t.h.x, t.h.y, t.h.z); title = DEF[id].label; info = `Block at ${t.h.x}, ${t.h.y}, ${t.h.z} · wear ${Wd.WEAR_LEVELS[(w ?? DEF[id].wl ?? 0) & 7]}${w === undefined ? ' (default)' : ''}`; btns = [['Take this block', () => { pickItem(id, 64); close(); }]]; }
+  el.innerHTML = `<b>${esc(title)}</b><small>${esc(info)}</small><div class="stRow2"></div><button class="x" aria-label="Close">✕</button>`; const row = el.querySelector('.stRow2');
+  for (const [n, f] of btns) { const b = document.createElement('button'); b.textContent = n; b.onclick = e => { e.stopPropagation(); f(); sfx.click(); }; row.appendChild(b); } el.querySelector('.x').onclick = close; el.classList.add('show'); }
+
+// ---------- playtest: drop into the build as a survivor, then back exactly as it was ----------
+let PT = null;
+export function startPlaytest() { if (PT) return; closeOv('stOv'); toast('Saving the build first…'); saveProject(true);
+  PT = { tpl: TW.capture([0, 0, 0, Wd.W - 1, Wd.H - 1, Wd.D - 1], { spawns: false }), pos: P.pos.clone(), yaw: P.yaw, pitch: P.pitch, slots: slots.map(s => s && { ...s }), set: { fly: state.fly, noclip: state.noclip, enemies: state.enemies, frozen: state.timeFrozen, clock: state.clock, cut: state.cutY } };
+  state.playtest = true; state.fly = state.noclip = false; state.timeFrozen = false; BT.setFloorView(null); P.vel.set(0, 0, 0); P.hp = 100; P.food = P.water = P.sleep = 80;
+  for (let i = 0; i < slots.length; i++) slots[i] = null; const kit = [['hatchet', 1], ['pistol', 1], ['bandage', 3], ['beans', 2], ['water', 2], ['flashlight', 1]]; kit.forEach(([k, n], i) => { if (ITEMS[k]) slots[i] = { k, n }; }); P.am.ammo = Math.max(P.am.ammo || 0, 36); P.mags.pistol = 12;
+  state.sel = 0; drawHotbar(); document.body.classList.add('playtest'); drawStudioBar(); toast('Playtest: you can be hurt and get hungry. Infected follow the World setting. Stop brings everything back as it was'); }
+export function stopPlaytest(why) { if (!PT) return; const S2 = PT; PT = null; state.playtest = false; for (const z of zombies) { if (z.g && z.g.parent) z.g.parent.remove(z.g); } zombies.length = 0;
+  TW.stamp(S2.tpl, 0, 0, 0, { air: 'clear' }); P.pos.copy(S2.pos); P.yaw = S2.yaw; P.pitch = S2.pitch; P.vel.set(0, 0, 0); S2.slots.forEach((s, i) => slots[i] = s); drawHotbar();
+  state.fly = S2.set.fly; state.noclip = S2.set.noclip; state.enemies = S2.set.enemies; state.timeFrozen = S2.set.frozen; state.clock = S2.set.clock; applyTime(); if (S2.set.cut != null) BT.setFloorView(S2.set.cut);
+  P.hp = 100; document.body.classList.remove('playtest'); drawStudioBar(); toast(why || 'Back in the studio. Everything is as you left it'); }
+export const playtesting = () => !!PT;
+
+const prevRot = hooks.toolRotate; hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_prop') { state.stProp.rot = (state.stProp.rot + 45) % 360; toast('Turned ' + state.stProp.rot + '°'); return true; } return prevRot(); };
+if (STUDIO) { window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.inspect = inspect; }

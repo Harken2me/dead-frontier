@@ -95,7 +95,8 @@ export function clearSel() { const bx = needSel(); if (!bx) return; withUndo(bx,
 // walls: the outer ring of the box on every layer; floor / ceiling: its bottom / top layer; room: all of them, inside emptied
 function shell(bx, o) { const [x0, y0, z0, x1, y1, z1] = bx;
   for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const edge = x === x0 || x === x1 || z === z0 || z === z1;
-    if (o.floor && y === y0) setCell(x, y, z, SEL.mat.floor); else if (o.ceil && y === y1) setCell(x, y, z, SEL.mat.ceil); else if (o.walls && edge) setCell(x, y, z, SEL.mat.main);
+    // walls run the full height (a thin ceiling tile at the edge would leave a gap under it); the ceiling fills the inside
+    if (o.floor && y === y0) setCell(x, y, z, SEL.mat.floor); else if (o.walls && edge) setCell(x, y, z, SEL.mat.main); else if (o.ceil && y === y1) setCell(x, y, z, SEL.mat.ceil);
     else if (o.hollow && !edge && y > y0 && y < y1) setCell(x, y, z, 0); } }
 export function walls() { const bx = needSel(); if (!bx) return; withUndo(bx, 'walls', () => shell(bx, { walls: true })); sfx.place(); toast('Walls of ' + name(SEL.mat.main)); }
 export function floor() { const bx = needSel(); if (!bx) return; withUndo(bx, 'floor', () => shell(bx, { floor: true })); sfx.place(); toast('Floor of ' + name(SEL.mat.floor)); }

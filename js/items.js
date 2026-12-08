@@ -132,6 +132,11 @@ function itemModel(k, hint) { const b = Bld();
     case 'st_door': { // studio door placer: a little door on a hinge pin with a brass knob
       b.box(0, 0, 0, 16, 30, 3, wood([150, 112, 74])); b.box(2, 3, -1, 14, 13, 0, mul([150, 112, 74], .85)); b.box(2, 16, -1, 14, 27, 0, mul([150, 112, 74], .85)); b.box(12, 14, -2, 14, 16, 0, BRASS);
       for (const y of [3, 25]) b.box(-1, y, 0, 1, y + 3, 3, DSTEEL); break; }
+    case 'st_prop': { // studio prop placer: a builder's suction lifter (two cups on a bar)
+      b.box(0, 6, 4, 30, 9, 7, metal(STEEL, .2)); for (const x of [0, 22]) { b.box(x, 0, 0, x + 8, 3, 11, BLK); b.box(x + 2, 3, 3, x + 6, 6, 8, DSTEEL); } b.box(10, 9, 4, 20, 14, 7, [222, 150, 52]); break; }
+    case 'st_inspect': { // studio inspector: a magnifying glass with a brass rim
+      for (let a = 0; a < 40; a++) { const t = a / 40 * Math.PI * 2; b.box(Math.round(12 + Math.cos(t) * 10), 0, Math.round(12 + Math.sin(t) * 10), Math.round(12 + Math.cos(t) * 10) + 2, 3, Math.round(12 + Math.sin(t) * 10) + 2, BRASS); }
+      b.box(5, 1, 5, 19, 2, 19, [150, 190, 200]); b.box(21, 0, 21, 34, 3, 25, BLK); break; }
     case 'st_decal': { // studio decal sprayer: dented spray can, red cap, nozzle
       for (let y = 0; y < 26; y++) for (let a = 0; a < 16; a++) { const t = a / 16 * Math.PI * 2, x = Math.round(5 + Math.cos(t) * 4.5), z = Math.round(5 + Math.sin(t) * 4.5); b.set(x, y, z, y > 3 && y < 21 ? (y % 6 < 2 ? CREAM : [64, 92, 120]) : metal(STEEL, .4)(x, y, z)); }
       b.box(1, 26, 1, 10, 30, 10, RED); b.box(4, 30, 4, 7, 32, 7, BLK); b.box(6, 30, 5, 9, 31, 6, BLK); b.box(2, 0, 2, 9, 1, 9, DSTEEL); break; }

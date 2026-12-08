@@ -352,7 +352,7 @@ export function clutterModel(seed) { return voxMesh(16, 2, 16, 1 / 16, (x, y, z)
   if (h < .14) return [216, 210, 194]; if (h < .2) return [120, 96, 70]; if (h < .23) return [80, 100, 120]; return null; }, .5, 0, .5); }
 
 // ---- small props (decor, no collision) ----
-export function smallProp(type, seed, cond = 2) { const r = k => h3(seed, k, 21); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+export function smallProp(type, seed, cond = 2, v) { const r = k => h3(seed, k, 21); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PL = [220, 214, 198], MUG = [[180, 60, 50], [70, 100, 130], [210, 200, 170]];
   switch (type) {
     case 'kclutter': { const b = []; const items = 3 + Math.floor(r(1) * 4);
@@ -394,7 +394,7 @@ export function smallProp(type, seed, cond = 2) { const r = k => h3(seed, k, 21)
     case 'rolldoor': { const b = []; for (let y = 0; y < 14; y++) b.push([0, y, 0, 47, y, 2, y % 2 ? [150, 152, 148] : [130, 132, 128]]); b.push([0, 0, 3, 47, 0, 3, [60, 60, 60]], [20, 1, 3, 27, 1, 4, STEEL]);
       for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 44); b.push([x, 0, 0, x + 3, 2 + Math.floor(r(i + 9) * 4), 2, null]); } return boxModel(48, 15, 5, b, seed, { cond: 3, rust: 1.2, dirtY: 6 }); }
     case 'litter': { const b = []; for (let i = 0; i < 10; i++) { const x = Math.floor(r(i) * 14), z = Math.floor(r(i + 30) * 14), c = [[214, 208, 190], [160, 120, 80], [180, 60, 44], [80, 110, 130], [210, 190, 90]][i % 5]; b.push([x, 0, z, x + 1 + (i % 2), i % 4 === 0 ? 1 : 0, z + 1, c]); } return bm(16, 2, 16, b, { rust: 0 }); }
-    default: return extraProp(type, seed, cond);
+    default: return extraProp(type, seed, cond, v);
   }
 }
 
@@ -440,7 +440,7 @@ function extraFurn(type, seed, cond, clean, tint, v) { const r = k => h3(seed, k
     case 'medcrate': return bm(16, 12, 15, [[0, 0, 0, 15, 10, 13, [210, 206, 196]], [0, 11, 0, 15, 11, 13, [196, 192, 182]], [7, 2, 14, 8, 9, 14, RED2], [4, 5, 14, 11, 6, 14, RED2], [2, 9, 14, 3, 10, 14, STEEL], [12, 9, 14, 13, 10, 14, STEEL], [6, 11, 5, 9, 11, 8, RED2]], { rust: .1, dirtY: 3 });
     default: return hospFurn(type, seed, cond, clean, tint, v);
   } }
-function extraProp(type, seed, cond) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+function extraProp(type, seed, cond, v) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PL = [220, 214, 198], FOODC = [[120, 90, 50], [86, 100, 50], [70, 56, 40], [150, 120, 60]];
   switch (type) {
     case 'microwave': { const C = r(1) < .5 ? APPL : [40, 40, 42], b = [[0, 0, 0, 11, 6, 7, C], [1, 1, 8, 7, 5, 8, [30, 36, 38], 1], [8, 1, 8, 10, 5, 8, mul(C, .7)], [9, 4, 8, 9, 4, 8, [120, 200, 120]]];
@@ -489,11 +489,11 @@ function extraProp(type, seed, cond) { const r = k => h3(seed, k, 23); const bm 
     case 'ebox': return bm(12, 18, 8, [[0, 0, 0, 11, 16, 7, [86, 104, 80]], [0, 17, 0, 11, 17, 7, mul([86, 104, 80], .8)], [5, 4, 8, 6, 12, 8, DARK], [2, 13, 8, 4, 15, 8, [210, 180, 50]], [3, 14, 8, 3, 14, 8, DARK]], { rust: 1.3, dirtY: 4 });
     case 'meter': return bm(5, 22, 5, [[2, 0, 2, 2, 15, 2, DARK], [0, 15, 0, 4, 21, 4, [80, 84, 80]], [1, 17, 4, 3, 19, 4, [150, 176, 180], 1], [1, 21, 1, 3, 21, 3, mul([80, 84, 80], 1.2)]], { rust: 1.4 });
     case 'bollard': return bm(4, 14, 4, [[0, 0, 0, 3, 13, 3, [200, 170, 50]], [0, 10, 0, 3, 11, 3, DARK]], { rust: .9, dirtY: 3 });
-    default: return extraProp2(type, seed, cond);
+    default: return extraProp2(type, seed, cond, v);
   } }
 
 // ---- asset list batch 4: yards, bathroom, laundry, story scenes ----
-function extraProp2(type, seed, cond) { const r = k => h3(seed, k, 29); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+function extraProp2(type, seed, cond, v) { const r = k => h3(seed, k, 29); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PLW = [206, 204, 196], TERRA = [160, 90, 60], DEADP = [110, 90, 56], GRN = [70, 90, 50];
   switch (type) {
     case 'porchchair': return bm(12, 15, 12, [[0, 6, 1, 11, 6, 11, WOOD], [0, 0, 1, 1, 5, 2, DWOOD], [10, 0, 1, 11, 5, 2, DWOOD], [0, 0, 10, 1, 5, 11, DWOOD], [10, 0, 10, 11, 5, 11, DWOOD], [0, 7, 0, 11, 14, 0, WOOD], [1, 8, 0, 10, 13, 0, null], [2, 8, 0, 2, 13, 0, WOOD], [5, 8, 0, 6, 13, 0, WOOD], [9, 8, 0, 9, 13, 0, WOOD], [0, 9, 1, 0, 9, 11, DWOOD], [11, 9, 1, 11, 9, 11, DWOOD]], { rust: .2 });
@@ -544,6 +544,7 @@ function extraProp2(type, seed, cond) { const r = k => h3(seed, k, 29); const bm
     case 'schoolbag': { const C = [[170, 50, 60], [60, 100, 160], [200, 150, 60], [120, 70, 150]][Math.floor(r(1) * 4)]; return bm(8, 10, 5, [[0, 0, 0, 7, 9, 3, C], [1, 1, 4, 6, 5, 4, mul(C, .8)], [2, 3, 5, 5, 4, 5, [230, 226, 210]], [1, 9, 1, 6, 9, 2, mul(C, .7)], [3, 6, 4, 4, 6, 4, [200, 200, 200]]], { rust: 0 }); }
     case 'toycar': return bm(6, 3, 4, [[0, 1, 0, 5, 1, 3, [190, 40, 34]], [1, 2, 0, 4, 2, 3, [80, 120, 160], 1], [0, 0, 0, 0, 0, 0, DARK], [5, 0, 0, 5, 0, 0, DARK], [0, 0, 3, 0, 0, 3, DARK], [5, 0, 3, 5, 0, 3, DARK]], { rust: .3 });
     case 'eradio': return bm(10, 7, 4, [[0, 0, 0, 9, 5, 3, [190, 90, 40]], [1, 1, 4, 5, 4, 4, DARK], [7, 2, 4, 8, 3, 4, [210, 200, 170]], [8, 6, 1, 8, 6, 1, STEEL], [8, 6, 1, 8, 6, 1, STEEL], [1, 6, 1, 1, 6, 1, DARK], [2, 6, 1, 7, 6, 1, DARK]], { rust: .5 });
+    default: return hospProp(type, seed, cond, v);
   } }
 
 // ---- asset list batch 4: more vehicles (box-built at 10 cm voxels, front = +z, same 1.5x world scale as cars) ----
@@ -723,4 +724,52 @@ function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k
       for (const [x0, y0] of [[0, 4], [12, 9], [20, 3]]) b.push([x0, y0, 7, x0 + 10, y0 + 1, 7, [126, 96, 64]]); // planks nailed across
       b.push([28, 0, 8, 31, 3, 12, [150, 140, 120]], [27, 4, 9, 30, 6, 11, [70, 66, 60]]); // boxes stuffed in the gap
       return bm(32, 16, 16, b, { rust: .5, dirtY: 4 }); }
+  } }
+
+// ================= HOSPITAL PROPS (no collision; placed with the studio prop placer) =================
+// mount: floor, surface (floor or the top of furniture), wall (back against the wall face). d = depth in 1/16 m for wall offset.
+export const HOSP_PROPS = {
+  curtain: { name: 'Privacy curtain', mount: 'floor', looks: ['Closed', 'Pulled open', 'Torn'] }, vitals: { name: 'Vitals monitor on arm', mount: 'wall', d: 14 }, headwall: { name: 'Oxygen and suction panel', mount: 'wall', d: 4 },
+  callcord: { name: 'Nurse call cord', mount: 'wall', d: 2 }, walltv: { name: 'Wall TV on bracket', mount: 'wall', d: 9 }, whiteboard: { name: 'Patient whiteboard', mount: 'wall', d: 1 },
+  dflowers: { name: 'Dead flowers', mount: 'surface' }, cards: { name: 'Get-well cards', mount: 'surface' }, pbag: { name: 'Personal bag', mount: 'floor' }, slippers: { name: 'Slippers', mount: 'floor' },
+  handrail: { name: 'Wall handrail', mount: 'wall', d: 3 }, sanitizer: { name: 'Hand sanitiser', mount: 'wall', d: 2 }, extcab: { name: 'Fire extinguisher cabinet', mount: 'wall', d: 3 },
+  firealarm: { name: 'Fire alarm pull station', mount: 'wall', d: 1 }, bboard: { name: 'Bulletin board', mount: 'wall', d: 1 }, roomplate: { name: 'Room number plate', mount: 'wall', d: 1 },
+  pcmonitor: { name: 'Desk monitor', mount: 'surface' }, keyboard: { name: 'Keyboard', mount: 'surface' }, deskphone: { name: 'Desk phone', mount: 'surface' } };
+const P_W = [214, 212, 204], P_STEEL = [168, 170, 170], P_DK = [36, 36, 38], P_BLD = [92, 24, 20];
+function hospProp(type, seed, cond, v) { const r = k => h3(seed, k, 37); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+  const look = (n) => v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
+  switch (type) {
+    case 'curtain': { const lk = look(3), F = [[150, 176, 170], [176, 166, 140], [140, 158, 180]][Math.floor(r(1) * 3)], b = [[0, 37, 1, 15, 37, 2, P_STEEL], [0, 38, 1, 0, 38, 2, P_STEEL], [15, 38, 1, 15, 38, 2, P_STEEL]];
+      const x1 = lk === 1 ? 4 : 15; for (let x = 0; x <= x1; x++) { const z = lk === 1 ? (x % 2 ? 0 : 3) : (x % 4 < 2 ? 1 : 2); b.push([x, 36, 1, x, 36, 2, P_STEEL]);
+        let bot = 3; if (lk === 2) bot = x > 6 ? 3 + Math.floor(r(x) * 18) + (x > 10 ? 10 : 0) : 3; const c = (x + Math.floor(r(x + 9) * 2)) % 5 === 0 ? mul(F, .88) : F;
+        b.push([x, bot, z, x, 35, z, c]); if (lk === 2 && x > 4 && x < 9 && r(x + 30) < .5) b.push([x, 14, z, x, 22, z, null]); if (lk !== 1 && x % 5 === 2) b.push([x, 6, z, x, 9, z, mul(F, .8)]); }
+      if (lk !== 1 && r(5) < .4) b.push([9, 4, 1, 12, 11, 2, P_BLD]); return bm(16, 39, 4, b, { rust: 0, dirtY: 6 }); }
+    case 'vitals': { const b = [[0, 3, 0, 3, 9, 0, P_STEEL], [1, 5, 1, 2, 6, 7, P_STEEL], [1, 5, 7, 4, 6, 8, P_STEEL], [3, 4, 8, 4, 6, 9, [60, 60, 62]], [0, 1, 10, 11, 11, 13, [58, 60, 62]], [1, 2, 13, 10, 9, 13, [14, 18, 16]]];
+      if (r(2) < .3) b.push([2, 5, 13, 9, 5, 13, [40, 110, 60]], [2, 6, 13, 3, 6, 13, [40, 110, 60]]); else if (r(3) < .5) b.push([3, 3, 13, 6, 7, 13, [160, 170, 168]]); // dead, or a cracked screen
+      b.push([1, 10, 13, 2, 10, 13, [140, 40, 30]], [8, 10, 13, 10, 10, 13, [70, 70, 72]], [3, 0, 11, 3, 1, 11, P_DK], [3, -6, 11, 3, 0, 11, P_DK]);
+      return bm(12, 12, 14, b); }
+    case 'headwall': { const b = [[0, 0, 0, 13, 5, 1, [196, 190, 172]], [0, 5, 0, 13, 5, 1, [150, 146, 136]], [2, 2, 2, 3, 3, 2, [60, 140, 80]], [5, 2, 2, 6, 3, 2, [220, 200, 60]], [8, 2, 2, 9, 3, 2, P_DK], [11, 1, 2, 12, 4, 3, [210, 220, 224], 1], [11, 4, 2, 12, 4, 3, P_W]];
+      b.push([2, 0, 2, 3, 1, 3, [214, 210, 196]], [2, -3, 2, 2, 0, 2, [200, 214, 214]]); if (r(1) < .4) b.push([11, 2, 3, 12, 2, 3, P_BLD]); return bm(14, 6, 4, b, { rust: .1 }); }
+    case 'callcord': { const b = [[0, 7, 0, 2, 9, 1, [210, 206, 194]], [1, 8, 2, 1, 8, 2, [190, 40, 30]]]; for (let y = 0; y < 7; y++) b.push([1 + (y % 2), y, 1, 1 + (y % 2), y, 1, [196, 192, 180]]); b.push([0, 0, 0, 2, 1, 2, [200, 50, 40]]); return bm(3, 10, 3, b); }
+    case 'walltv': { const b = [[4, 2, 0, 7, 5, 0, P_DK], [5, 3, 1, 6, 4, 4, P_DK], [0, 0, 4, 11, 7, 8, [44, 44, 46]], [1, 1, 8, 10, 6, 8, [16, 18, 20]]];
+      if (r(1) < .5) b.push([3, 2, 8, 7, 5, 8, [70, 78, 82]], [4, 3, 8, 4, 3, 8, [150, 160, 166]]); return bm(12, 8, 9, b); }
+    case 'whiteboard': { const b = [[0, 0, 0, 13, 9, 0, [170, 172, 172]], [1, 1, 1, 12, 8, 1, [226, 226, 220]], [2, 7, 1, 5, 7, 1, [40, 60, 120]], [2, 5, 1, 4, 5, 1, [40, 60, 120]], [6, 5, 1, 10, 5, 1, [60, 60, 64]], [2, 3, 1, 3, 3, 1, [40, 60, 120]], [5, 3, 1, 9, 3, 1, [160, 50, 40]], [0, -1, 0, 13, -1, 1, [150, 150, 150]], [10, -1, 1, 11, -1, 1, [40, 60, 120]]];
+      if (r(1) < .5) b.push([7, 2, 1, 11, 6, 1, [196, 194, 186]]); return bm(14, 10, 2, b, { rust: 0 }); }
+    case 'dflowers': { const b = [[1, 0, 1, 3, 4, 3, [150, 170, 176], 1], [1, 5, 1, 3, 5, 3, [150, 170, 176], 1], [2, 1, 2, 2, 3, 2, [96, 84, 52]]]; for (let i = 0; i < 5; i++) { const x = Math.floor(r(i) * 5), z = Math.floor(r(i + 9) * 5), h = 7 + Math.floor(r(i + 4) * 3); b.push([2, 5, 2, 2, h - 1, 2, [96, 84, 52]], [x, h, z, x, h, z, [[110, 72, 50], [96, 70, 40], [130, 100, 60]][i % 3]]); }
+      b.push([4, 0, 0, 5, 0, 1, [120, 90, 56]]); return bm(6, 10, 6, b, { rust: 0 }); }
+    case 'cards': { const C = [[200, 180, 140], [160, 190, 200], [220, 200, 200]], b = []; for (let i = 0; i < 3; i++) { const x = i * 3; b.push([x, 0, 1 + (i % 2), x + 1, 3, 1 + (i % 2), C[i]], [x, 0, 2 + (i % 2), x + 1, 3, 2 + (i % 2), mul(C[i], .9)], [x, 2, 1 + (i % 2), x, 2, 1 + (i % 2), [180, 60, 60]]); } return bm(9, 4, 4, b, { rust: 0 }); }
+    case 'pbag': { const C = [[70, 60, 52], [40, 56, 80], [110, 40, 40]][Math.floor(r(1) * 3)]; return bm(10, 6, 6, [[0, 0, 0, 9, 4, 5, C], [0, 4, 1, 9, 4, 4, mul(C, 1.1)], [2, 5, 2, 7, 5, 3, mul(C, .7)], [1, 0, 0, 8, 0, 5, mul(C, .8)], [0, 2, 5, 9, 2, 5, [160, 150, 120]], [8, 3, 0, 9, 3, 0, [200, 180, 100]]], { rust: 0, dirtY: 2 }); }
+    case 'slippers': { const C = [[150, 170, 190], [190, 180, 170], [110, 90, 120]][Math.floor(r(1) * 3)]; return bm(7, 2, 6, [[0, 0, 0, 2, 0, 5, C], [0, 1, 2, 2, 1, 5, mul(C, .9)], [4, 0, 1, 6, 0, 5, C], [4, 1, 3, 6, 1, 5, mul(C, .9)]], { rust: 0 }); }
+    case 'handrail': { const b = [[0, 1, 2, 15, 2, 3, [186, 168, 132]]]; for (const x of [2, 13]) b.push([x, 0, 0, x, 1, 2, P_STEEL]); return bm(16, 3, 4, b, { rust: .1 }); }
+    case 'sanitizer': return bm(4, 6, 3, [[0, 1, 0, 3, 5, 2, P_W], [1, 0, 1, 2, 0, 2, [120, 120, 124]], [0, 3, 2, 3, 3, 2, [100, 150, 200]], [1, 4, 2, 2, 4, 2, [200, 200, 196], 1]], { rust: 0 });
+    case 'extcab': { const empty = r(1) < .35, b = [[0, 0, 0, 7, 13, 2, [170, 40, 34]], [1, 1, 1, 6, 12, 2, [30, 26, 24]], [1, 1, 3, 6, 12, 3, [150, 170, 170], 1], [0, 0, 3, 7, 0, 3, [170, 40, 34]], [0, 13, 3, 7, 13, 3, [170, 40, 34]], [0, 0, 3, 0, 13, 3, [170, 40, 34]], [7, 0, 3, 7, 13, 3, [170, 40, 34]], [2, 11, 3, 5, 11, 3, P_W]];
+      if (!empty) b.push([2, 2, 1, 5, 9, 2, [176, 30, 26]], [3, 10, 1, 4, 11, 2, P_DK], [2, 9, 1, 2, 10, 2, P_DK]); if (r(2) < .5) b.push([1, 1, 3, 6, 8, 3, null], [1, 0, 4, 3, 0, 4, [170, 190, 190], 1]); return bm(8, 14, 5, b, { rust: .3 }); }
+    case 'firealarm': return bm(4, 5, 2, [[0, 0, 0, 3, 4, 1, [180, 36, 30]], [1, 1, 2, 2, 2, 2, P_W], [0, 4, 1, 3, 4, 1, [214, 210, 196]]], { rust: .2 });
+    case 'bboard': { const b = [[0, 0, 0, 15, 10, 0, [120, 90, 56]], [1, 1, 1, 14, 9, 1, [176, 140, 96]]]; const PAP = [[226, 222, 206], [230, 220, 150], [200, 220, 230], [230, 200, 200]];
+      for (let i = 0; i < 6; i++) { const x = 1 + Math.floor(r(i) * 10), y = 1 + Math.floor(r(i + 7) * 6), w = 2 + Math.floor(r(i + 3) * 2), h = 2 + Math.floor(r(i + 5) * 2); b.push([x, y, 2, Math.min(14, x + w), Math.min(9, y + h), 2, PAP[i % 4]], [x + 1, Math.min(9, y + h), 2, x + 1, Math.min(9, y + h), 2, [190, 40, 30]]); }
+      return bm(16, 11, 3, b, { rust: 0 }); }
+    case 'roomplate': return bm(5, 3, 2, [[0, 0, 0, 4, 2, 0, [40, 70, 110]], [1, 1, 1, 1, 1, 1, P_W], [3, 1, 1, 3, 1, 1, P_W], [2, 2, 1, 2, 2, 1, P_W]], { rust: 0 });
+    case 'pcmonitor': return bm(8, 8, 5, [[2, 0, 1, 5, 0, 3, P_DK], [3, 1, 2, 4, 2, 2, P_DK], [0, 2, 1, 7, 7, 3, [196, 190, 176]], [1, 3, 4, 6, 6, 4, [20, 24, 26]], [0, 2, 0, 7, 7, 0, mul([196, 190, 176], .9)]], { rust: 0 });
+    case 'keyboard': { const b = [[0, 0, 0, 7, 0, 2, [190, 184, 170]]]; for (let x = 0; x < 8; x += 2) for (let z = 0; z < 3; z++) if (r(x * 3 + z) < .85) b.push([x, 1, z, x, 1, z, [150, 146, 136]]); return bm(8, 2, 3, b, { rust: 0 }); }
+    case 'deskphone': return bm(5, 3, 5, [[0, 0, 0, 4, 1, 4, [40, 40, 42]], [0, 2, 0, 4, 2, 1, [40, 40, 42]], [1, 1, 2, 3, 1, 4, [70, 70, 72]], [4, 0, 2, 4, 0, 2, [30, 30, 30]]], { rust: 0 });
   } }
