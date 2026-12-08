@@ -3,6 +3,8 @@
 import './overlays.js';
 import { GUN_MODELS } from '../guns.js';
 import { renderIcon } from '../items.js';
+import { hooks } from '../core/state.js';
+import './radio.js';
 import { state } from '../core/state.js';
 import { $, isTouch } from '../core/util.js';
 import { flash } from '../core/render.js';
@@ -24,7 +26,7 @@ const BELT = 9, iconURLs = new Map();
 const iconURL = k => { if (!iconURLs.has(k)) { let u = ''; try { u = icon(k).toDataURL(); } catch (_) {} iconURLs.set(k, u); } return iconURLs.get(k); };
 const bigIcons = new Map();
 function bigIconURL(k) { if (!bigIcons.has(k)) { let u = ''; try { u = renderIcon(itemObj(k), 160, GUN_MODELS[k] ? 'side' : undefined).toDataURL(); } catch (_) { u = iconURL(k); } bigIcons.set(k, u); } return bigIcons.get(k); }
-const TOOLSET = new Set(['saw', 'hammer', 'wrench', 'lighter', 'sewkit', 'crowbar', 'flashlight']);
+const TOOLSET = new Set(['saw', 'hammer', 'wrench', 'lighter', 'sewkit', 'crowbar', 'flashlight', 'radio']);
 const CATS = { weapon: ['Weapon', '#d9693a'], tool: ['Tool', '#d8b04a'], food: ['Food', '#7fb069'], drink: ['Drink', '#5fa8c8'], med: ['Medical', '#e05a5a'], wear: ['Clothing', '#a98be0'], armour: ['Armour', '#8f9bb0'], mat: ['Material', '#b08a5c'], block: ['Building', '#9a8f7c'], pet: ['Pet gear', '#c88a5a'], ammo: ['Ammo', '#c8a050'] };
 function catOf(k) { if (isBlock(k)) return 'block'; if (isAmmo(k)) return 'ammo'; const it = ITEMS[k] || {}; if (TOOLSET.has(k)) return 'tool'; if (it.gun || MELEE[k]) return 'weapon'; if (it.wear) return it.ar >= .05 ? 'armour' : 'wear'; if (it.heal) return 'med'; if (it.food) return 'food'; if (it.water) return 'drink'; if (it.dog) return 'pet'; if (it.mat) return 'mat'; return 'mat'; }
 const FILTERS = [['all', 'All'], ['weapon', 'Weapons'], ['tool', 'Tools'], ['eat', 'Food & meds'], ['wear', 'Clothing'], ['mat', 'Materials']];
@@ -35,7 +37,7 @@ const DESC = {
   hatchet: 'A short wood axe. Chops trees and wooden blocks fast and hits hard up close.', pistol: 'A dependable 9mm sidearm. Loud: every infected nearby will hear it.', crowbar: 'Steel pry bar. Opens locked doors, car trunks, lockers and safes, and pulls boards off windows.',
   machete: 'Long blade that cuts through limbs and brush.', knife: 'Combat knife. Fast to swing, and the tool you need to skin and butcher animals or cut arrows.', fireaxe: 'Heavy two-handed axe. Slow, but the hardest-hitting melee weapon and best at chopping.', bat: 'A baseball bat with nails driven through it.',
   saw: 'A hand saw. Cuts logs into planks, saws antlers off deer and is needed for crossbows.', hammer: 'Claw hammer. Repairs and takes apart wooden furniture, pulls boards and builds barricades and crates.', wrench: 'Pipe wrench. Repairs and takes apart metal things and is needed for guns and armour.',
-  lighter: 'A refillable lighter. Lets you light a small fire to cook raw meat.', sewkit: 'Needles, thread and patches. Repairs fabric and stitches knee pads.', flashlight: 'A heavy torch that throws a strong beam. Press F (or the torch button) to switch it on. Infected notice the light.',
+  lighter: 'A refillable lighter. Lets you light a small fire to cook raw meat.', sewkit: 'Needles, thread and patches. Repairs fabric and stitches knee pads.', radio: 'A hand-crank emergency radio with AM, FM, shortwave and weather bands. Hold the crank to charge it. Somebody out there is still talking.', flashlight: 'A heavy torch that throws a strong beam. Press F (or the torch button) to switch it on. Infected notice the light.',
   beans: 'A can of beans. Filling, and it never goes off.', water: 'Clean bottled water.', soda: 'Flat, warm and sugary. Better than nothing.', bandage: 'A clean bandage. Stops bleeding and patches small wounds.', medkit: 'A first aid kit. Treats serious wounds.',
   dogfood: 'Dry dog food. Feed a stray three times and it may stay with you.', treats: 'Dog treats. Good for earning a dog\'s trust.', catfood: 'A tin of cat food.',
   venison: 'Raw deer meat. Cook it first or it may make you sick.', gamemeat: 'Raw meat from small game. Cook it first.', cookedmeat: 'Meat cooked over a small fire. Very filling.',
@@ -43,7 +45,7 @@ const DESC = {
   collar: 'A leather collar for your dog.', harness: 'A tactical harness that protects your dog.', dogbags: 'Saddlebags so your dog can carry supplies.',
   cloth: 'Torn rags. Used for bandages, masks and patching gear.', paint: 'A can of paint. Paint walls and furniture, or make road-sign armour.', scrap: 'Bent metal and bolts. The base of most crafted weapons and armour.',
 };
-const TOOL_USE = { crowbar: 'Pry locked doors, trunks, lockers and safes · pull boards', hammer: 'Repair and dismantle wood · pull boards · barricades, crates, bats, armour', wrench: 'Repair and dismantle metal · pipe shotgun, flamethrower, chainmail', saw: 'Logs to planks · antlers off deer · crossbow', knife: 'Skin and butcher animals · arrows and bolts · cut pelts and hide', machete: 'Arrows and bolts · cut pelts · dismantle fabric', hatchet: 'Logs to planks · dismantle wood', fireaxe: 'Logs to planks · dismantle wood', lighter: 'Cook meat on a small fire', sewkit: 'Repair fabric · knee pads', flashlight: 'Light in the dark (F)' };
+const TOOL_USE = { radio: 'Listen for broadcasts · save stations to the presets · keeps playing while you walk', crowbar: 'Pry locked doors, trunks, lockers and safes · pull boards', hammer: 'Repair and dismantle wood · pull boards · barricades, crates, bats, armour', wrench: 'Repair and dismantle metal · pipe shotgun, flamethrower, chainmail', saw: 'Logs to planks · antlers off deer · crossbow', knife: 'Skin and butcher animals · arrows and bolts · cut pelts and hide', machete: 'Arrows and bolts · cut pelts · dismantle fabric', hatchet: 'Logs to planks · dismantle wood', fireaxe: 'Logs to planks · dismantle wood', lighter: 'Cook meat on a small fire', sewkit: 'Repair fabric · knee pads', flashlight: 'Light in the dark (F)' };
 const weightNow = () => slots.reduce((a, s) => a + (s ? itemWeight(s.k) * s.n : 0), 0) + eqItems().reduce((a, it) => a + it.weight * .5, 0);
 const stackable = k => !ITEMS[k]?.tool && !ITEMS[k]?.wear;
 state.invSel = -1; let invWorn = null, invFilter = 'all', invMove = -1; state.invTab = 'bag';
@@ -112,6 +114,7 @@ function drawDetail() { const d = $('bagD'); const i = state.invSel, s = invWorn
   if (invWorn) { A.appendChild(actButton('Take off', () => { unequip(invWorn[0]); invWorn = null; drawBag(); }, 'p w')); return; }
   if (it.heal || it.food || it.water) A.appendChild(actButton(it.heal ? 'Use' : it.water && !it.food ? 'Drink' : 'Eat', () => { closeInv(); useItem(i); }, 'p', 'E'));
   if (it.wear) A.appendChild(actButton('Wear', () => { equip(i); state.invSel = -1; drawBag(); }, 'p', 'E'));
+  if (k === 'radio') A.appendChild(actButton('Tune the radio', () => { closeInv(); hooks.openRadio && hooks.openRadio('hand'); }, 'p', 'E'));
   if (k === 'flashlight') A.appendChild(actButton(flash.intensity ? 'Switch off' : 'Switch on', () => { toggleLight(); drawBag(); }, 'p', 'F'));
   if (i < BELT) { if (i !== state.sel) A.appendChild(actButton('Hold in hand', () => { state.sel = i; drawHotbar(); drawBag(); }, A.children.length ? '' : 'p', String(i + 1))); A.appendChild(actButton('Move to bag', () => toBag(i))); }
   else A.appendChild(actButton('Put on tool belt', () => toBelt(i), A.children.length ? '' : 'p', '1-9'));

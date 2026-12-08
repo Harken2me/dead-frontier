@@ -27,9 +27,13 @@ function blockMats(k) { if (blockMatCache.has(k)) return blockMatCache.get(k); c
   const mk = n => { const L = state.LAYERS[state.LNAMES[nm(n)]]; const c = document.createElement('canvas'); c.width = c.height = 64; c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(L), 64, 64), 0, 0);
     const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, transparent: !!d.cutout, alphaTest: .5, side: d.plant ? THREE.DoubleSide : THREE.FrontSide }); };
   const side = mk(d.plant ? 'plant0' : d.side || d.all), top = mk(d.plant ? 'plant0' : d.top || d.all); const m = d.plant ? [side] : [side, side, top, top, side, side]; blockMatCache.set(k, m); return m; }
+const layerMatCache = new Map();
+function layerMat(n, d) { const key = n + (d.cutout ? '|c' : ''); if (layerMatCache.has(key)) return layerMatCache.get(key); const L = state.LAYERS[state.LNAMES[n]]; const c = document.createElement('canvas'); c.width = c.height = 64;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(L), 64, 64), 0, 0); const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  const mt = new THREE.MeshStandardMaterial({ map: t }); layerMatCache.set(key, mt); return mt; }
 function blockObj(k) { const d = DEF[k], g = new THREE.Group(), m = blockMats(k);
   if (d.plant) { for (const r of [Math.PI / 4, -Math.PI / 4]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m[0]); p.position.y = .5; p.rotation.y = r; g.add(p); } }
-  else if (d.shape) { for (const [x0, y0, z0, x1, y1, z1] of Wd.shapeBoxes(k, d.shape === 'ceil' ? 0 : 0, true)) { const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, Math.min(1, y1) - y0, z1 - z0), m);
+  else if (d.shape) { for (const [x0, y0, z0, x1, y1, z1, ln] of (d.conn ? Wd.connBoxes(k, d.conn === 'part' ? 3 | 16 | 32 : 0, true) : Wd.shapeBoxes(k, 0, true))) { const b = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, Math.min(1, y1) - y0, z1 - z0), ln ? layerMat(ln, d) : m);
     b.position.set((x0 + x1) / 2 - .5, (y0 + Math.min(1, y1)) / 2, (z0 + z1) / 2 - .5); b.castShadow = b.receiveShadow = true; g.add(b); } if (d.shape !== 'ceil') g.rotation.y = Math.PI; }
   else { const b = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), m); b.position.y = .5; b.castShadow = b.receiveShadow = true; g.add(b); }
   g.userData.size = new THREE.Vector3(1, 1, 1); return g; }

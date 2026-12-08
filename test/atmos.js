@@ -1,0 +1,30 @@
+// Atmosphere: light states, colours, reach, beams, light shaft tones and sizes, dust, flies, swaying fabric, sparks, settle debris.
+const R = {}; const ok = (k, v) => { R[k] = v; }; const ev = (f, a) => p.evaluate(f, a); const wait = ms => p.waitForTimeout(ms);
+const errs = []; p.on('pageerror', e => errs.push(String(e)));
+await wait(2000); await p.click('#studioB'); await wait(400);
+await p.fill('#spName', 'Atmos'); await p.click('#spPre button[data-k="building"]'); await p.click('#spCreate');
+await p.waitForFunction(() => document.body.classList.contains('studio') && window.__dbg && __dbg.P && window.__bt, null, { timeout: 120000 });
+await wait(2500); const G = await ev(() => __wd.Wd.GY);
+ok('built', await ev(G => { const W = __wd.Wd, B = W.B, S = __bt.SEL; __dbg.t = 23 * 60; const f = (a, b, id, st) => { S.mat = { main: id }; S.a = a; S.b = b; __bt.fill(); for (let x = a[0]; x <= b[0]; x++) for (let y = a[1]; y <= b[1]; y++) for (let z = a[2]; z <= b[2]; z++) W.setState(x, y, z, st || 0); };
+  S.mat = { main: B.drywallGreen, floor: B.vinylFleck, ceil: B.ceilTile }; S.a = [2, G, 2]; S.b = [30, G + 4, 16]; __bt.room();
+  const put = o => { W.decor.push(o); __bt.decorVisual(o); return o; };
+  const modes = ['on', 'flicker', 'buzz', 'dying', 'sparking', 'swing', 'dim'], tints = ['auto', 'warm', 'cool', 'sodium', 'green', 'red', 'blue'], kinds = ['panel', 'tube', 'bulb', 'pendant', 'downlight', 'surgical', 'panel'];
+  modes.forEach((m, i) => put({ type: 'light', kind: kinds[i], mode: m, tint: tints[i] === 'auto' ? undefined : tints[i], size: [1, 1, .6, 1.5, 1, 2.2, 1][i], x: 4.5 + i * 3.5, y: G + 4, z: 6, ry: 0, sd: 100 + i, cond: 2 }));
+  put({ type: 'light', kind: 'flood', mode: 'on', x: 28, y: G + 3, z: 15.98, ry: Math.PI, sd: 9, cond: 2 }); put({ type: 'light', kind: 'emergency', mode: 'buzz', x: 4, y: G + 3, z: 15.98, ry: Math.PI, sd: 8, cond: 2 });
+  ['dawn', 'noon', 'overcast', 'moon'].forEach((t, i) => put({ type: 'shaft', v: 0, tone: t, s: [1, 1.5, .7, 1][i], x: 6 + i * 5, y: G + 1, z: 3.02, ry: 0, sd: 5 + i, cond: 2 }));
+  const sw = [put({ type: 'sheeting', v: 2, x: 8, y: G + 1, z: 12, ry: 0, sd: 3, cond: 3 }), put({ type: 'showercurtain', v: 0, x: 12, y: G + 1, z: 12, ry: 0, sd: 4, cond: 3 }), put({ type: 'curtain', v: 0, x: 16, y: G + 1, z: 12, ry: 0, sd: 5, cond: 3 })];
+  put({ type: 'remains', kind: 'corpse', outfit: 'gown', pose: 'back', x: 22, y: G + 1, z: 12, ry: 0, sd: 6 }); put({ type: 'mealtray', v: 0, x: 25, y: G + 1, z: 12, ry: 0, sd: 7, cond: 3 });
+  // debris: a smashed joined window in the outer wall, a broken ceiling, a doorway to outside
+  f([10, G + 2, 16], [11, G + 3, 16], B.winJoinSmashed); f([20, G + 4, 9], [21, G + 4, 9], B.ceilBroken); f([26, G + 1, 16], [26, G + 2, 16], 0); W.set(26, G + 1, 16, B.doorO);
+  __wd.state.sel = 8; window.__sw = sw; return { lights: W.decor.filter(o => o.type === 'light').map(o => [o.mode, !!o.beamM, o.dead]) }; }, G));
+await ev(G => __dbg.tp(14, G + 1.7, 9, 0, 0), G); await wait(1500);
+ok('sway', await ev(async () => { await new Promise(r => setTimeout(r, 800)); const a = __sw.map(o => o.g.userData.swayInner?.rotation.x ?? null); await new Promise(r => setTimeout(r, 1500)); const b = __sw.map(o => o.g.userData.swayInner?.rotation.x ?? null); return a.map((v, i) => v !== null && Math.abs(v - b[i]) > 1e-4); }));
+ok('flicker', await ev(async () => { const L = __wd.Wd.decor.filter(o => o.type === 'light'); const a = L.map(o => o.flk); await new Promise(r => setTimeout(r, 2500)); return L.map((o, i) => [o.mode, +(a[i] ?? 0).toFixed(2), +(o.flk ?? 0).toFixed(2)]); }));
+ok('settle', await ev(() => { const S = __bt.SEL; S.a = [2, __wd.Wd.GY, 2]; S.b = [30, __wd.Wd.GY + 5, 20]; const n = __bt.settleDebris(); const kinds = {}; for (const o of __wd.Wd.decor) if (o.settled) { const k = o.type === 'decal' ? o.kind : o.type; kinds[k] = (kinds[k] || 0) + 1; } const again = __bt.settleDebris(); S.a = S.b = null; return { n, kinds, again }; }));
+await ev(G => __dbg.tp(16, G + 2, 15, 0, -.15), G); await wait(2500); await p.screenshot({ path: '/tmp/wt/at_lights.png' });
+await ev(async G => { __dbg.tp(16, G + 1.7, 8.5, Math.PI, -.1); const R2 = await import('/js/core/render.js'); R2.flash.intensity = 30; }, G); await wait(2500); await p.screenshot({ path: '/tmp/wt/at_torch.png' });
+await ev(async G => { const R2 = await import('/js/core/render.js'); R2.flash.intensity = 0; __dbg.t = 9 * 60; __dbg.tp(14, G + 1.8, 10, 0, -.2); }, G); await wait(3000); await p.screenshot({ path: '/tmp/wt/at_shafts.png' });
+await ev(G => { __dbg.t = 23 * 60; __dbg.tp(22, G + 1.4, 13.6, 0, -.5); }, G); await wait(2500); await p.screenshot({ path: '/tmp/wt/at_flies.png' });
+await ev(G => { __dbg.t = 13 * 60; __dbg.tp(11, G + 2.2, 13.5, Math.PI, -.7); }, G); await wait(2500); await p.screenshot({ path: '/tmp/wt/at_glass.png' });
+ok('errors', errs.slice(0, 5));
+console.log('ATMOS ' + JSON.stringify(R));

@@ -82,7 +82,16 @@ shaped('obsWindow', 'pane', 'obsWindow', { hard: .6, label: 'Observation window'
 shaped('vinylSlab', 'slab', floorTex('vinylWhite'), { hard: 2, label: 'Vinyl tile slab', wl: 2, hosp: true }); shaped('terrazzoStair', 'stair', floorTex('terrazzo'), { hard: 3, label: 'Terrazzo stairs', wl: 2, hosp: true });
 // polished floors: top faces carry a sheen level 1..4 (packed into the wear attribute as shine * 8); wear and patchy grime dull it in the shader
 for (const [n, sh] of [['vinylWhite', 3], ['vinylFleck', 3], ['terrazzo', 4], ['sealedConcrete', 2], ['rubberFloor', 1], ['morgueTile', 3], ['floorDrain', 3], ['vinylSlab', 3], ['terrazzoStair', 4]]) if (B[n]) DEF[B[n]].shine = sh;
-shaped('drywallPanel', 'pane', { all: 'dryGreen' }, { hard: 1, label: 'Drywall partition, pale green', wl: 2, hosp: true }); shaped('tilePanel', 'panel', 'wallTile', { hard: 1, label: 'Wall tile facing', wl: 2, hosp: true });
+shaped('drywallPanel', 'part', { all: 'dryGreen' }, { hard: 1, label: 'Partition, pale green', wl: 2, hosp: true, conn: 'part' });
+// thin partitions that join up at corners, with cove base and end caps (see partBoxes); joined windows with mullions and sills (winBoxes)
+shaped('partCream', 'part', { all: 'dryCream' }, { hard: 1, label: 'Partition, cream', wl: 2, hosp: true, conn: 'part' });
+shaped('partRail', 'part', { all: 'partRail', top: 'dryCream' }, { hard: 1, label: 'Partition, green with bumper rail (lower row)', wl: 2, hosp: true, conn: 'part' });
+shaped('partWhite', 'part', { all: 'dryWhite' }, { hard: 1, label: 'Partition, white', wl: 2, hosp: true, conn: 'part' });
+shaped('partTile', 'part', { all: 'wallTile' }, { hard: 1.2, label: 'Partition, tiled', wl: 2, hosp: true, conn: 'part' });
+shaped('winJoin', 'win', { all: 'winGlass' }, { hard: .6, label: 'Window, joins into one (grimy)', cutout: true, wl: 2, hosp: true, conn: 'win' });
+shaped('winJoinCracked', 'win', { all: 'winCracked' }, { hard: .5, label: 'Window, joins into one (cracked)', cutout: true, wl: 2, hosp: true, conn: 'win' });
+shaped('winJoinTaped', 'win', { all: 'winTaped' }, { hard: .6, label: 'Window, joins into one (taped X)', cutout: true, wl: 2, hosp: true, conn: 'win' });
+shaped('winJoinSmashed', 'win', { all: 'winSmashed' }, { hard: .3, label: 'Window, joins into one (smashed)', cutout: true, wl: 3, hosp: true, conn: 'win' }); shaped('tilePanel', 'panel', 'wallTile', { hard: 1, label: 'Wall tile facing', wl: 2, hosp: true });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
@@ -113,7 +122,7 @@ export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
-  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], prail: [[0, 0, 0, 1, 1.1, .12]],
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
 export const SHAPE_VIS = { prail: [[.02, 0, .04, .09, 1.06, .1], [0, 1, .03, 1, 1.07, .11], [0, .52, .045, 1, .57, .095], [0, 0, .02, .11, .03, .12]], ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
@@ -123,8 +132,48 @@ function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, 
 const boxCache = new Map();
 export function shapeBoxes(id, st, vis) { const sh = DEF[id].shape; if (!sh) return FULL; const k = (id * 16 + (st & 7)) * 2 + (vis ? 1 : 0); let r = boxCache.get(k);
   if (!r) { r = ((vis && SHAPE_VIS[sh]) || SHAPES[sh]).map(b => turnBox(b, st & 3, st & 4)); boxCache.set(k, r); } return r; }
+// joining pieces (DEF.conn): drawn from their neighbours, so a run of them reads as one installed piece.
+// 'part' = thin partition wall: arms reach every partition, wall, door or glass pane next to it (L, T and cross corners),
+//   rubber cove base on both faces, aluminium end cap where a run stops in open air.
+// 'win' = joined window: grimy glass in the middle of the wall, mullions between window blocks side by side, transom bars
+//   between stacked ones, frame and reveal where the run ends, a sill across the wall depth (sticking out both faces) under the bottom row.
+// Box element 6 (optional) = texture layer name for that box. State bit 0 = the axis the piece was placed along.
+const isPart = nb => nb && (DEF[nb].conn === 'part' || DEF[nb].conn === 'win' || nb === B.doorC || nb === B.doorO || DEF[nb].shape === 'pane' || (DEF[nb].solid && DEF[nb].opaque && !DEF[nb].shape));
+const swapXZ = b => [b[2], b[1], b[0], b[5], b[4], b[3], b[6]];
+const connCache = new Map();
+function partBoxes(id, mask, vis) { // mask bits: 1 west (-x), 2 east (+x), 4 north (-z), 8 south (+z); 16/32/64/128 = that side ends in open air (cap)
+  const T0 = .4375, T1 = .5625, cb = DEF[id].base || 'coveBase', out = [[T0, 0, T0, T1, 1, T1]];
+  if (mask & 1) out.push([0, 0, T0, T0, 1, T1]); if (mask & 2) out.push([T1, 0, T0, 1, 1, T1]); if (mask & 4) out.push([T0, 0, 0, T1, 1, T0]); if (mask & 8) out.push([T0, 0, T1, T1, 1, 1]);
+  if (!vis) return out; const g = .028, h = .1;
+  if (!(mask & 512)) { out.push([T0 - g, 0, T0 - g, T1 + g, h, T1 + g, cb]);
+  if (mask & 1) out.push([0, 0, T0 - g, T0, h, T1 + g, cb]); if (mask & 2) out.push([T1, 0, T0 - g, 1, h, T1 + g, cb]); if (mask & 4) out.push([T0 - g, 0, 0, T1 + g, h, T0, cb]); if (mask & 8) out.push([T0 - g, 0, T1, T1 + g, h, 1, cb]); }
+  const c = .018, cap = 'endCap'; if (mask & 16) out.push([-c, 0, T0 - c, .012, 1, T1 + c, cap]); if (mask & 32) out.push([.988, 0, T0 - c, 1 + c, 1, T1 + c, cap]);
+  if (mask & 64) out.push([T0 - c, 0, -c, T1 + c, 1, .012, cap]); if (mask & 128) out.push([T0 - c, 0, .988, T1 + c, 1, 1 + c, cap]); return out; }
+function winBoxes(id, mask, axisZ, vis) { // local: glass runs along x, wall depth along z. mask bits: 1 window left, 2 window right, 4 window below, 8 window above
+  const fr = DEF[id].frame || 'winFrame', sill = 'winSill', out = [];
+  if (!vis) out.push([0, 0, .4, 1, 1, .6]); else {
+    out.push([0, 0, .485, 1, 1, .515]); // glass (cutout layer of the block)
+    const L = mask & 1, R = mask & 2, Dn = mask & 4, Up = mask & 8;
+    out.push(L ? [0, 0, .44, .03, 1, .56, fr] : [0, 0, .36, .075, 1, .64, fr]); out.push(R ? [.97, 0, .44, 1, 1, .56, fr] : [.925, 0, .36, 1, 1, .64, fr]);
+    out.push(Dn ? [0, 0, .45, 1, .025, .55, fr] : [0, .05, .36, 1, .12, .64, fr]); out.push(Up ? [0, .975, .45, 1, 1, .55, fr] : [0, .93, .36, 1, 1, .64, fr]);
+    if (!Dn) { out.push([-.02, 0, -.06, 1.02, .05, 1.06, sill]); out.push([0, .05, .36, 1, .07, .64, sill]); } // sill board through the wall, nosing on both faces
+    }
+  return axisZ ? out.map(swapXZ) : out; }
+export function connMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z), axZ = st & 1;
+  if (d.conn === 'win') { const sameW = nb => nb && DEF[nb].conn === 'win'; let m = 0;
+    if (axZ) { if (sameW(get(x, y, z - 1))) m |= 1; if (sameW(get(x, y, z + 1))) m |= 2; } else { if (sameW(get(x - 1, y, z))) m |= 1; if (sameW(get(x + 1, y, z))) m |= 2; }
+    if (sameW(get(x, y - 1, z))) m |= 4; if (sameW(get(x, y + 1, z))) m |= 8; return m | (axZ ? 256 : 0); }
+  const W_ = get(x - 1, y, z), E_ = get(x + 1, y, z), N_ = get(x, y, z - 1), S_ = get(x, y, z + 1); let m = 0;
+  if (!axZ || isPart(W_)) m |= 1; if (!axZ || isPart(E_)) m |= 2; if (axZ || isPart(N_)) m |= 4; if (axZ || isPart(S_)) m |= 8;
+  // an L corner: drop the arm of the piece's own axis that points into open air, so the run turns cleanly instead of poking out
+  if (!axZ && (isPart(N_) || isPart(S_))) { if (!W_ && isPart(E_)) m &= ~1; else if (!E_ && isPart(W_)) m &= ~2; }
+  if (axZ && (isPart(W_) || isPart(E_))) { if (!N_ && isPart(S_)) m &= ~4; else if (!S_ && isPart(N_)) m &= ~8; }
+  if ((m & 1) && !W_) m |= 16; if ((m & 2) && !E_) m |= 32; if ((m & 4) && !N_) m |= 64; if ((m & 8) && !S_) m |= 128; const bl = get(x, y - 1, z); if (bl && DEF[bl].conn === 'part') m |= 512; return m; }
+export function connBoxes(id, mask, vis) { const k = (id * 1024 + mask) * 2 + (vis ? 1 : 0); let r = connCache.get(k);
+  if (!r) { r = DEF[id].conn === 'win' ? winBoxes(id, mask & 15, mask & 256, vis) : partBoxes(id, mask, vis); connCache.set(k, r); } return r; }
+const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id, x, y, z), vis) : shapeBoxes(id, getState(x, y, z), vis);
 // collision boxes of the block in a cell (null for air and walk-through blocks)
-export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? shapeBoxes(id, getState(x, y, z)) : FULL; }
+export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? cellBoxes(id, x, y, z, false) : FULL; }
 // state a newly placed shaped block gets from where the player looks and which face was clicked
 export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
   if ((sh === 'panel' || sh === 'ladder') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
@@ -514,10 +563,10 @@ export function buildChunk(cx, cz) {
   return [geo(O), geo(C)];
 }
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
-function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = shapeBoxes(id, getState(x, y, z), true), P = [0, 0, 0], Q = [0, 0, 0];
+function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0];
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
     if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque) return; }
-    const layer = layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+    const layer = b[6] ? L[b[6]] : layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
     const shade = f.d === 1 ? (f.s > 0 ? 1 : .82) : onEdge ? .94 : .88;
     for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
       T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;

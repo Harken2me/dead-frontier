@@ -4,12 +4,14 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel, lettersModel } from '../props.js';
+  barrel, lettersModel, lightShaft } from '../props.js';
 import { rnd } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
+import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET, addContact, mistVisual, addScreen } from './atmos.js';
+const NO_CT = new Set(['mist', 'mood', 'pigeons', 'rats', 'wiring', 'notice', 'fungus', 'decal', 'tag', 'frame', 'light', 'shaft', 'letters', 'rug', 'clutter', 'candle', 'leak', 'hangtile']);
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 
 // decals: flat canvas planes for blood, puddles, soot, mold, water stains, cracked mirrors
@@ -42,6 +44,7 @@ function bloodDraw(kind, g, w, h) { const W2 = a => `rgba(255,255,255,${a})`; co
   else if (kind === 'bsoak') { const gr = g.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2); gr.addColorStop(0, W2(.85)); gr.addColorStop(.55, W2(.6)); gr.addColorStop(1, W2(0)); g.fillStyle = gr; blob(g, w / 2, h / 2, 56, 18); g.strokeStyle = W2(.8); g.lineWidth = 2.5; g.beginPath(); g.ellipse(w / 2, h / 2, 50, 44, .2, 0, 6.28); g.stroke(); } }
 // worn road or floor paint: flecks rubbed away, more in the middle where wheels and feet go
 const paintWear = (g, w, h, amt) => { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 900 * amt; i++) { const x = rnd() * w, y = rnd() * h; g.fillStyle = `rgba(0,0,0,${.3 + rnd() * .7})`; g.fillRect(x, y, 1 + rnd() * 4, 1 + rnd() * 2); } g.globalCompositeOperation = 'source-over'; };
+const nn2 = i => { const v = Math.sin(i * 12.9898) * 43758.5453; return v - Math.floor(v); };
 function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; const t = pxTex(S2, S2, (g, w, h) => { g.clearRect(0, 0, w, h);
   if (BLOOD_SET[kind]) bloodDraw(kind, g, w, h);
   else if (kind === 'blood') { g.fillStyle = 'rgba(78,10,8,.85)'; blob(g, w * .5, h * .78, 18, 12); g.fillStyle = 'rgba(70,12,8,.55)'; for (let y = h * .75; y > h * .08; y -= 2) { const x = w * .5 + Math.sin(y * .05) * 6; g.fillRect(x - 7 + rnd() * 3, y, 12 - (h * .75 - y) * .05 + rnd() * 3, 3); }
@@ -99,6 +102,37 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
   else if (kind === 'hatch') { g.strokeStyle = '#d8b032'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.save(); g.beginPath(); g.rect(6, 6, w - 12, h - 12); g.clip(); g.lineWidth = 7; for (let x = -h; x < w; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); } g.restore(); paintWear(g, w, h, .5); }
   else if (kind === 'pbay') { g.fillStyle = '#e4e0d4'; g.fillRect(4, 0, 8, h); g.fillRect(w - 12, 0, 8, h); g.fillRect(4, h - 10, w - 8, 6); paintWear(g, w, h, .55); }
   else if (kind === 'pdisabled') { g.fillStyle = '#3a5a9a'; g.fillRect(20, 20, w - 40, h - 40); g.fillStyle = '#e4e0d4'; g.beginPath(); g.arc(64, 40, 8, 0, 6.28); g.fill(); g.fillRect(58, 50, 12, 28); g.fillRect(58, 72, 30, 10); g.lineWidth = 7; g.strokeStyle = '#e4e0d4'; g.beginPath(); g.arc(60, 86, 18, .3, 3.6); g.stroke(); paintWear(g, w, h, .6); }
+  // hospital wayfinding: a coloured line painted along the corridor floor with chevrons pointing the way, scuffed by trolleys
+  else if (kind === 'wayRed' || kind === 'wayBlue' || kind === 'wayGreen') { g.fillStyle = kind === 'wayRed' ? '#a8322a' : kind === 'wayBlue' ? '#2e5c9a' : '#3a7a4a'; g.fillRect(52, 0, 24, h);
+    for (const y of [26, 90]) { g.beginPath(); g.moveTo(40, y + 18); g.lineTo(64, y); g.lineTo(88, y + 18); g.lineTo(80, y + 24); g.lineTo(64, y + 12); g.lineTo(48, y + 24); g.closePath(); g.fill(); } paintWear(g, w, h, .32); }
+  // spray paint: rescue team search marking (X with date, team, hazards and the dead count in the quarters) and survivor graffiti
+  else if (kind === 'xcode' || kind.startsWith('gr_')) { const col = kind === 'xcode' ? 'rgba(214,96,30,.92)' : ['rgba(170,24,20,.9)', 'rgba(26,26,26,.9)', 'rgba(214,96,30,.9)'][Math.floor(rnd() * 3)];
+    const spray = (fn) => { g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineCap = 'round'; g.shadowColor = col; g.shadowBlur = 4; fn(); g.restore(); for (let i = 0; i < 40; i++) { g.fillStyle = col.replace(/[\d.]+\)$/, (.15 + rnd() * .3) + ')'); g.fillRect(rnd() * w, rnd() * h, 1, 1); } };
+    const drips = (x0, x1, y) => { g.fillStyle = col; for (let i = 0; i < 8; i++) { const x = x0 + rnd() * (x1 - x0); g.fillRect(x, y, 1.6, 4 + rnd() * 18); } };
+    if (kind === 'xcode') spray(() => { g.lineWidth = 6; g.beginPath(); g.moveTo(16, 16); g.lineTo(112, 112); g.moveTo(112, 16); g.lineTo(16, 112); g.stroke(); g.font = '700 17px Impact, Oswald, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const m = 1 + Math.floor(rnd() * 12), d = 1 + Math.floor(rnd() * 28); g.fillText(m + '/' + d, 64, 18); g.fillText(['RA-3', 'NG-7', 'FT-2', 'EMS'][Math.floor(rnd() * 4)], 22, 66); g.fillText(['INF', 'BIO', 'GAS', 'NONE'][Math.floor(rnd() * 4)], 107, 66); g.font = '700 24px Impact, Oswald, sans-serif'; g.fillText(String(Math.floor(rnd() * 9)), 64, 108); drips(20, 108, 80); });
+    else { const T = { gr_dead: ['DEAD', 'INSIDE'], gr_meds: ['NO MEDS', 'LEFT'], gr_roof: ['EVAC', 'ROOF ↑'], gr_bitten: ['BITTEN', 'KEPT HERE'], gr_forgive: ['GOD', 'FORGIVE US'], gr_help: ['HELP', 'US'] }[kind] || ['?'];
+      spray(() => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.translate(w / 2, h / 2); g.rotate((rnd() - .5) * .16); T.forEach((l, i) => { g.font = `700 ${l.length > 7 ? 22 : 30}px Impact, Oswald, sans-serif`; g.fillText(l, (rnd() - .5) * 6, (i - (T.length - 1) / 2) * 34); }); }); drips(16, 112, 62); } }
+  // wear marks: black rubber scuffs from gurney and wheelchair wheels, prints and wheel tracks wiped through settled dust, water rings on ceiling tiles
+  else if (kind === 'scuff') { for (let i = 0; i < 16; i++) { const x0 = rnd() * w, y0 = rnd() * h, a = (rnd() - .5) * 1.2, l = 14 + rnd() * 46, c = 16 + rnd() * 30 | 0; g.strokeStyle = `rgba(${c},${c - 4},${c - 6},${.25 + rnd() * .45})`; g.lineWidth = 1 + rnd() * 2.2; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(x0 + Math.cos(a) * l * .5 + (rnd() - .5) * 14, y0 + Math.sin(a) * l * .5 + (rnd() - .5) * 14, x0 + Math.cos(a) * l, y0 + Math.sin(a) * l); g.stroke(); }
+    g.fillStyle = 'rgba(30,26,24,.3)'; for (let i = 0; i < 30; i++) g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1); }
+  else if (kind === 'dustprints' || kind === 'wheeltrack') { const gr = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(150,138,116,.55)'); gr.addColorStop(.7, 'rgba(150,138,116,.4)'); gr.addColorStop(1, 'rgba(150,138,116,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    g.fillStyle = 'rgba(170,158,134,.35)'; for (let i = 0; i < 400; i++) g.fillRect(rnd() * w, rnd() * h, 1, 1);
+    g.globalCompositeOperation = 'destination-out';
+    if (kind === 'dustprints') for (let i = 0; i < 6; i++) { const x = w / 2 + (i % 2 ? 9 : -9) + (rnd() - .5) * 3, y = h - 12 - i * 21; g.save(); g.translate(x, y); g.rotate((rnd() - .5) * .25); g.fillStyle = 'rgba(0,0,0,.8)'; g.beginPath(); g.ellipse(0, -3, 5, 8, 0, 0, 6.28); g.fill(); g.beginPath(); g.ellipse(0, 8, 4, 4.5, 0, 0, 6.28); g.fill();
+      g.fillStyle = 'rgba(0,0,0,.4)'; for (let k = -2; k <= 2; k++) g.fillRect(-4, -8 + k * 3 + 3, 8, 1); g.restore(); }
+    else { g.strokeStyle = 'rgba(0,0,0,.75)'; for (const dx of [-26, 26]) { g.lineWidth = 6; g.beginPath(); g.moveTo(w / 2 + dx, h); g.bezierCurveTo(w / 2 + dx + 6, h * .6, w / 2 + dx - 8, h * .35, w / 2 + dx + 4, 0); g.stroke(); } }
+    g.globalCompositeOperation = 'source-over'; }
+  else if (kind === 'ceilring') { const cx = w / 2 + (rnd() - .5) * 14, cy = h / 2 + (rnd() - .5) * 14; g.fillStyle = 'rgba(118,88,48,.22)'; blob(g, cx, cy, 50, 14); g.fillStyle = 'rgba(96,70,36,.22)'; blob(g, cx + 4, cy + 3, 28, 12);
+    for (let i = 0; i < 5; i++) { g.strokeStyle = `rgba(${86 + i * 6},${62 + i * 4},${32 + i * 2},${.55 - i * .07})`; g.lineWidth = 1.5 + rnd() * 1.5; g.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * 6.28, r = (52 - i * 9) * (.85 + nn2(k + i * 31) * .3); k ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9); } g.closePath(); g.stroke(); }
+    g.fillStyle = 'rgba(60,46,30,.5)'; for (let i = 0; i < 18; i++) blob(g, cx + (rnd() - .5) * 26, cy + (rnd() - .5) * 26, 1 + rnd() * 3, 6); g.fillStyle = 'rgba(40,50,30,.35)'; for (let i = 0; i < 40; i++) g.fillRect(cx + (rnd() - .5) * 40, cy + (rnd() - .5) * 40, 1, 1); }
+  else if (kind === 'wet') { g.fillStyle = 'rgba(26,30,34,.42)'; blob(g, w * .5, h * .5, 54, 16); g.fillStyle = 'rgba(40,46,52,.3)'; blob(g, w * .4, h * .55, 30, 12); blob(g, w * .68, h * .4, 22, 10); g.fillStyle = 'rgba(20,24,28,.35)'; for (let i = 0; i < 12; i++) blob(g, w / 2 + (rnd() - .5) * 100, h / 2 + (rnd() - .5) * 100, 2 + rnd() * 6, 7); }
+  else if (kind === 'tilegap') { const T = 32; for (let tz = 0; tz < 4; tz++) for (let tx = 0; tx < 4; tx++) { const miss = (tx + tz * 3) % 5 === 1 || rnd() < .15; if (!miss) continue; const x = tx * T, y = tz * T; g.fillStyle = '#7a776e'; g.fillRect(x + 1, y + 1, T - 2, T - 2); g.fillStyle = 'rgba(60,56,48,.7)'; for (let i = 0; i < 30; i++) g.fillRect(x + rnd() * T, y + rnd() * T, 2, 2);
+      g.fillStyle = 'rgba(40,34,26,.55)'; for (let i = 0; i < 8; i++) g.fillRect(x + 2 + i * 4, y + 2 + (i % 2) * 6, 2, T - 6); g.strokeStyle = 'rgba(30,28,24,.7)'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, T - 2, T - 2); } }
+  else if (kind === 'scratches') { g.lineCap = 'round'; for (let k = 0; k < 4; k++) { const x0 = 18 + k * 26 + rnd() * 8, y0 = 10 + rnd() * 16; for (let f = 0; f < 4; f++) { g.strokeStyle = `rgba(${36 + rnd() * 20 | 0},${28},${24},.8)`; g.lineWidth = 1.6 + rnd(); g.beginPath(); g.moveTo(x0 + f * 5, y0); g.quadraticCurveTo(x0 + f * 5 + rnd() * 6 - 3, y0 + 40, x0 + f * 5 + rnd() * 8 - 4, y0 + 70 + rnd() * 30); g.stroke();
+      g.strokeStyle = 'rgba(220,210,190,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + f * 5 + 1.5, y0 + 2); g.lineTo(x0 + f * 5 + 1.5, y0 + 50); g.stroke(); } if (k === 2) { g.fillStyle = 'rgba(90,20,16,.6)'; for (let i = 0; i < 6; i++) g.fillRect(x0 + rnd() * 18, y0 + 40 + rnd() * 40, 2, 3 + rnd() * 6); } } }
+  else if (kind === 'plume') { for (let i = 0; i < 30; i++) { const t = i / 30, y = h - t * h, x = w / 2 + Math.sin(t * 5) * 10 * t, r = 14 + t * 46; const gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, `rgba(14,12,10,${.16 * (1 - t * .7)})`); gr.addColorStop(1, 'rgba(14,12,10,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } }
   else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
   else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
     g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
@@ -121,7 +155,7 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
     g.strokeStyle = 'rgba(230,236,236,.85)'; g.lineWidth = 1.5; const cx = w * .42, cy = h * .38; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(cx, cy); let x = cx, y = cy; const a = i / 9 * 6.28 + rnd() * .4; for (let k = 0; k < 4; k++) { x += Math.cos(a + (rnd() - .5) * .6) * 18; y += Math.sin(a + (rnd() - .5) * .6) * 18; g.lineTo(x, y); } g.stroke(); }
     g.fillStyle = 'rgba(60,50,40,.35)'; for (let i = 0; i < 300; i++) g.fillRect(8 + rnd() * (w - 16), 8 + rnd() * (h - 16), 1, 1); } });
   return DECAL[kind] = t; }
-function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
+function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'wet' ? .04 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
   if (BLOOD_SET[o.kind]) { const age = o.age ?? 1; mat.color.setHex(BLOOD_AGES[age][1]).multiplyScalar(1.15); mat.roughness = age === 0 ? .22 : age === 4 ? .5 : .9; }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat); m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; if (o.floor || o.ceil) { const g = new THREE.Group(); m.rotation.x = o.ceil ? Math.PI / 2 : -Math.PI / 2; g.add(m); return g; } if (o.rz) m.rotation.z = o.rz; return m; }
 // blood decals follow the Blood & Gore setting (state.gore: 0 off, 1 low, 2 medium, 3 full)
@@ -130,7 +164,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled', 'wayRed', 'wayBlue', 'wayGreen', 'xcode', 'gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help', 'scuff', 'dustprints', 'wheeltrack', 'ceilring', 'wet', 'tilegap', 'scratches', 'plume'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
@@ -163,12 +197,15 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'letters') { m = lettersModel(o, sd, o.cond ?? 2); }
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
+  else if (o.type === 'shaft') { m = lightShaft(o, sd); }
+  else if (o.type === 'mist') { m = mistVisual(o, sd); }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; } }
-function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
+  if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type)) addContact(m, o.x, o.y, o.z); } }
+function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
   for (let i = 0; i < tops.length - 1; i++) for (const off of [-1.1, 0, 1.1]) { const a = tops[i], b = tops[i + 1], pts = [];
@@ -183,20 +220,42 @@ function buildNote() { const [x, y, z] = Wd.spawns.note; noteMesh = new THREE.Me
 // modes: on, dim, flicker, off. The pool never changes size, so shaders never recompile when lights come and go.
 const LIT = [], POOL = [], POOL_N = 4;
 for (let i = 0; i < POOL_N; i++) { const l = new THREE.PointLight(0xffffff, 0, 8, 2); l.castShadow = false; scene.add(l); POOL.push(l); }
-const LIGHT_MODES = ['on', 'dim', 'flicker', 'off'];
-function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2); o.lampMats = [];
-  g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: K.color });
+// light states: on, dim, flicker (fluorescent stutter), buzz (on, with a nervous wobble and rare drop-outs), dying (slow breathing, mostly dim),
+// sparking (dark, with bursts of light and sparks), swing (hangs loose and sways, the light moving with it), off
+const LIGHT_MODES = ['on', 'dim', 'flicker', 'buzz', 'dying', 'sparking', 'swing', 'off'];
+// colour of the light (auto = the fitting's own); reach = how far and how bright (also the size of its beam)
+const LIGHT_TINTS = { auto: ['Fitting colour', null], warm: ['Warm', 0xffc480], neutral: ['Neutral', 0xfff2e0], cool: ['Cool white', 0xdde8ff], sodium: ['Sodium orange', 0xff9a3c], green: ['Sick green', 0xc4ffcc], red: ['Red', 0xff3a24], blue: ['Blue', 0x80a4ff] };
+const LIGHT_SIZES = [[.6, 'Small'], [1, 'Normal'], [1.5, 'Large'], [2.2, 'Huge']];
+const tintOf = (o) => { const T = LIGHT_TINTS[o.tint]; return T && T[1] !== null ? T[1] : (LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel).color; };
+function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2), tint = tintOf(o); o.lampMats = []; o.tintC = new THREE.Color(tint);
+  g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: tint });
     m.material = m.material.slice(); m.material[2] = lm; o.lampMats.push(lm); m.castShadow = false; } });
-  o.dead = !!g.userData.dead; o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
-function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } }
-let lightT = 0;
+  o.dead = !!g.userData.dead; o.flk = 1; if (!o.dead) addBeam(o, g, tint);
+  if (o.mode === 'swing' && K.mount !== 'wall') { const inner = new THREE.Group(); while (g.children.length) inner.add(g.children[0]); g.add(inner); o.swingG = inner; } else o.swingG = null;
+  setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : o.mode === 'sparking' ? .03 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
+function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } setBeam(o, k); }
+const hsh = n => { const s = Math.sin(n * 91.7 + 17.3) * 43758.5; return s - Math.floor(s); };
+// brightness 0..1.5 for a light at time t, by its state
+function lightLevel(o, t) { const sd = o.sd || 0;
+  switch (o.mode) {
+    case 'flicker': { const s = Math.sin(t * 13 + sd) + Math.sin(t * 31.7 + sd * 3) * .6, off = Math.sin(t * .7 + sd) > .55 && s > .2; return off ? .05 : s > 1.15 ? .25 : 1; }
+    case 'buzz': { const w = .9 + .1 * Math.sin(t * 100 + sd) * Math.sin(t * 7.3 + sd), slot = Math.floor(t * 3 + sd), drop = hsh(slot + sd) < .06; return drop ? .15 : w; }
+    case 'dying': { const slot = Math.floor(t / 2.5 + sd), outage = hsh(slot * 3 + sd) < .3; if (outage) return .02; const b = .5 + .5 * Math.sin(t * 1.3 + sd); return .08 + .42 * b * b + (Math.sin(t * 40 + sd) > .97 ? .3 : 0); }
+    case 'sparking': { const cyc = t * .45 + (sd % 50), slot = Math.floor(cyc), ph = cyc - slot; if (hsh(slot + sd) < .65 && ph < .12) { const f = Math.sin(ph * 180) > 0 ? 1.5 : .1; if (!o._sp || o._sp !== slot) { o._sp = slot; o._fire = true; } return f; } return .03; }
+    case 'dim': return .45; case 'off': return 0; default: return 1; } }
+let lightT = 0; const SAT_TINT = { red: .5, green: .7, blue: .6 }; // coloured gels lose most of the light
 function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
-  for (const o of LIT) { if (o.dead) continue; if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
-    const s = Math.sin(t * 13 + o.sd) + Math.sin(t * 31.7 + o.sd * 3) * .6, off = Math.sin(t * .7 + o.sd) > .55 && s > .2; o.flk = off ? .05 : s > 1.15 ? .25 : 1; setLampGlow(o, o.flk); }
-  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
+  for (const o of LIT) { if (o.dead || !o.g) continue; if (o.kind === 'beacon' && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; }
+    const m = o.mode || 'on'; if (o.swingG) { const a = .22 * (.6 + .4 * Math.sin(t * .17 + o.sd)), th = Math.sin(t * 1.35 + o.sd) * a; o.swingG.rotation.set(th, 0, Math.sin(t * .9 + o.sd * 2) * a * .6); }
+    if (m === 'on' || m === 'dim' || m === 'off' || m === 'swing') continue;
+    const k = lightLevel(o, t); if (Math.abs(k - o.flk) > .01) { o.flk = k; setLampGlow(o, Math.min(1.2, k)); }
+    if (o._fire) { o._fire = false; const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel; if ((o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 900) emitSparks(o.x, o.y + (K.mount === 'ceil' ? -.15 : K.mount === 'floor' ? (K.top || 1.2) : .1), o.z, 10 + Math.floor(Math.random() * 10)); } }
+  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, ((o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2) / (o.size || 1)]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
     POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
-  for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
+  for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, sz = o.size || 1;
     const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? (K.top || 1.5) : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
-    l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
+    if (o.swingG) { l.position.x += Math.sin(o.swingG.rotation.z) * -.5; l.position.z += Math.sin(o.swingG.rotation.x) * .5; }
+    l.color.copy(o.tintC || l.color.setHex(K.color)); l.distance = K.range * sz; l.intensity = K.power * Math.sqrt(sz) * (SAT_TINT[o.tint] || 1) * (o.mode === 'dim' ? .4 : o.mode === 'swing' || (o.mode || 'on') === 'on' ? 1 : o.flk); }
+  updateAtmos(dt, t, LIT); }
 
-export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
+export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, LIGHT_TINTS, LIGHT_SIZES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };

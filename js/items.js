@@ -3,7 +3,7 @@
 // dropped or placed on a table/shelf, and display pieces in homes and shops.
 // Models are built in their resting pose at 1/64 m voxels: x = length, y = up, z = depth.
 import * as THREE from 'three';
-import { voxGeo, MATS } from './props.js';
+import { voxGeo, MATS, EXT } from './props.js';
 import { GUN_MODELS, gunMesh } from './guns.js';
 
 export const IS = 1 / 64, WI_SCALE = 1.2; // voxel size; world items drawn a little over life size so they read next to 1 m blocks
@@ -194,6 +194,23 @@ function itemModel(k, hint) { const b = Bld();
     case 'lighter': b.box(0, 0, 0, 5, 9, 3, (x, y, z) => y > 6 ? [160, 162, 168] : [190, 50, 40]); b.set(1, 9, 1, [90, 90, 94]); b.set(3, 9, 1, [70, 70, 74]); break;
     case 'flashlight': { const Bd = [46, 48, 52]; b.cylX(3, 3, 2.3, 0, 17, (x, y, z) => x % 3 === 0 && x > 2 && x < 14 ? [30, 31, 34] : Bd); b.cylX(3, 3, x => 2.4 + Math.max(0, x - 17) * .35, 17, 23, [70, 72, 78]); b.cylX(3, 3, 3.9, 23, 25, [150, 152, 158]);
       b.cylX(3, 3, 3, 25, 26, (x, y, z) => Math.hypot(y - 3, z - 3) < 1.6 ? [255, 246, 200, 1] : [236, 226, 170, 1]); b.box(12, 5, 2, 15, 6, 4, [190, 60, 40]); b.cylX(3, 3, 1.4, -2, 0, [60, 62, 66]); break; }
+    case 'radio': { // hand-crank emergency radio: rubber-armoured shell, speaker grille, backlit analogue dial with a red needle, tuning and volume knobs,
+      // band switch, solar panel and carry handle on top, telescopic antenna, folding crank on the right, LED torch on the left end
+      const SH = [188, 86, 36], RB = [44, 44, 46], FACE = [52, 52, 55], CHR = [176, 178, 182];
+      b.box(0, 1, 0, 24, 14, 9, (x, y, z) => ((x < 2 || x > 21) && (y < 3 || y > 11)) || z === 0 && (x < 2 || x > 21) ? RB : (x * 7 + y * 3 + z) % 23 === 0 ? mul(SH, .9) : SH);
+      b.box(1, 0, 1, 5, 1, 8, RB); b.box(19, 0, 1, 23, 1, 8, RB);
+      b.box(2, 3, 8, 22, 12, 9, FACE); // recessed front panel
+      for (let x = 3; x < 11; x++) for (let y = 4; y < 11; y++) b.set(x, y, 8, (x + y) % 2 ? [26, 26, 28] : [74, 74, 78]); // speaker grille
+      b.box(12, 7, 8, 21, 11, 9, (x, y) => y === 10 && x % 2 === 0 ? [70, 52, 30] : [236, 212, 150, 1]); b.box(15, 7, 8, 16, 11, 9, [200, 36, 28, 1]); // dial window and needle
+      b.box(11, 6, 8, 22, 7, 9, CHR); b.box(11, 11, 8, 22, 12, 9, CHR); // chrome trim around the dial
+      b.set(12, 5, 8, [90, 220, 110, 1]); b.set(13, 5, 8, [60, 60, 62]); b.set(14, 5, 8, [60, 60, 62]); // band LEDs
+      b.cylZ(19, 4, 1.6, 9, 11, (x, y, z) => x === 19 && y === 5 ? [230, 230, 226] : [30, 30, 32]); b.cylZ(16, 4, 1.2, 9, 10, (x, y, z) => x === 16 && y === 5 ? [230, 230, 226] : [36, 36, 38]); // tuning + volume
+      b.box(3, 14, 2, 12, 15, 7, (x) => x % 3 === 0 ? [80, 90, 120] : [28, 36, 64]); // solar panel
+      b.box(14, 14, 3, 15, 17, 6, RB); b.box(21, 14, 3, 22, 17, 6, RB); b.box(14, 17, 3, 22, 18, 6, RB); // carry handle
+      b.box(1, 14, 0, 23, 15, 1, (x) => x % 6 === 0 ? [140, 142, 146] : CHR); b.box(23, 14, 0, 24, 15, 1, [60, 60, 62]); // telescopic antenna folded along the top
+      b.cylX(5, 4, 1.5, 24, 25, RB); b.box(24, 5, 4, 25, 6, 9, [50, 50, 52]); b.box(25, 2, 8, 26, 6, 9, [200, 60, 40]); // crank hub, arm and handle
+      b.box(-1, 5, 2, 0, 11, 7, CHR); b.box(-2, 6, 3, -1, 10, 6, [250, 246, 220, 1]); // LED torch end
+      b.box(3, 2, 8, 6, 3, 9, [90, 90, 94]); b.set(20, 2, 8, [170, 40, 30]); break; }
     case 'sewkit': b.box(0, 0, 0, 14, 3, 9, (x, y, z) => y === 2 && x > 1 && x < 12 && z > 1 && z < 7 ? [170, 140, 100] : [120, 86, 60]); b.box(3, 3, 2, 6, 6, 5, [180, 40, 40]); b.box(8, 3, 3, 11, 6, 6, [60, 80, 150]); for (let x = 2; x < 12; x++) b.set(x, 3, 7, [200, 200, 206]); break;
     case 'antler': { const A = [196, 176, 136], T = [232, 222, 196]; b.box(0, 0, 3, 3, 3, 6, [120, 100, 76]); for (let x = 2; x < 20; x++) { const y = Math.round(1 + x * .25), z = Math.round(4 - Math.sin(x * .2) * 2); b.set(x, y, z, x > 17 ? T : A); b.set(x, y - 1, z, A); }
       for (const x0 of [7, 11, 15]) { const y0 = Math.round(1 + x0 * .25), z0 = Math.round(4 - Math.sin(x0 * .2) * 2); for (let k = 1; k <= 5; k++) b.set(x0 + (k > 3 ? 1 : 0), y0 + k, z0, k > 3 ? T : A); } break; }
@@ -213,6 +230,7 @@ function toGeo(b, k) { let mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
 const geoCache = new Map();
 export const hasItemModel = k => typeof k === 'string';
 // returns an Object3D resting on y = 0, centred on x/z, at real size (world code scales by WI_SCALE)
+EXT.radio = () => { const o = itemObject('radio'); o.scale.setScalar(WI_SCALE); return o; };
 export function itemObject(k, hint) { const g = new THREE.Group();
   if (GUN_MODELS[k]) { const m = gunMesh(k); m.rotation.z = Math.PI / 2; m.rotation.y = Math.PI / 2; g.add(m); }
   else { if (!geoCache.has(k)) geoCache.set(k, toGeo(itemModel(k, hint), k)); const m = new THREE.Mesh(geoCache.get(k), MATS); m.castShadow = true; m.receiveShadow = true; g.add(m); }
