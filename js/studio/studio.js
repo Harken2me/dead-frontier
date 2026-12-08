@@ -500,7 +500,7 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
 // ---------- markers (DEV6): wake spot, infected spawns, loot spots, story points ----------
 function markerSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
   let y = h.y + 1; if (h.id === B.furn) return null; return { x: Math.round(p.x * 4) / 4, y, z: Math.round(p.z * 4) / 4, ry: Math.round((P.yaw) / (Math.PI / 2)) * (Math.PI / 2) }; }
-function placeMarker() { const sp = markerSpot(); if (!sp) { toast('Aim at a floor for the marker'); return; } const m = MK.addMarker(sp); sfx.place(); toast(MK.markerLabel(m) + (m.kind === 'infected' && Math.abs(m.y - (Wd.GY + 1)) > .6 ? '. Note: infected only walk the ground floor for now' : '')); }
+function placeMarker() { const sp = markerSpot(); if (!sp) { toast('Aim at a floor for the marker'); return; } const m = MK.addMarker(sp); sfx.place(); toast(MK.markerLabel(m)); }
 if (STUDIO) Object.assign(window.__bt, { placeMarker, MK, GAME_PROPS, carCells, saveProject, carSpot, placeCar, HOSP_PROPS });
 // ---------- playtest: drop into the build as a survivor, then back exactly as it was ----------
 let PT = null;
@@ -517,4 +517,4 @@ export function stopPlaytest(why) { if (!PT) return; const S2 = PT; PT = null; s
 export const playtesting = () => !!PT;
 
 const prevRot = hooks.toolRotate; hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_prop') { state.stProp.rot = (state.stProp.rot + 45) % 360; toast('Turned ' + state.stProp.rot + '°'); return true; } return prevRot(); };
-if (STUDIO) { window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.inspect = inspect; window.__bt.decorVisual = decorVisual; }
+if (STUDIO) { window.__bt.zlist = () => zombies.filter(z => !z.dead); window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.inspect = inspect; window.__bt.decorVisual = decorVisual; }

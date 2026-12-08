@@ -28,6 +28,7 @@ import { WITEMS, dropItem, lookWItem, pickWItem, placeSpot, settleWItems } from 
 import { adoptMenu, animals, dogMenu, harvestCarcass, hurtAnimal, interactAnimal, lookAnimal, lookCarcass, spawnAnimal, updateAnimals } from './creatures.js';
 import { attack, explode, fire, flareAt, flareT, parts, shots, updateBurn, updateShots } from './combat.js';
 import { reload } from '../ui/input.js';
+import { findPath } from './zpath.js';
 import { drawBag, openInv, tapSlot } from '../ui/bag.js';
 import { drawCraft, openCraft } from '../ui/craft.js';
 import { SET, die, openSettings, spawnPlayer, startHudEdit } from '../ui/settings.js';
@@ -41,6 +42,11 @@ const fwd = new THREE.Vector3(), right = new THREE.Vector3();
 // every player infected can go after: this player (unless dead) and, when hosting, the others (positions from the network)
 function playerTargets() { const T = []; if (!P.dead) T.push({ p: P.pos, crouch: state.crouch, light: !!flash.intensity }); if (hooks.remoteTargets) for (const r of hooks.remoteTargets()) T.push(r); return T; }
 function nearestTarget(T, pos) { let best = null, bd = 1e9; for (const t of T) { const d = Math.hypot(t.p.x - pos.x, t.p.z - pos.z); if (d < bd) { bd = d; best = t; } } return best; }
+// another floor: follow a path to the stairs (recomputed every 1.5 s or when the target moves floor); the next cell not yet reached is the waypoint
+function zWaypoint(z, tp, dt) { z.pathT = (z.pathT || 0) - dt; const gy = Math.floor(tp.y + .05);
+  if (!z.path || z.pathT <= 0 || z.pathGy !== gy) { z.pathT = 1.5 + rnd() * .5; z.pathGy = gy; z.path = findPath(Math.floor(z.pos.x), Math.floor(z.pos.y + .05), Math.floor(z.pos.z), Math.floor(tp.x), gy, Math.floor(tp.z)); }
+  const P2 = z.path; if (!P2) return null; while (P2.length && Math.hypot(P2[0][0] + .5 - z.pos.x, P2[0][2] + .5 - z.pos.z) < .45 && Math.abs(P2[0][1] - z.pos.y) < 1.2) P2.shift();
+  return P2[0] || null; }
 // infected, animals, projectiles: run every frame; in multiplayer they keep running while this player is paused or dead
 function worldSim(dt, night) {
   if (state.netGuest) { zPuppets(dt); updateSpit(dt); updateShots(dt); updateAnimals(dt); return; }
@@ -50,7 +56,7 @@ function worldSim(dt, night) {
   if ((!state.studio || state.enemies) && alive < want && rnd() < dt * .4) { const s = zSpawnSpot(30); if (s) makeZombie(s[0], s[1]); }
   const alphas = zombies.filter(z => z.type === 'alpha' && !z.dead); updateSpit(dt); updateShots(dt);
   for (let i = zombies.length - 1; i >= 0; i--) { const z = zombies[i];
-    if (z.dead) { z.dead += dt; z.g.rotation.x = Math.max(-Math.PI / 2, -z.dead * 4); z.g.position.y = GY + 1 + .15; if (z.dead > CORPSE_T || (z.dead > 20 && zombies.filter(q => q.dead).length > CORPSE_MAX)) { scene.remove(z.g); CONT.delete('z' + z.zid); if (hooks.zGone) hooks.zGone(z); zombies.splice(i, 1); } continue; }
+    if (z.dead) { z.dead += dt; z.g.rotation.x = Math.max(-Math.PI / 2, -z.dead * 4); if (z.deadY === undefined) z.deadY = z.pos.y; z.g.position.y = z.deadY + .15; if (z.dead > CORPSE_T || (z.dead > 20 && zombies.filter(q => q.dead).length > CORPSE_MAX)) { scene.remove(z.g); CONT.delete('z' + z.zid); if (hooks.zGone) hooks.zGone(z); zombies.splice(i, 1); } continue; }
     const tg = nearestTarget(TG, z.pos), tp = tg ? tg.p : P.pos, dx = tp.x - z.pos.x, dz = tp.z - z.pos.z, dist = tg ? Math.hypot(dx, dz) || .01 : 1e9;
     updateBurn(z, dt); if (z.dead) continue;
     if (z.state === 'dormant') { if (dist < 4.5 || z.alert > 0) { z.state = 'rise'; z.riseT = 0; sfx.groan(.8); } else continue; }
@@ -64,7 +70,8 @@ function worldSim(dt, night) {
     let vx = 0, vz = 0;
     if (z.state === 'chase') { let sp = z.speed * (dist < 6 ? 1.15 : 1); if (z.type === 'stalker' && !z.crawl) { const low = dist > 7; sp = low ? 1 : 4.2; z.rig.position.y = low ? -.14 : 0; z.rig.rotation.x = low ? -.25 : 0; }
       if (ab) sp *= 1.35; if (z.type === 'mutated' && z.burstT < 1.2) sp *= 2.4;
-      vx = dx / dist * sp; vz = dz / dist * sp; if (z.type === 'burned') { const w = Math.sin(U.uTime.value * 3.1 + i * 1.7) * 1.4; vx += -dz / dist * w; vz += dx / dist * w; }
+      vx = dx / dist * sp; vz = dz / dist * sp;
+      if (Math.abs(tp.y - z.pos.y) > 1.6 && dist < 40) { const wp = zWaypoint(z, tp, dt); if (wp) { const wx = wp[0] + .5 - z.pos.x, wz = wp[2] + .5 - z.pos.z, wd = Math.hypot(wx, wz) || .01; vx = wx / wd * sp; vz = wz / wd * sp; } } else z.path = null; if (z.type === 'burned') { const w = Math.sin(U.uTime.value * 3.1 + i * 1.7) * 1.4; vx += -dz / dist * w; vz += dx / dist * w; }
       if (dist < (z.crawl ? 2.1 : 1.25) && Math.abs(tp.y - z.pos.y) < 1.5) { vx = vz = 0; z.atk -= dt; if (z.atk <= 0) { z.atk = 1.1; const arms = 2 - (z.lost.aL ? 1 : 0) - (z.lost.aR ? 1 : 0), base = (9 + Math.floor(rnd() * 5)) * z.T.dmg * (arms === 2 ? 1 : arms === 1 ? .7 : .45) * (z.crawl ? .6 : 1); const kb = z.type === 'tank' ? 15 : z.type === 'brute' || z.type === 'alpha' ? 9 : 4;
         if (tg.peer) { if (hooks.hurtRemote) hooks.hurtRemote(tg.peer, base, dx / dist * kb, dz / dist * kb, z.type === 'tank' ? .6 : .3); } else { P.hp -= base * (1 - .05 * att('vitality')) * (1 - ARMOR()); P.hurtT = .3; sfx.hurt(); if (z.type === 'tank') P.hurtT = .6; P.vel.x += dx / dist * kb; P.vel.z += dz / dist * kb; } } } }
     else if (flareT > 0 && z.pos.distanceTo(flareAt) < 30 && z.pos.distanceTo(flareAt) > 1.5) { const fx = flareAt.x - z.pos.x, fz = flareAt.z - z.pos.z, fd = Math.hypot(fx, fz); vx = fx / fd * z.speed; vz = fz / fd * z.speed; }

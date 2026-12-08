@@ -57,8 +57,8 @@ export function removeMarker(m) { const i = Wd.markers.indexOf(m); if (i >= 0) W
 export function runMarkers() { const out = { start: null, infected: 0, loot: 0, skipped: 0 };
   for (const m of Wd.markers) {
     if (m.kind === 'player_spawn') out.start = m;
-    else if (m.kind === 'infected') { if (Math.abs(m.y - (Wd.GY + 1)) > .6) { out.skipped++; continue; } // infected walk on the ground floor only for now
-      for (let i = 0; i < (m.n || 1); i++) { const a = i * 2.4, r = i ? .7 : 0; makeZombie(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, ZKINDS[m.zt] ? m.zt : 'walker', { outfit: m.outfit }); out.infected++; } }
+    else if (m.kind === 'infected') { // any floor: they find the stairs to reach you
+      for (let i = 0; i < (m.n || 1); i++) { const a = i * 2.4, r = i ? .7 : 0; makeZombie(m.x + Math.cos(a) * r, m.z + Math.sin(a) * r, ZKINDS[m.zt] ? m.zt : 'walker', { outfit: m.outfit, y: m.y }); out.infected++; } }
     else if (m.kind === 'loot' && LOOT[m.loot]) { for (const it of rollLoot(m.loot, m.rolls || 2)) { if (!it || !it.k) continue; addWItem(it.k, it.n || 1, m.x + (Math.random() - .5) * .5, m.y + .02, m.z + (Math.random() - .5) * .5, Math.random() * 6.28); out.loot++; } } }
   return out; }
 
