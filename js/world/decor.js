@@ -4,7 +4,7 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel } from '../props.js';
+  barrel, lettersModel } from '../props.js';
 import { rnd } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
@@ -40,6 +40,8 @@ function bloodDraw(kind, g, w, h) { const W2 = a => `rgba(255,255,255,${a})`; co
   else if (kind === 'bdrag' || kind === 'bcrawl') { for (let y = 0; y < h; y += 2) { g.fillStyle = W2(.25 + rnd() * .5); const x = w / 2 + Math.sin(y * .03) * 10; g.fillRect(x - 14 + rnd() * 4, y, 26 - rnd() * 8, 2); }
     if (kind === 'bcrawl') for (let i = 0; i < 4; i++) hand(w / 2 + (i % 2 ? 22 : -22), 20 + i * 28, .9, (i % 2 ? .4 : -.4), .7); }
   else if (kind === 'bsoak') { const gr = g.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2); gr.addColorStop(0, W2(.85)); gr.addColorStop(.55, W2(.6)); gr.addColorStop(1, W2(0)); g.fillStyle = gr; blob(g, w / 2, h / 2, 56, 18); g.strokeStyle = W2(.8); g.lineWidth = 2.5; g.beginPath(); g.ellipse(w / 2, h / 2, 50, 44, .2, 0, 6.28); g.stroke(); } }
+// worn road or floor paint: flecks rubbed away, more in the middle where wheels and feet go
+const paintWear = (g, w, h, amt) => { g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 900 * amt; i++) { const x = rnd() * w, y = rnd() * h; g.fillStyle = `rgba(0,0,0,${.3 + rnd() * .7})`; g.fillRect(x, y, 1 + rnd() * 4, 1 + rnd() * 2); } g.globalCompositeOperation = 'source-over'; };
 function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; const t = pxTex(S2, S2, (g, w, h) => { g.clearRect(0, 0, w, h);
   if (BLOOD_SET[kind]) bloodDraw(kind, g, w, h);
   else if (kind === 'blood') { g.fillStyle = 'rgba(78,10,8,.85)'; blob(g, w * .5, h * .78, 18, 12); g.fillStyle = 'rgba(70,12,8,.55)'; for (let y = h * .75; y > h * .08; y -= 2) { const x = w * .5 + Math.sin(y * .05) * 6; g.fillRect(x - 7 + rnd() * 3, y, 12 - (h * .75 - y) * .05 + rnd() * 3, 3); }
@@ -92,6 +94,12 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
         if (rnd() < .7) { g.fillStyle = ['#4e6a2a', '#5e7a30', '#3e5622', '#6a7a34'][Math.floor(rnd() * 4)]; g.save(); g.translate(px, py); g.rotate(rnd() * 6.28); g.beginPath(); g.ellipse(4, 0, 5, 3, 0, 0, 6.28); g.fill(); g.restore(); } } g.stroke(); st(px, py, a + (rnd() - .5) * 1.2, l * .7, d + 1); if (rnd() < .5) st(px, py, a + (rnd() < .5 ? .9 : -.9), l * .5, d + 2); };
     st(w * .3, h, -Math.PI / 2, 60, 0); st(w * .7, h, -Math.PI / 2 - .2, 50, 1); }
   else if (kind === 'moss') { for (let i = 0; i < 200; i++) { const a = rnd() * 6.28, r2 = Math.pow(rnd(), .8) * w * .45; g.fillStyle = `rgba(${50 + rnd() * 40 | 0},${74 + rnd() * 40 | 0},${30 + rnd() * 20 | 0},${.4 + rnd() * .5})`; blob(g, w / 2 + Math.cos(a) * r2, h / 2 + Math.sin(a) * r2 * .8, 1.5 + rnd() * 4, 6); } }
+  else if (kind === 'helipad') { g.lineWidth = 9; g.strokeStyle = '#d8b032'; g.beginPath(); g.arc(w / 2, h / 2, 54, 0, 6.28); g.stroke(); g.fillStyle = '#e4e0d4'; g.fillRect(36, 30, 12, 68); g.fillRect(80, 30, 12, 68); g.fillRect(48, 58, 32, 12); paintWear(g, w, h, .5); }
+  else if (kind === 'arrow') { g.fillStyle = '#e4e0d4'; g.fillRect(54, 46, 20, 76); g.beginPath(); g.moveTo(30, 50); g.lineTo(64, 6); g.lineTo(98, 50); g.closePath(); g.fill(); paintWear(g, w, h, .45); }
+  else if (kind === 'hatch') { g.strokeStyle = '#d8b032'; g.lineWidth = 6; g.strokeRect(6, 6, w - 12, h - 12); g.save(); g.beginPath(); g.rect(6, 6, w - 12, h - 12); g.clip(); g.lineWidth = 7; for (let x = -h; x < w; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); } g.restore(); paintWear(g, w, h, .5); }
+  else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
+  else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
+    g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
   else if (kind === 'manhole') { g.fillStyle = '#2a2826'; g.beginPath(); g.arc(w / 2, h / 2, 60, 0, 6.28); g.fill(); g.fillStyle = '#3e3a36'; g.beginPath(); g.arc(w / 2, h / 2, 54, 0, 6.28); g.fill(); g.fillStyle = '#2c2a28'; for (let y = -48; y <= 48; y += 8) for (let x = -48; x <= 48; x += 8) if (x * x + y * y < 46 * 46) g.fillRect(w / 2 + x - 3, h / 2 + y - 1, 6, 2);
     g.fillStyle = '#5a5248'; g.font = '700 12px Oswald, sans-serif'; g.textAlign = 'center'; g.fillText('SEWER', w / 2, h / 2 + 4); g.fillStyle = 'rgba(120,60,30,.35)'; for (let i = 0; i < 30; i++) blob(g, w / 2 + (rnd() - .5) * 90, h / 2 + (rnd() - .5) * 90, 2 + rnd() * 6, 6); }
   else if (kind === 'drain') { g.fillStyle = '#1e1c1a'; g.fillRect(4, 30, w - 8, h - 60); g.fillStyle = '#4a4640'; for (let x = 8; x < w - 8; x += 10) g.fillRect(x, 30, 5, h - 60); g.fillStyle = 'rgba(120,60,30,.4)'; for (let i = 0; i < 20; i++) blob(g, 4 + rnd() * (w - 8), 30 + rnd() * (h - 60), 2 + rnd() * 4, 6); g.fillStyle = 'rgba(70,56,36,.6)'; blob(g, w * .3, h * .5, 10, 8); }
@@ -120,7 +128,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
@@ -150,6 +158,7 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'veh') { m = vehModel(o.kind, sd); if (o.tip) { const g2 = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = o.kind === 'moto' ? .42 : o.kind === 'bike' ? .1 : 0; g2.add(m); m = g2; } }
   else if (o.type === 'sign') { m = streetSign(o, sd); }
   else if (o.type === 'light') { m = lightVisual(o, sd); }
+  else if (o.type === 'letters') { m = lettersModel(o, sd, o.cond ?? 2); }
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }

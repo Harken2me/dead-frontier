@@ -159,7 +159,7 @@ export function carModel(kind, seed) {
 const DPAINT = [[84, 102, 84], [126, 58, 46], [170, 164, 148], [68, 82, 100], [96, 72, 52], [64, 92, 96]];
 // hospital doors: ward (veneer, narrow vision panel, kick plate, lever), fire (steel, wired glass, push bar, closer arm),
 // swing (one leaf of a pair of ward double doors: tall kick plates, push plates, big vision panel), stall (restroom partition door)
-export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door' };
+export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door', slide: 'Sliding glass doors' };
 function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k => h3(seed, k, 3), outX = outSign > 0 ? 5 : 0, inX = outSign > 0 ? 0 : 5, outLeaf = outSign > 0 ? 4 : 1, inLeaf = outSign > 0 ? 1 : 4;
   const VENEER = [[172, 132, 88], [150, 112, 74], [184, 160, 120]][Math.floor(r(1) * 3)], FIRE = [[118, 52, 42], [112, 120, 112], [84, 98, 112]][Math.floor(r(1) * 3)], LAM = [190, 180, 158], SS = [176, 178, 176];
   const bloody = r(6) < .35, hx = 3 + r(7) * 8, hy = 12 + r(8) * 8;
@@ -176,6 +176,12 @@ function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k 
       if (style === 'fire' && out && y === 27 && z >= 5 && z <= 10) return [214, 210, 200];
       return null; }
     if (style === 'stall' && (x === 1 || x === 4)) return null; // thin laminate partition door
+    if (style === 'slide') { // automatic entrance leaf: anodised frame, full glass, push rail, red EMERGENCY band; power's out, so it is pushed open by hand
+      const AL = [92, 86, 76], fr = z <= 1 || z >= 14 || y <= 2 || y >= 29, rail = y >= 14 && y <= 15;
+      if (fr || rail) { if (x === 0 || x === 5) return null; const c = weather(AL, x, y, z, seed, { rust: .1, dirtY: 4 }); return z === 1 || z === 14 || y === 2 || y === 29 ? mul(c, .8) : c; }
+      if (x !== 2 && x !== 3) return null; if (r(9) < .25 && Math.hypot(z - hx, y - hy - 4) < 3 + h3(x, y, z, seed + 4) * 4) return null; // a smashed hole
+      if (y >= 22 && y <= 23 && x === (outSign > 0 ? 3 : 2)) return z % 3 === 1 ? [236, 230, 220] : [176, 40, 34];
+      if ((y - z * 1.3 + 40) % 23 < 1.2 && h3(x, y, z, seed + 9) < .7) return [190, 204, 208, 1]; return [70, 82, 86, 1]; }
     const edge = z <= 0 || z >= 15 || y <= lo || y >= hi;
     // vision panels (glass, material 1) and their frames
     const win = style === 'ward' ? (z >= 9 && z <= 11 && y >= 17 && y <= 26) : style === 'fire' ? (z >= 4 && z <= 11 && y >= 18 && y <= 25) : style === 'swing' ? (z >= 3 && z <= 12 && y >= 16 && y <= 26) : false;
@@ -592,7 +598,9 @@ export const LIGHT_KINDS = {
   beacon: { name: 'Red warning light', mount: 'wall', color: 0xff2a1a, lamp: [255, 70, 50], power: 3.5, range: 7 },
   exit: { name: 'Exit sign', mount: 'wall', color: 0x46ff7a, lamp: [120, 255, 150], power: 1.6, range: 4 },
   worklight: { name: 'Work light', mount: 'floor', color: 0xffe2a8, lamp: [255, 240, 200], power: 8, range: 10 },
-  surgical: { name: 'Surgical lamp', mount: 'ceil', color: 0xf2f6ff, lamp: [246, 250, 255], power: 9, range: 7 } };
+  surgical: { name: 'Surgical lamp', mount: 'ceil', color: 0xf2f6ff, lamp: [246, 250, 255], power: 9, range: 7 },
+  sconce: { name: 'Wall sconce', mount: 'wall', color: 0xffcf8a, lamp: [255, 226, 176], power: 3.5, range: 6 },
+  pendant: { name: 'Hanging lantern', mount: 'ceil', color: 0xffd08e, lamp: [255, 228, 180], power: 6, range: 9 } };
 export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41), K = LIGHT_KINDS[kind] || LIGHT_KINDS.panel, L = K.lamp;
   const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { cond, ...o }); const g = new THREE.Group(); let m;
   const IV = [214, 208, 194], WS = [200, 200, 196], DK = [38, 36, 34], BR = [168, 136, 72], CH = [70, 70, 72];
@@ -626,6 +634,14 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
     for (let x = 9; x <= 26; x++) for (let z = 0; z <= 17; z++) { const d = Math.hypot(x - 17.5, z - 8.5); if (d > 9) continue; b.push([x, d > 7.6 ? 9 : 10, z, x, 11, z, WS]); if (d < 7.2) b.push([x, 8, z, x, 8, z, (Math.round(x) % 3 === 0 || z % 3 === 0) ? [150, 150, 148] : L, (Math.round(x) % 3 === 0 || z % 3 === 0) ? 0 : 2]); }
     b.push([17, 6, 8, 18, 8, 9, CH], [17, 6, 8, 18, 6, 9, [60, 60, 62]]); // sterile handle
     m = bm(27, 26, 18, b.map(q => [q[0], q[1] - 6, q[2], q[3], q[4] - 6, ...q.slice(5)])); m.position.y = -26 / 16; m.position.x = -(17.5 - 13.5) / 16; g.add(m); }
+  else if (kind === 'sconce') { // brass back plate, short arm, frosted glass box shade
+    const b = [[2, 0, 0, 4, 7, 0, BR], [3, 3, 1, 3, 3, 2, BR], [1, 2, 3, 5, 2, 6, BR], [1, 3, 3, 5, 7, 6, L, 2], [1, 3, 3, 1, 7, 3, BR], [5, 3, 3, 5, 7, 3, BR], [1, 3, 6, 1, 7, 6, BR], [5, 3, 6, 5, 7, 6, BR], [1, 8, 3, 5, 8, 6, BR]];
+    m = bm(7, 9, 7, b); m.position.z = 3.5 / 16; m.position.y = -4 / 16; g.add(m); }
+  else if (kind === 'pendant') { // ceiling canopy, two drop rods, a bronze box lantern with glowing panes (the lobby lights)
+    const drop = 10 + Math.floor(r(1) * 10), BZ = [64, 50, 36], b = [[1, drop + 8, 1, 6, drop + 8, 6, BZ]];
+    for (const x of [2, 5]) b.push([x, 8, 3, x, drop + 7, 3, CH]); b.push([0, 7, 0, 7, 7, 7, BZ], [0, 0, 0, 7, 0, 7, BZ], [1, 1, 1, 6, 6, 6, L, 2]);
+    for (const [x, z] of [[0, 0], [7, 0], [0, 7], [7, 7]]) b.push([x, 0, z, x, 7, z, BZ]); for (const y of [3]) b.push([0, y, 0, 7, y, 0, BZ], [0, y, 7, 7, y, 7, BZ], [0, y, 0, 0, y, 7, BZ], [7, y, 0, 7, y, 7, BZ]);
+    if (cond >= 3 && r(3) < .5) b.push([1, 1, 0, 3, 3, 0, null]); m = bm(8, drop + 9, 8, b); m.position.y = -(drop + 9) / 16; if (cond >= 3 && r(2) < .4) { m.rotation.z = .12; } g.add(m); }
   else { // worklight: tripod, mast and a caged halogen head
     const b = [[3, 0, 3, 4, 22, 4, [50, 50, 52]], [0, 0, 0, 1, 1, 1, DK], [7, 0, 0, 7, 1, 1, DK], [3, 0, 7, 4, 1, 7, DK], [1, 2, 1, 2, 4, 2, DK], [6, 2, 1, 6, 4, 2, DK], [3, 2, 5, 4, 4, 6, DK],
       [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];
@@ -857,7 +873,7 @@ export const HOSP_PROPS = {
   pchart: { name: 'Patient chart (clipboard)', mount: 'surface', read: true } };
 export const READABLE = t => t === 'letter' || !!HOSP_PROPS[t]?.read;
 const P_W = [214, 212, 204], P_STEEL = [168, 170, 170], P_DK = [36, 36, 38], P_BLD = [92, 24, 20];
-function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); if (SCENE_PROPS.has(type)) return sceneProp(type, seed, cond, v); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const look = (n) => v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   switch (type) {
     case 'curtain': { const lk = look(3), F = [[150, 176, 170], [176, 166, 140], [140, 158, 180]][Math.floor(r(1) * 3)], b = [[0, 37, 1, 15, 37, 2, P_STEEL], [0, 38, 1, 0, 38, 2, P_STEEL], [15, 38, 1, 15, 38, 2, P_STEEL]];
@@ -953,6 +969,7 @@ function signTex(key, w, h, seed, cond, draw) { const k = key + '|' + seed % 7 +
 const fitText = (c, txt, max, px, weight = 700) => { let s = px; do { c.font = `${weight} ${s}px Oswald, Impact, sans-serif`; s -= 2; } while (c.measureText(txt).width > max && s > 8); };
 const arrow = (c, x, y, s, dir) => { c.beginPath(); c.moveTo(x - dir * s * .6, y - s * .18); c.lineTo(x, y - s * .18); c.lineTo(x, y - s * .5); c.lineTo(x + dir * s * .6, y); c.lineTo(x, y + s * .5); c.lineTo(x, y + s * .18); c.lineTo(x - dir * s * .6, y + s * .18); c.closePath(); c.fill(); };
 function hospSign(type, seed, cond, v, tx) { const M = HOSP_PROPS[type], n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
+  if (type === 'hangsign') return hangSign(type, seed, cond, v, tx); if (type === 'letters') return lettersModel({ text: tx || M.looks[0], lh: 1, style: 'metal' }, seed, cond);
   let pw, ph, tex, plate = [40, 66, 104];
   if (type === 'deptsign') { pw = 24; ph = 6; tex = signTex('d' + text, 384, 96, seed, cond, (c, w, h) => { c.fillStyle = '#284a76'; c.fillRect(0, 0, w, h); c.strokeStyle = '#e8ecef'; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12);
       let t = text.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); }
@@ -973,3 +990,178 @@ function hospSign(type, seed, cond, v, tx) { const M = HOSP_PROPS[type], n = M.l
   const g = new THREE.Group(); const back = boxModel(pw + 2, ph + 2, 1, [[0, 0, 0, pw + 1, ph + 1, 0, plate]], seed, { rust: .4, cond }); g.add(back);
   const face = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7, metalness: .1 })); face.position.set(0, (ph + 2) / 32, 1 / 32 + .003); face.receiveShadow = true; g.add(face);
   if (cond >= 3) face.rotation.z = (h3(seed, 60, 37) - .5) * .12; return g; }
+
+// ================= HOSPITAL SCENES: pieces from Lucas's six concept images (morgue, ER entrance, lobby, ward, room 214, rooftop) =================
+// Same rules as the other hospital props: 1/16 m boxes, wall pieces centred on their depth d, looks stored on the placed piece (o.v).
+Object.assign(HOSP_PROPS, {
+  blinds: { name: 'Window blinds', mount: 'wall', d: 2, looks: ['Closed', 'Half up', 'Broken, sagging'] },
+  poster: { name: 'Wall poster', mount: 'wall', d: 1, looks: ['Anatomy chart', 'Wash your hands', 'Report all bites'] },
+  hclock: { name: 'Hospital wall clock', mount: 'wall', d: 2 }, towelpaper: { name: 'Paper towel dispenser', mount: 'wall', d: 4 },
+  switchplate: { name: 'Switch or socket', mount: 'wall', d: 1, looks: ['Light switch', 'Socket', 'Double socket'] },
+  donorwall: { name: 'Donor wall plaque', mount: 'wall', d: 1 }, hangvines: { name: 'Hanging vines', mount: 'wall', d: 3, looks: ['Long', 'Short', 'Dead and brown'] },
+  scrubsink: { name: 'Scrub sink (double)', mount: 'floor' }, pscreen: { name: 'Folding privacy screen', mount: 'floor', looks: ['Blue', 'Green', 'Torn white'] },
+  cplanter: { name: 'Concrete planter', mount: 'floor', looks: ['Overgrown', 'Dead weeds'] }, vent: { name: 'Ceiling vent', mount: 'ceil', looks: ['Grille in place', 'Grille hanging open'] },
+  desklamp: { name: 'Desk lamp', mount: 'surface' }, mug: { name: 'Coffee mug', mount: 'surface', set: 'clutter' }, deskset: { name: 'Desk clutter', mount: 'surface', set: 'clutter' },
+  barrier: { name: 'Striped barrier', mount: 'floor', set: 'outside', looks: ['Striped', 'Quarantine banner', 'Knocked over'] },
+  mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
+  jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
+  cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases', 'shaft']);
+function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+  const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
+  const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
+  if (type === 'shaft') return lightShaft({ v: lk }, seed);
+  switch (type) {
+    case 'blinds': { const S = [214, 206, 186], S2 = mul(S, .86), RAIL = [196, 190, 172], b = [[0, 19, 0, 15, 20, 1, RAIL]];
+      if (lk === 0) { for (let y = 1; y < 19; y++) b.push([0, y, 0, 15, y, 0, y % 2 ? S : S2], [0, y, 1, 15, y, 1, y % 2 ? S2 : mul(S, .76)]); b.push([0, 0, 0, 15, 0, 1, RAIL]); }
+      else if (lk === 1) { for (let y = 12; y < 19; y++) b.push([0, y, 0, 15, y, 1, y % 2 ? S : S2]); b.push([0, 11, 0, 15, 11, 1, RAIL]); for (const x of [3, 12]) b.push([x, 4, 1, x, 10, 1, [150, 144, 130]]); }
+      else { for (let y = 1; y < 19; y++) { if (r(y) < .18) continue; for (let x = 0; x < 16; x += 2) { const sag = x < 9 ? Math.floor((9 - x) * (y / 19) * .9) : 0; b.push([x, y - sag, 0, x + 1, y - sag, 1, y % 2 ? S : S2]); } }
+        for (let x = 8; x < 16; x++) b.push([x, 0, 0, x, 0, 1, RAIL]); b.push([0, 0, 1, 1, 6, 1, RAIL]); }
+      for (const x of [3, 12]) b.push([x, lk === 1 ? 11 : 1, 2, x, 18, 2, [150, 144, 130]]); b.push([14, 6, 2, 14, 18, 2, [214, 210, 196]], [14, 5, 2, 14, 5, 2, [150, 144, 130]]); // ladder strings, pull cord + tassel
+      return bm(16, 21, 3, b.map(q => [q[0], q[1], q[2], q[3], q[4], q[5], q[6]]), { rust: 0, dirtY: 6 }); }
+    case 'poster': { const pw = 11, ph = 15, txt = HOSP_PROPS.poster.looks[lk]; const tex = signTex('pst' + lk, 176, 240, seed, Math.max(cond, 2), (c, w, h) => { c.fillStyle = '#e6dfca'; c.fillRect(0, 0, w, h); c.textAlign = 'center'; c.textBaseline = 'middle';
+        if (lk === 0) { c.fillStyle = '#2a2622'; fitText(c, 'THE HUMAN SKELETON', w - 16, 18); c.fillText('THE HUMAN SKELETON', w / 2, 14); c.strokeStyle = '#3a342c'; c.fillStyle = '#f4efe2'; c.lineWidth = 3; const X = w / 2;
+          c.beginPath(); c.arc(X, 46, 13, 0, 6.28); c.fill(); c.stroke(); c.fillStyle = '#3a342c'; c.fillRect(X - 7, 43, 4, 4); c.fillRect(X + 3, 43, 4, 4); c.fillRect(X - 4, 53, 8, 2);
+          c.beginPath(); c.moveTo(X, 60); c.lineTo(X, 140); c.stroke(); for (let i = 0; i < 6; i++) { c.beginPath(); c.ellipse(X, 74 + i * 8, 24 - i * 1.5, 5, 0, 0, Math.PI); c.stroke(); }
+          c.beginPath(); c.moveTo(X - 26, 66); c.lineTo(X + 26, 66); c.stroke(); for (const s of [-1, 1]) { c.beginPath(); c.moveTo(X + s * 26, 66); c.lineTo(X + s * 34, 106); c.lineTo(X + s * 38, 140); c.stroke(); c.beginPath(); c.moveTo(X + s * 10, 148); c.lineTo(X + s * 16, 190); c.lineTo(X + s * 16, 226); c.stroke(); }
+          c.beginPath(); c.ellipse(X, 146, 20, 10, 0, 0, 6.28); c.stroke(); c.fillStyle = '#2a2622'; c.font = '500 9px Oswald, sans-serif'; c.textAlign = 'left'; [['Cranium', 22], ['Ribs', 76], ['Pelvis', 146], ['Femur', 176]].forEach(([l, y]) => { c.fillText(l, 6, y); c.fillRect(34, y, X - 52, 1); }); }
+        else if (lk === 1) { c.fillStyle = '#2a5a9a'; c.fillRect(0, 0, w, 46); c.fillStyle = '#f4f0e6'; fitText(c, 'WASH YOUR HANDS', w - 16, 22); c.fillText('WASH YOUR HANDS', w / 2, 24);
+          for (let i = 0; i < 6; i++) { const x = 30 + (i % 2) * 88, y = 72 + Math.floor(i / 2) * 56; c.fillStyle = '#cfe0ea'; c.beginPath(); c.arc(x + 28, y + 14, 24, 0, 6.28); c.fill(); c.fillStyle = '#d8a888'; c.beginPath(); c.ellipse(x + 20, y + 14, 10, 14, -.5 + i * .3, 0, 6.28); c.fill(); c.beginPath(); c.ellipse(x + 34, y + 14, 10, 14, .5 - i * .2, 0, 6.28); c.fill(); c.fillStyle = '#2a2622'; c.font = '700 12px Oswald, sans-serif'; c.fillText(String(i + 1), x + 4, y - 4); }
+          c.fillStyle = '#2a5a9a'; fitText(c, 'AT LEAST 20 SECONDS', w - 20, 16); c.fillText('AT LEAST 20 SECONDS', w / 2, h - 16); }
+        else { c.fillStyle = '#b4261e'; c.fillRect(0, 0, w, 50); c.fillStyle = '#f4f0e6'; fitText(c, 'ATTENTION', w - 16, 30); c.fillText('ATTENTION', w / 2, 26); c.fillStyle = '#1c1a18';
+          ['REPORT ALL', 'BITES AND', 'SCRATCHES', 'TO STAFF', 'IMMEDIATELY'].forEach((l, i) => { fitText(c, l, w - 24, 24); c.fillText(l, w / 2, 80 + i * 28); }); c.font = '500 11px Oswald, sans-serif'; c.fillText('Do not wait for symptoms.', w / 2, h - 34); c.fillText('County Health Authority', w / 2, h - 18); }
+        c.fillStyle = 'rgba(120,90,40,.25)'; c.beginPath(); c.arc(w * .8, h * .75, 22, 0, 6.28); c.fill(); }); // water stain
+      const g = new THREE.Group(), b = [[0, 0, 0, pw - 1, ph - 1, 0, [226, 220, 200]], [0, ph - 1, 0, 1, ph - 1, 0, [200, 196, 170]], [pw - 2, ph - 1, 0, pw - 1, ph - 1, 0, [200, 196, 170]]]; g.add(bm(pw, ph, 1, b, { rust: 0 }));
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .95 })); face.position.set(0, ph / 32, 1 / 32 + .002); face.rotation.z = (r(3) - .5) * .05; face.receiveShadow = true; g.add(face);
+      if (r(4) < .5 + cond * .1) { const curl = new THREE.Mesh(new THREE.PlaneGeometry(3 / 16, 3 / 16), new THREE.MeshStandardMaterial({ color: 0xcfc6ae, roughness: 1, side: THREE.DoubleSide })); curl.position.set((pw - 3) / 32, (ph - 1.5) / 16, 1 / 32 + .03); curl.rotation.set(-.7, .3, .785); g.add(curl); }
+      return g; }
+    case 'hclock': { const b = [], c0 = 5, ang = r(1) * 6.28, ang2 = r(2) * 6.28; for (let x = 0; x <= 10; x++) for (let y = 0; y <= 10; y++) { const d = Math.hypot(x - c0, y - c0); if (d > 5.4) continue; b.push([x, y, 0, x, y, 0, [40, 40, 42]]); b.push([x, y, 1, x, y, 1, d > 4.5 ? [40, 40, 42] : [232, 230, 222]]); }
+      for (let i = 0; i < 12; i++) { const a = i / 12 * 6.28, x = Math.round(c0 + Math.sin(a) * 4), y = Math.round(c0 + Math.cos(a) * 4); b.push([x, y, 1, x, y, 1, i % 3 ? [120, 120, 118] : [30, 30, 32]]); }
+      for (let t = 0; t <= 3.2; t += .5) { const x = Math.round(c0 + Math.sin(ang) * t), y = Math.round(c0 + Math.cos(ang) * t); b.push([x, y, 1, x, y, 1, [24, 24, 26]]); } for (let t = 0; t <= 2.2; t += .5) { const x = Math.round(c0 + Math.sin(ang2) * t), y = Math.round(c0 + Math.cos(ang2) * t); b.push([x, y, 1, x, y, 1, [24, 24, 26]]); }
+      b.push([c0, c0, 1, c0, c0, 1, [170, 40, 30]]); if (cond >= 3) b.push([c0 + 1, c0 - 3, 1, c0 + 3, c0 - 1, 1, [190, 196, 196], 1]); return bm(11, 11, 2, b, { rust: .1 }); }
+    case 'towelpaper': { const B0 = [204, 204, 200], b = [[0, 3, 0, 7, 11, 3, B0], [1, 8, 4, 6, 8, 4, [60, 64, 66]], [3, 10, 4, 4, 10, 4, [120, 124, 126]], [1, 3, 1, 6, 3, 2, [36, 36, 38]], [0, 11, 0, 7, 11, 3, mul(B0, .92)]];
+      if (r(1) < .7) b.push([2, 0, 2, 5, 2, 2, [232, 228, 216]], [2, 0, 1, 5, 0, 1, [232, 228, 216]]); return bm(8, 12, 5, b, { rust: .05 }); }
+    case 'switchplate': { const b = [[0, 0, 0, 2, 3, 0, IVORY]]; if (lk === 0) b.push([1, 1, 1, 1, 2, 1, mul(IVORY, .88)]); else for (const y of lk === 1 ? [1] : [1, 2]) b.push([0, y, 1, 0, y, 1, [40, 38, 36]], [2, y, 1, 2, y, 1, [40, 38, 36]]);
+      return bm(3, 4, 2, b, { rust: 0, dirtY: 1 }); }
+    case 'donorwall': { const WD = [110, 74, 46], b = [[0, 0, 0, 23, 15, 0, WD], [0, 15, 0, 23, 15, 0, mul(WD, .8)], [3, 13, 1, 20, 14, 1, BRASS], [5, 14, 1, 18, 14, 1, mul(BRASS, .7)]];
+      for (let i = 0; i < 16; i++) { const x = 1 + (i % 4) * 6 - (i % 4 === 3 ? 0 : 0), y = 2 + Math.floor(i / 4) * 3; if (r(i + 10) < .12 + cond * .03) { b.push([x, y, 1, x + 3, y + 1, 1, mul(WD, 1.18)]); continue; } b.push([x, y, 1, x + 3, y + 1, 1, BRASS], [x + 1, y + 1, 1, x + 2, y + 1, 1, mul(BRASS, .6)]); }
+      return bm(24, 16, 2, b, { rust: .2 }); }
+    case 'hangvines': { const L = lk === 1 ? 20 : 40, C = lk === 2 ? [[110, 86, 52], [92, 70, 44], [130, 104, 64]] : GRN, b = [[0, L - 1, 0, 15, L - 1, 1, mul(C[0], .8)]];
+      for (let s = 0; s < 9; s++) { const x = Math.floor(r(s) * 16), len = Math.floor(L * (.35 + r(s + 20) * .65)), z = r(s + 40) < .5 ? 1 : 2; for (let y = L - 1; y >= L - len; y--) { const sway = Math.round(Math.sin(y * .4 + s) * .7); b.push([Math.max(0, Math.min(15, x + sway)), y, z, Math.max(0, Math.min(15, x + sway)), y, z, C[(y + s) % C.length]]); if (r(s * 50 + y) < .35) b.push([Math.max(0, Math.min(15, x + sway + (r(y + s) < .5 ? -1 : 1))), y, z, Math.max(0, Math.min(15, x + sway + (r(y + s) < .5 ? -1 : 1))), y, 2, C[(y + s + 1) % C.length]]); } }
+      const m = bm(16, L, 3, b, { rust: 0, dirtY: 0 }); m.position.y = -(L - 1) / 16; const g = new THREE.Group(); g.add(m); return g; }
+    case 'scrubsink': { const b = [[0, 9, 0, 23, 15, 9, ST], [1, 10, 2, 10, 15, 8, null], [13, 10, 2, 22, 15, 8, null], [1, 10, 2, 10, 10, 8, [120, 124, 124]], [13, 10, 2, 22, 10, 8, [120, 124, 124]], [11, 11, 2, 12, 15, 8, ST],
+        [0, 15, 0, 23, 24, 1, ST], [0, 24, 0, 23, 24, 2, mul(ST, .9)]];
+      for (const [x, z] of [[0, 1], [22, 1], [0, 8], [22, 8]]) b.push([x, 0, z, x + 1, 8, z, mul(ST, .85)]); b.push([1, 2, 1, 22, 2, 8, mul(ST, .8)]);
+      for (const x of [5, 17]) { b.push([x, 16, 2, x, 22, 2, ST], [x, 22, 2, x, 22, 5, ST], [x, 20, 5, x, 21, 5, ST], [x - 1, 4, 9, x + 1, 6, 10, [60, 62, 64]]); if (r(x) < .6) b.push([x - 2, 10, 4, x + 2, 10, 7, [130, 70, 36]]); }
+      b.push([11, 18, 2, 12, 21, 3, IVORY], [11, 17, 3, 12, 17, 3, [60, 62, 64]], [5, 10, 4, 6, 10, 5, [30, 30, 30]], [17, 10, 4, 18, 10, 5, [30, 30, 30]]); return bm(24, 25, 11, b, { rust: .45, dirtY: 4 }); }
+    case 'pscreen': { const F = [[120, 160, 186], [132, 170, 140], [214, 210, 198]][lk], b = [];
+      for (let p = 0; p < 3; p++) { const x0 = p * 8, z = p === 1 ? 3 : 0; b.push([x0, 2, z, x0, 28, z, ST], [x0 + 7, 2, z, x0 + 7, 28, z, ST], [x0, 28, z, x0 + 7, 28, z, ST], [x0, 3, z, x0 + 7, 3, z, ST], [x0 + 1, 0, z, x0 + 1, 1, z, [40, 40, 42]], [x0 + 6, 0, z, x0 + 6, 1, z, [40, 40, 42]]);
+        for (let x = x0 + 1; x < x0 + 7; x++) { const bot = lk === 2 && p === 2 ? 4 + Math.floor(r(x) * 18) : 4; b.push([x, bot, z, x, 27, z, (x + p) % 3 ? F : mul(F, .9)]); } if (p) b.push([x0 - 1, 10, Math.min(z, 3 - z), x0, 10, Math.max(z, 3 - z), ST], [x0 - 1, 22, Math.min(z, 3 - z), x0, 22, Math.max(z, 3 - z), ST]); }
+      if (r(9) < .4) b.push([10, 6, 3, 12, 9, 3, [92, 24, 20]]); return bm(24, 29, 4, b, { rust: .2, dirtY: 5 }); }
+    case 'cplanter': { const CON = [150, 146, 138], b = [[0, 0, 0, 31, 9, 11, CON], [1, 7, 1, 30, 9, 10, null], [1, 7, 1, 30, 7, 10, [56, 44, 32]], [0, 9, 0, 31, 9, 0, mul(CON, 1.06)], [0, 9, 11, 31, 9, 11, mul(CON, 1.06)]];
+      const C = lk === 1 ? [[150, 130, 80], [130, 110, 64], [170, 150, 96]] : GRN; for (let i = 0; i < 26; i++) { const x = 1 + Math.floor(r(i) * 30), z = 1 + Math.floor(r(i + 30) * 10), h = 3 + Math.floor(r(i + 60) * (lk === 1 ? 6 : 14)); b.push([x, 8, z, x, 8 + h, z, C[i % C.length]]); if (h > 8 && r(i + 90) < .5) b.push([x + (x < 16 ? -1 : 1), 8 + h - 2, z, x + (x < 16 ? -1 : 1), 8 + h - 1, z, C[(i + 1) % C.length]]); }
+      for (let i = 0; i < 4; i++) { const x = 2 + Math.floor(r(i + 120) * 28); b.push([x, 4 + i, i % 2 ? 11 : 0, x, 9, i % 2 ? 11 : 0, C[i % C.length]]); } return bm(32, 24, 12, b, { rust: 0, dirtY: 3 }); }
+    case 'vent': { const W0 = [206, 204, 198], b = [[0, 1, 0, 9, 1, 9, W0], [1, 1, 1, 8, 1, 8, [30, 30, 32]]]; if (lk === 0) for (let x = 1; x < 9; x += 2) b.push([x, 0, 1, x, 0, 8, mul(W0, .9)]);
+      const m = bm(10, 2, 10, b, { rust: .3, dirtY: 0 }); if (lk === 0) return m; const g = new THREE.Group(); g.add(m); const gr = bm(10, 1, 10, [[0, 0, 0, 9, 0, 9, mul(W0, .9)], [1, 0, 1, 8, 0, 8, null], ...[1, 3, 5, 7].map(x => [x, 0, 1, x, 0, 8, mul(W0, .85)])], { rust: .4 }); const piv = new THREE.Group(); piv.position.set(0, 0, -5 / 16); gr.position.z = 5 / 16; piv.add(gr); piv.rotation.x = 1.2; g.add(piv); return g; }
+    case 'ceilcables': { const b = [], drop = 10 + Math.floor(r(1) * 14), C = [[24, 24, 26], [30, 30, 32], [150, 40, 30], [200, 196, 186]];
+      for (let s2 = 0; s2 < 3; s2++) { const x0 = 1 + s2 * 2, x1 = x0 + 3 + Math.floor(r(s2 + 4) * 3), d2 = drop - s2 * 3; for (let y = 0; y <= d2; y++) { b.push([x0, 24 - y, s2, x0, 24 - y, s2, C[s2]]); if (y > d2 - 3) continue; b.push([x1, 24 - y, s2, x1, 24 - y, s2, C[s2]]); } for (let x = x0; x <= x1; x++) b.push([x, 24 - d2 - (x > x0 && x < x1 ? 1 : 0), s2, x, 24 - d2, s2, C[s2]]); }
+      b.push([0, 24, 0, 12, 24, 3, [190, 180, 150]], [1, 23, 1, 4, 23, 2, [214, 196, 120]]); return bm(13, 25, 4, b, { rust: 0, dirtY: 0 }); }
+    case 'desklamp': { const SH = [[40, 70, 50], [30, 30, 32], [150, 40, 34]][Math.floor(r(1) * 3)]; return bm(7, 9, 5, [[1, 0, 1, 5, 0, 4, [30, 30, 32]], [3, 1, 2, 3, 5, 2, ST], [3, 5, 2, 3, 6, 2, [60, 60, 62]], [3, 6, 2, 5, 7, 2, ST], [3, 6, 1, 6, 8, 3, SH], [4, 6, 2, 5, 6, 2, [255, 226, 170], 2]], { rust: .1 }); }
+    case 'mug': { const C = [[226, 222, 210], [170, 50, 40], [60, 90, 130], [70, 110, 70]][Math.floor(r(1) * 4)]; return bm(4, 4, 3, [[0, 0, 0, 2, 3, 2, C], [1, 1, 1, 1, 3, 1, [60, 40, 26]], [3, 1, 1, 3, 2, 1, C]], { rust: 0 }); }
+    case 'deskset': { const b = [[0, 0, 0, 4, 0, 6, [226, 222, 206]], [0, 1, 0, 4, 1, 6, [214, 208, 190]], [1, 2, 1, 4, 2, 5, [230, 226, 212]], [7, 0, 1, 9, 3, 3, [60, 62, 66]], [8, 4, 2, 8, 6, 2, [40, 60, 140]], [7, 4, 1, 7, 5, 1, [180, 40, 30]], [9, 4, 3, 9, 5, 3, [30, 30, 32]],
+        [11, 0, 0, 13, 3, 2, [226, 222, 210]], [12, 1, 1, 12, 3, 1, [60, 40, 26]], [14, 1, 1, 14, 2, 1, [226, 222, 210]], [7, 0, 5, 12, 1, 6, [40, 40, 44]], [7, 2, 5, 12, 2, 6, [140, 140, 140]]]; return bm(15, 7, 8, b, { rust: 0 }); }
+    case 'barrier': { const CON = [190, 186, 176], RED = [170, 40, 34], WHT = [226, 222, 212], b = [];
+      for (let x = 0; x < 32; x++) for (const [y0, y1, z0, z1] of [[0, 4, 0, 9], [5, 8, 2, 7], [9, 12, 3, 6]]) { const s = Math.floor((x + y0 * .6) / 4) % 2; b.push([x, y0, z0, x, y1, z1, y0 === 0 && x % 31 === 0 ? CON : s ? RED : WHT]); }
+      b.push([0, 0, 0, 31, 0, 9, mul(CON, .85)], [5, 2, 0, 7, 3, 9, null], [24, 2, 0, 26, 3, 9, null]); const m = bm(32, 13, 10, b, { rust: .1, dirtY: 4 }), g = new THREE.Group(); g.add(m);
+      if (lk === 1) { const tex = signTex('quarban', 256, 96, seed, Math.max(cond, 2), (c, w, h) => { c.fillStyle = '#e2c22e'; c.fillRect(0, 0, w, h); c.fillStyle = '#161412'; c.fillRect(0, 0, w, 6); c.fillRect(0, h - 6, w, 6);
+          for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.571; c.beginPath(); c.arc(46 + Math.cos(a) * 14, 48 + Math.sin(a) * 14, 11, 0, 6.28); c.fill(); } c.fillStyle = '#e2c22e'; c.beginPath(); c.arc(46, 48, 7, 0, 6.28); c.fill(); c.fillStyle = '#161412';
+          c.textAlign = 'center'; c.textBaseline = 'middle'; fitText(c, 'QUARANTINE', 160, 38); c.fillText('QUARANTINE', 166, 34); fitText(c, 'ZONE', 160, 34); c.fillText('ZONE', 166, 68); });
+        const ban = new THREE.Mesh(new THREE.PlaneGeometry(1.5, .56), new THREE.MeshStandardMaterial({ map: tex, roughness: .9, side: THREE.DoubleSide })); ban.position.set(0, 7 / 16, 5 / 16 + .03); ban.rotation.x = -.2; ban.rotation.z = (r(5) - .5) * .06; ban.castShadow = true; g.add(ban);
+        for (const s of [-1, 1]) g.add(bm(1, 2, 2, [[0, 0, 0, 0, 1, 1, [180, 170, 140]]], { rust: 0 })), g.children[g.children.length - 1].position.set(s * .74, 11 / 16, 4.5 / 16); }
+      if (lk === 2) { const t = new THREE.Group(); m.rotation.x = -Math.PI / 2; m.position.set(0, 5 / 16, -6.5 / 16); t.add(m); return t; } return g; }
+    case 'mast': { const RED = [176, 44, 34], WHT = [222, 218, 208], b = [], col = y => Math.floor(y / 16) % 2 ? WHT : RED;
+      for (const [x, z] of [[0, 0], [11, 0], [0, 11], [11, 11]]) for (let y = 0; y < 96; y += 8) b.push([x, y, z, x, y + 7, z, col(y)]);
+      for (let y0 = 0; y0 < 96; y0 += 12) { b.push([0, y0, 0, 11, y0, 0, col(y0)], [0, y0, 11, 11, y0, 11, col(y0)], [0, y0, 0, 0, y0, 11, col(y0)], [11, y0, 0, 11, y0, 11, col(y0)]);
+        for (let t = 0; t < 12; t += 2) { const c = col(y0 + t), up = (y0 / 12) % 2 ? 11 - t : t; b.push([t, y0 + t, 0, t + 1, y0 + t + 1, 0, c], [t, y0 + t, 11, t + 1, y0 + t + 1, 11, c], [0, y0 + t, up, 0, y0 + t + 1, Math.min(11, up + 1), c], [11, y0 + t, up, 11, y0 + t + 1, Math.min(11, up + 1), c]); } }
+      b.push([0, 96, 0, 11, 96, 11, [90, 90, 92]], [5, 97, 5, 6, 108, 6, [70, 70, 72]], [5, 109, 5, 6, 110, 6, [255, 60, 40], 2], [0, 48, 5, 0, 49, 6, [255, 60, 40], 2], [11, 72, 5, 11, 73, 6, [255, 60, 40], 2]);
+      for (const [x, z] of [[-1, 4], [12, 6]]) b.push([Math.max(0, x), 84, z, Math.max(0, x), 94, z + 1, [214, 214, 206]]); b.push([3, 70, 11, 8, 75, 11, [200, 200, 194]], [4, 71, 11, 7, 74, 11, [170, 170, 166]]);
+      return bm(12, 111, 12, b, { rust: .5, dirtY: 0 }); }
+    case 'dish': { const D = [214, 212, 204], b = [[4, 0, 3, 11, 0, 9, [80, 82, 84]], [7, 1, 5, 8, 12, 6, [110, 112, 112]], [6, 11, 5, 9, 13, 7, [90, 92, 94]]];
+      for (let x = 0; x <= 15; x++) for (let y = 11; y <= 25; y++) { const d = Math.hypot(x - 7.5, y - 18); if (d > 7.4) continue; const z = 4 + Math.round(-(d * d) / 18 + (18 - y) * .25); b.push([x, y, Math.max(0, z), x, y, Math.max(0, z) + 1, d > 6.6 ? mul(D, .85) : D]); }
+      b.push([7, 12, 6, 8, 13, 12, [110, 112, 112]], [7, 18, 11, 8, 19, 13, [60, 62, 64]], [6, 17, 12, 9, 19, 13, [70, 72, 74]]); return bm(16, 26, 14, b, { rust: .45 }); }
+    case 'antenna': { const b = [[2, 0, 2, 3, 47, 3, [130, 132, 132]], [0, 0, 0, 5, 0, 5, [80, 82, 84]]]; for (const [x, z] of [[0, 2], [5, 2], [2, 0]]) b.push([x, 34, z, x, 47, z + (x === 2 ? 0 : 1), [214, 212, 204]]); b.push([1, 30, 1, 4, 30, 4, [110, 112, 112]], [3, 2, 4, 3, 33, 4, [30, 30, 32]]); return bm(6, 48, 6, b, { rust: .4 }); }
+    case 'jugs': { const b = [], n2 = 3 + Math.floor(r(1) * 3); for (let i = 0; i < n2; i++) { const x = (i % 3) * 5, z = Math.floor(i / 3) * 5, full = r(i + 5) < .7; b.push([x, 0, z, x + 3, 6, z + 3, [170, 206, 226], 1], [x + 1, 7, z + 1, x + 2, 8, z + 2, [170, 206, 226], 1], [x + 1, 9, z + 1, x + 2, 9, z + 2, [40, 90, 170]]); if (full) b.push([x, 0, z, x + 3, 4, z + 3, [96, 150, 190], 1]); b.push([x, 3, z, x + 3, 3, z + 3, [140, 180, 206], 1]); } return bm(14, 10, 9, b, { rust: 0 }); }
+    case 'tarp': { const C = [[52, 74, 130], [70, 96, 60], [118, 92, 62]][lk], b = [[0, 0, 0, 23, 5, 15, C], [1, 6, 1, 22, 9, 14, mul(C, 1.05)], [3, 10, 2, 11, 13, 12, C], [13, 10, 3, 21, 12, 12, mul(C, .95)], [5, 14, 4, 9, 14, 10, mul(C, 1.08)]];
+      for (const x of [6, 17]) b.push([x, 0, 0, x, 14, 0, [96, 78, 50]], [x, 0, 15, x, 14, 15, [96, 78, 50]], [x, 13, 1, x, 14, 14, [96, 78, 50]]); for (let x = 2; x < 23; x += 5) b.push([x, 2, 0, x, 2, 0, [190, 190, 186]]);
+      b.push([0, 0, 0, 3, 1, 0, mul(C, .8)], [20, 0, 15, 23, 1, 15, mul(C, .8)], [10, 1, 0, 14, 4, 0, mul(C, .88)]); return bm(24, 15, 16, b, { rust: 0, dirtY: 3 }); }
+    case 'cases': { const OL = [82, 90, 56], YL = [200, 160, 44], cs = lk === 0 ? [OL, OL, OL] : lk === 1 ? [YL, YL, YL] : [OL, YL, [176, 40, 34]], b = [];
+      const box = (x0, y0, z0, c, med) => { b.push([x0, y0, z0, x0 + 13, y0 + 5, z0 + 8, c], [x0, y0 + 3, z0, x0 + 13, y0 + 3, z0 + 8, mul(c, .75)], [x0 + 2, y0 + 3, z0 + 9, x0 + 3, y0 + 4, z0 + 9, [150, 152, 150]], [x0 + 10, y0 + 3, z0 + 9, x0 + 11, y0 + 4, z0 + 9, [150, 152, 150]], [x0 + 5, y0 + 6, z0 + 3, x0 + 8, y0 + 6, z0 + 5, [40, 40, 42]]);
+        if (med) b.push([x0 + 5, y0, z0 + 9, x0 + 8, y0 + 2, z0 + 9, [230, 226, 216]], [x0 + 6, y0, z0 + 9, x0 + 7, y0 + 2, z0 + 9, [190, 30, 26]], [x0 + 5, y0 + 1, z0 + 9, x0 + 8, y0 + 1, z0 + 9, [190, 30, 26]]); else b.push([x0 + 4, y0 + 1, z0 + 9, x0 + 9, y0 + 2, z0 + 9, [214, 208, 186]]); };
+      box(0, 0, 0, cs[0], lk === 2 && false); box(14, 0, 0, cs[1], false); box(6, 6, 0, cs[2], lk === 2); return bm(28, 13, 10, b, { rust: .3, dirtY: 3 }); } }
+  return bm(4, 4, 4, [[0, 0, 0, 3, 3, 3, [200, 0, 200]]]); }
+
+// ---- big building lettering: any text, any size, built as real voxels from the letter shapes (RIVERSIDE GENERAL HOSPITAL, EMERGENCY DEPARTMENT...) ----
+// o.text ('|' starts a new line, a leading '+' adds a red cross emblem), o.lh letter height in metres, o.style. Back face at local z = 0.
+export const LETTER_STYLES = { metal: ['Raised metal', [216, 212, 200], 2], white: ['White, on red bands', [236, 232, 222], 2], red: ['Red letters', [176, 40, 34], 2], bronze: ['Dark bronze', [92, 70, 46], 2], painted: ['Painted on the wall', [226, 220, 204], 1] };
+Object.assign(HOSP_PROPS, { letters: { name: 'Building lettering', mount: 'wall', back0: true, set: 'sign', looks: ['RIVERSIDE|GENERAL HOSPITAL'] },
+  hangsign: { name: 'Hanging corridor sign', mount: 'ceil', set: 'sign', text: true, looks: ['PATIENT ROOMS|201 - 214 >', '< EMERGENCY', 'MORGUE SERVICE|AUTHORIZED STAFF ONLY', '< ELEVATORS', 'RADIOLOGY >', '2F - PATIENT WARD'] },
+  ceilcables: { name: 'Dangling cables', mount: 'ceil', set: 'clutter' } });
+const LETTER_PX = new Map();
+function letterPixels(text) { if (LETTER_PX.has(text)) return LETTER_PX.get(text); const lines = text.split('|').map(s => s.trim()).filter(Boolean).slice(0, 4), RH = 16, cv = document.createElement('canvas'), c = cv.getContext('2d');
+  c.font = '700 15px Oswald, Impact, sans-serif'; const cross = lines[0]?.startsWith('+'); if (cross) lines[0] = lines[0].slice(1).trim(); const lw = lines.map(l => Math.ceil(c.measureText(l).width)), W = Math.max(8, ...lw) + (cross ? 22 : 0) + 2, H = lines.length * RH + 1;
+  cv.width = W; cv.height = H; c.font = '700 15px Oswald, Impact, sans-serif'; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; lines.forEach((l, i) => c.fillText(l, (cross ? 22 : 0) + 1 + (lw[0] > lw[i] && i ? 0 : 0), (i + 1) * RH - 3));
+  const d = c.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) px[i] = d[i * 4 + 3] > 120 ? 1 : 0;
+  if (cross) { const ch = Math.min(H - 1, 18), y0 = Math.max(0, Math.floor((Math.min(H, RH * 2) - ch) / 2)); for (let y = 0; y < ch; y++) for (let x = 0; x < ch; x++) { const inBar = (x >= ch * .35 && x < ch * .65) || (y >= ch * .35 && y < ch * .65); px[(y0 + y) * W + x] = inBar ? 3 : 2; } }
+  const r = { W, H, px }; LETTER_PX.set(text, r); return r; }
+export function lettersModel(o, seed, cond = 2) { const text = (o.text || 'HOSPITAL').toUpperCase(), { W, H, px } = letterPixels(text), S = LETTER_STYLES[o.style] || LETTER_STYLES.metal, col = S[1], depth = S[2];
+  const s = Math.max(.02, (o.lh || 1) / 16), miss = cond >= 3 ? (cond === 3 ? .04 : .12) : 0, h = (x, y, k) => h3(x, y, k, seed + 5);
+  const g = voxMesh(W, H, depth, s, (x, y, z) => { const v = px[(H - 1 - y) * W + x]; if (!v) return null; if (miss && h(x >> 2, y >> 2, 1) < miss) return null; // whole letters chunks fall off on wrecked signs
+    if (v === 2) return h(x, y, 3) < .05 * cond ? [120, 30, 24] : [196, 40, 32]; if (v === 3) return [236, 232, 222];
+    const n = (h(x, y, z) - .5) * 18, rust = cond >= 2 && h(x, y, 7) < .02 * cond ? [120, 70, 40] : null, grime = y < 2 ? .85 : 1;
+    return rust || [Math.max(0, (col[0] + n) * grime), Math.max(0, (col[1] + n) * grime), Math.max(0, (col[2] + n) * grime)]; }, 0, 0, 0);
+  g.position.set(-W * s / 2, 0, 0); const grp = new THREE.Group(); grp.add(g); grp.userData.size = new THREE.Vector3(W * s, H * s, depth * s); return grp; }
+// ceiling-hung corridor sign: two rods, a double-sided dark plate with white letters
+function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
+  const lines = text.split('|').slice(0, 2), pw = 22, ph = lines.length > 1 ? 7 : 5;
+  const tex = signTex('hs' + text, 352, ph * 16, seed, cond, (c, w, h) => { c.fillStyle = '#34322e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#cfcac0'; c.lineWidth = 2; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#e8e4da'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    lines.forEach((l0, i) => { let t = l0.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); } const y = lines.length > 1 ? h * (.3 + i * .42) : h / 2, sz = lines.length > 1 ? 30 : 40;
+      fitText(c, t, w - 40 - (L + Rr) * 50, sz); c.fillText(t, w / 2 + (L - Rr) * 24, y + 2); if (L) arrow(c, 34, y, 30, -1); if (Rr) arrow(c, w - 34, y, 30, 1); }); });
+  const drop = 6 + Math.floor(h3(seed, 3, 37) * 6), g = new THREE.Group(), b = [[0, 0, 0, pw - 1, ph - 1, 0, [70, 68, 64]]]; for (const x of [2, pw - 3]) b.push([x, ph, 0, x, ph + drop - 1, 0, [60, 60, 62]], [x - 1, ph + drop, 0, x + 1, ph + drop, 0, [90, 90, 92]]);
+  const m = boxModel(pw, ph + drop + 1, 1, b, seed, { rust: .3, cond }); g.add(m);
+  for (const sd of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7 })); f.position.set(0, ph / 32, sd * (1 / 32 + .003)); if (sd < 0) f.rotation.y = Math.PI; g.add(f); }
+  const tilt = cond >= 3 && h3(seed, 9, 37) < .5; g.children.forEach(q => q.position.y -= (ph + drop + 1) / 16); if (tilt) { g.rotation.z = .18; } const outer = new THREE.Group(); outer.add(g); return outer; }
+
+// ---- light shafts: soft beams of daylight with drifting dust, slanting in from a window to the floor. Additive, no shadows,
+// they fade out at night and in rain (SHAFT_U.uDay, set by the day cycle). Back face at local z = 0 (the window), beam runs out along +z.
+export const SHAFT_U = { uDay: { value: 1 }, uTime: { value: 0 } };
+const SHAFT_LOOKS = [[1.0, 1.4, 2.6, 0], [.55, 1.2, 2.4, 0], [1.0, 1.4, 2.6, 1], [2.0, 1.4, 3.2, 0]]; // width, window height, reach to floor, slatted
+function shaftMat(sl, warm, reach, hw) {
+  return new THREE.ShaderMaterial({ uniforms: SHAFT_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+    vertexShader: `varying vec3 vP, vW; void main(){ vP = position; vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform float uDay, uTime; varying vec3 vP, vW;
+      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1,311.7,74.7)))*43758.5453); }
+      void main(){ float t = clamp(vP.z / ${reach.toFixed(3)}, 0., 1.), across = abs(vP.x) / ${hw.toFixed(3)};
+        float a = (1. - smoothstep(.5, 1., across)) * smoothstep(0., .1, t) * (1. - smoothstep(.55, 1., t) * .7) * .2;
+        ${sl ? 'a *= .3 + .7 * step(.45, fract((vP.y + vP.z * .96) * 5.5));' : ''}
+        vec3 q = floor(vec3(vW.x * 24., vW.y * 24. - uTime * .5, vW.z * 24.)); float d = step(.997, h(q)) * (.5 + .5 * sin(uTime * 2. + h(q + 3.) * 30.)) * (1. - smoothstep(.7, 1., across));
+        gl_FragColor = vec4(${warm ? 'vec3(1., .84, .6)' : 'vec3(.9, .93, 1.)'} * (a + d * .45) * uDay, 1.); }` }); }
+export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v === undefined || o.v === null ? Math.floor(h3(seed, 5, 51) * n) : ((o.v % n) + n) % n;
+  const [w, wh, reach, sl] = SHAFT_LOOKS[lk], top = 2.5, bot = top - wh, hw = w / 2; // window from bot..top on the wall; beam lands on the floor out to `reach`
+  const fall = top, P = [], I = []; // the slant: every point moves out by reach * (its drop) / top as it falls
+  const pt = (x, y, z) => { P.push(x, y, z); return P.length / 3 - 1; };
+  // a slanted prism: window rectangle at z = 0, its sun-cast footprint on the floor, plus side and top/bottom faces
+  const s = reach / fall, w0 = [pt(-hw, bot, 0), pt(hw, bot, 0), pt(hw, top, 0), pt(-hw, top, 0)], f = [pt(-hw, 0, bot * s), pt(hw, 0, bot * s), pt(hw, 0, top * s), pt(-hw, 0, top * s)];
+  const quad = (a, b, c, d) => I.push(a, b, c, a, c, d); quad(w0[0], w0[1], f[1], f[0]); quad(w0[3], w0[2], f[2], f[3]); quad(w0[0], w0[3], f[3], f[0]); quad(w0[1], w0[2], f[2], f[1]);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
+  const mat = shaftMat(sl, h3(seed, 9, 51) < .7, top * s, hw);
+  mat.fragmentShader = mat.fragmentShader.replace('S_REACH', (top * s).toFixed(3)).replace('S_HALF', hw.toFixed(3));
+  const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = false; m.renderOrder = 3; m.userData.noRay = true; const grp = new THREE.Group(); grp.add(m);
+  // the warm pool where the beam lands on the floor, soft edged, with the slat stripes when it comes through blinds
+  const z0 = bot * s, z1 = top * s, pg = new THREE.PlaneGeometry(w, z1 - z0); pg.rotateX(-Math.PI / 2); pg.translate(0, .012, (z0 + z1) / 2);
+  const pm = new THREE.ShaderMaterial({ uniforms: SHAFT_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2,
+    vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `uniform float uDay; varying vec2 vU; void main(){ vec2 e = min(vU, 1. - vU); float a = smoothstep(0., .18, e.x) * smoothstep(0., .14, e.y) * .3;
+      ${sl ? 'a *= .25 + .75 * step(.45, fract(vU.y * ' + ((z1 - z0) * 5.5 / s).toFixed(2) + '));' : ''}
+      gl_FragColor = vec4(${h3(seed, 9, 51) < .7 ? 'vec3(1., .82, .58)' : 'vec3(.9, .93, 1.)'} * a * uDay, 1.); }` });
+  const pool = new THREE.Mesh(pg, pm); pool.castShadow = pool.receiveShadow = false; pool.renderOrder = 2; grp.add(pool); grp.userData.shaft = true; return grp; }
+Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });

@@ -272,7 +272,7 @@ const guestsIn = () => isHost() && [...N.players.values()].some(p => p.ok);
 function guestFromHost(o) {
   if (o.t === 'zs') { const miss = []; const a = o.a; for (let i = 0; i < a.length; i += 8) if (!zApply(a.slice(i, i + 8))) miss.push(a[i]);
     if (miss.length && performance.now() - N.zqT > 1000) { N.zqT = performance.now(); rawSend({ t: 'zq', to: N.hostPeer, ids: miss.slice(0, 40) }); } return true; }
-  if (o.t === 'zn') { if (!zombies.some(q => q.zid === o.zid)) { const z = makeZombie(o.x, o.z, o.type, { puppet: true, seed: o.seed, zid: o.zid, lost: o.lost, arm: o.arm, outfit: o.of }); if (o.dead) z.dead = 5; } return true; }
+  if (o.t === 'zn') { if (!zombies.some(q => q.zid === o.zid)) { const z = makeZombie(o.x, o.z, o.type, { puppet: true, y: o.y, seed: o.seed, zid: o.zid, lost: o.lost, arm: o.arm, outfit: o.of }); if (o.dead) z.dead = 5; } return true; }
   if (o.t === 'zr') { zRemove(o.zid); return true; }
   if (o.t === 'as') { for (const r of o.a) aApply(r); return true; }
   if (o.t === 'av') { const a = animals[o.i]; if (a) aLook(a, o.V, o.gear, o.name); return true; }
