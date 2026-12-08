@@ -22,9 +22,9 @@ import { applyTime } from '../game/survival.js';
 import { sfx } from '../core/audio.js';
 import { aim, eyeV, dirV } from '../game/interact.js';
 import { markDirty, scene } from '../core/render.js';
-import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES, BLOOD_SET, BLOOD_AGES } from '../world/decor.js';
+import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES, LIGHT_TINTS, LIGHT_SIZES, BLOOD_SET, BLOOD_AGES } from '../world/decor.js';
 import { REMAINS_KINDS, REMAINS_OUTFITS, POSES, POSE_SURF, remainsModel, boneModel } from '../world/remains.js';
-import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp, lightModel, READABLE, LETTER_STYLES, lettersModel } from '../props.js';
+import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp, lightModel, READABLE, LETTER_STYLES, lettersModel, SHAFT_TONES } from '../props.js';
 import { furnAt, openActions } from '../world/furniture.js';
 import { makeZombie, zombies } from '../game/zombies.js';
 import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
@@ -38,7 +38,7 @@ const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
 export const STUDIO = Wd.BOOT;
-if (STUDIO) window.__bt = { ...BT }; // test hook // the open project's boot settings, or null in normal play
+if (STUDIO) window.__bt = { ...BT, settleDebris: (...a) => settleDebris(...a), clearSettled: (...a) => clearSettled(...a) }; // test hook // the open project's boot settings, or null in normal play
 export const PRESETS = [
   { k: 'room', name: 'Room', W: 32, H: 48, D: 32, GY: 16, note: '32 × 32 m · 31 m tall · 16 m below ground' },
   { k: 'building', name: 'Building', W: 64, H: 96, D: 64, GY: 32, note: '64 × 64 m · 63 m tall · 32 m below ground' },
@@ -205,7 +205,7 @@ function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntr
 // Wear brush: attack paints the chosen decay level (and kinds) onto the blocks you aim at, hold to keep painting; place resets
 // them to the block's own default. Decal sprayer: attack sticks the chosen decal on the floor, wall or ceiling you aim at;
 // place removes the nearest decal; reload / R turns it 45 degrees; [ and ] change the size.
-state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0 }; state.stCond = -1; const newCond = () => state.stCond >= 0 ? state.stCond : (q => q < .35 ? 2 : q < .75 ? 3 : 4)(Math.random()); const LCOND = [[-1, 'Mixed'], [1, 'Clean'], [2, 'Worn'], [3, 'Damaged'], [4, 'Wrecked']], COND_NAME = ['Pristine', 'Clean (repaired)', 'Worn', 'Damaged', 'Wrecked']; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0, age: 1 };
+state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0, tint: 'auto', size: 1, beam: true }; state.stCond = -1; const newCond = () => state.stCond >= 0 ? state.stCond : (q => q < .35 ? 2 : q < .75 ? 3 : 4)(Math.random()); const LCOND = [[-1, 'Mixed'], [1, 'Clean'], [2, 'Worn'], [3, 'Damaged'], [4, 'Wrecked']], COND_NAME = ['Pristine', 'Clean (repaired)', 'Worn', 'Damaged', 'Wrecked']; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0, age: 1 };
 const wearVal = () => state.stWear.lvl + state.stWear.mask * 8;
 function brushCells(t) { const n = state.stWear.size, r = (n - 1) / 2, out = []; const ax = t.nx ? ['y', 'z'] : t.ny ? ['x', 'z'] : ['x', 'y'];
   for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const c = { x: t.x, y: t.y, z: t.z }; c[ax[0]] += a; c[ax[1]] += b; const id = Wd.get(c.x, c.y, c.z); if (id && !DEF[id].hidden && !DEF[id].plant) out.push(c); } return out; }
@@ -237,7 +237,7 @@ function lightSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0
   if (K.mount === 'floor') return h.ny === 1 ? { x: p.x, y: h.y + 1, z: p.z, ry: P.yaw + Math.PI } : null;
   return !h.ny ? { x: p.x + h.nx * .01, y: Math.round(p.y * 8) / 8, z: p.z + h.nz * .01, ry: Math.atan2(h.nx, h.nz) } : null; }
 function placeLight() { const L = state.stLight, K = LIGHT_KINDS[L.kind], sp = lightSpot(); if (!sp) { toast(`Aim at a ${K.mount === 'ceil' ? 'ceiling' : K.mount === 'floor' ? 'floor' : 'wall'} for the ${K.name.toLowerCase()}`); return; }
-  const o = { type: 'light', kind: L.kind, mode: L.mode, ...sp, sd: (Math.random() * 1e6) | 0, cond: newCond() }; Wd.decor.push(o); decorVisual(o); sfx.place(); }
+  const o = { type: 'light', kind: L.kind, mode: L.mode, ...sp, sd: (Math.random() * 1e6) | 0, cond: newCond() }; if (L.tint && L.tint !== 'auto') o.tint = L.tint; if (L.size && L.size !== 1) o.size = L.size; if (L.beam === false) o.beam = false; Wd.decor.push(o); decorVisual(o); sfx.place(); }
 function removeLight() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist); let best = null, bd = 1.3;
   for (const o of Wd.decor) if (o.type === 'light') { const d = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z); if (d < bd) { bd = d; best = o; } }
   if (!best) { toast('No light here'); return; } removeDecorVisual(best); Wd.decor.splice(Wd.decor.indexOf(best), 1); sfx.click(); }
@@ -261,8 +261,12 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
     <div class="stTSec"><b>Decal sprayer</b><small>Sticks decals on floors, walls and ceilings. Attack places, place removes the nearest, ${isTouch ? '⟳ reload' : 'R'} turns it${isTouch ? '' : ', [ ] resize'}.</small></div>
     <div class="stRow2"><span class="stLbl">Size</span>${[[.5, '0.5 m'], [1.2, '1.2 m'], [2, '2 m'], [3, '3 m']].map(([v, t]) => `<button data-ds="${v}" class="${D.w === v ? 'on' : ''}">${t}</button>`).join('')}<span class="stLbl">Turn</span>${[0, 45, 90, 180].map(v => `<button data-dr="${v}" class="${D.rot === v ? 'on' : ''}">${v}°</button>`).join('')}</div>
     <div class="stGrid" id="stDecals"></div>
+    <div class="stTSec"><b>Settle debris</b><small>Drops glass under smashed windows, ceiling tiles under broken ceilings, leaves and dirt inside outside doors. Uses the selection, or 12 m around you.</small></div>
+    <div class="stRow2"><button id="stSettle">Settle debris</button><button id="stUnsettle">Clear settled debris</button></div>
     <div class="stTSec"><b>Lights</b><small>Ceiling lights go on ceilings, wall units on walls, work lights on floors. Attack places, place removes the nearest${isTouch ? '' : ', R turns ceiling lights'}.</small></div>
     <div class="stRow2"><span class="stLbl">State</span>${LIGHT_MODES.map(m => `<button data-lm="${m}" class="${state.stLight.mode === m ? 'on' : ''}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}</div>
+    <div class="stRow2"><span class="stLbl">Colour</span>${Object.entries(LIGHT_TINTS).map(([k, T]) => `<button data-lt="${k}" class="${(state.stLight.tint || 'auto') === k ? 'on' : ''}">${T[0]}</button>`).join('')}</div>
+    <div class="stRow2"><span class="stLbl">Reach</span>${LIGHT_SIZES.map(([v, n]) => `<button data-lz="${v}" class="${(state.stLight.size || 1) === v ? 'on' : ''}">${n}</button>`).join('')}<span class="stLbl">Beam</span><button data-lb="1" class="${state.stLight.beam !== false ? 'on' : ''}">Visible beam</button></div>
     <div class="stRow2"><span class="stLbl">New lights and props</span>${LCOND.map(([c, n]) => `<button data-lc="${c}" class="${state.stCond === c ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="stRow2">${Object.entries(LIGHT_KINDS).map(([k, K]) => `<button data-lk="${k}" class="${state.stLight.kind === k ? 'on' : ''}">${K.name}</button>`).join('')}</div>`;
   g.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { W0.lvl = +b.dataset.lv; giveTool('st_wear'); });
@@ -270,9 +274,12 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
   g.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => { W0.size = +b.dataset.bs; drawToolsCat(); });
   g.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.w = D.h = +b.dataset.ds; drawToolsCat(); });
   g.querySelectorAll('[data-dr]').forEach(b => b.onclick = () => { D.rot = +b.dataset.dr; drawToolsCat(); });
-  $('stTakeWear').onclick = () => giveTool('st_wear');
+  $('stTakeWear').onclick = () => giveTool('st_wear'); $('stSettle').onclick = () => settleDebris(); $('stUnsettle').onclick = () => clearSettled();
   g.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { state.stLight.mode = b.dataset.lm; drawToolsCat(); });
   g.querySelectorAll('[data-lc]').forEach(b => b.onclick = () => { state.stCond = +b.dataset.lc; drawToolsCat(); });
+  g.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { state.stLight.tint = b.dataset.lt; drawToolsCat(); });
+  g.querySelectorAll('[data-lz]').forEach(b => b.onclick = () => { state.stLight.size = +b.dataset.lz; drawToolsCat(); });
+  g.querySelectorAll('[data-lb]').forEach(b => b.onclick = () => { state.stLight.beam = state.stLight.beam === false; drawToolsCat(); });
   g.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => { state.stLight.kind = b.dataset.lk; giveTool('st_light'); });
   const q = query.trim().toLowerCase(), dg = $('stDecals');
   for (const k of DECAL_KINDS.filter(k => !q || k.includes(q))) { const el = document.createElement('button'); el.className = 'stCell' + (D.kind === k ? ' on' : ''); const lab = DECAL_LABEL[k] || k[0].toUpperCase() + k.slice(1);
@@ -383,7 +390,7 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
   sec('Markers', 'Studio-only posts that playtests (and later the real game) act on: you wake at the green one, infected spawn at red ones, loot drops at orange ones. Place removes the nearest; the inspector edits them.', Object.entries(MK.MARKER_KINDS).filter(([k, K]) => m(K.name + ' marker spawn ' + k)).map(([k, K]) => ({ k: 'mk_' + k, label: K.name, icon: () => markerIcon(K.col), pick: () => { SM.kind = k; pickItem('st_marker', 1); toast(K.name + ': attack a floor to place it'); } })), {
     opts: () => '<span class="stLbl">Infected</span>' + mOpt(MK.ZOUTFITS, 'outfit', 'mo') + mOpt(MK.ZKINDS, 'zt', 'mz') + `<span class="stLbl">How many</span>${[1, 2, 3, 5].map(n => `<button data-mn="${n}" class="${SM.n === n ? 'on' : ''}">${n}</button>`).join('')}<span class="stLbl">Loot from</span>` + mOpt(MK.LOOT_SPOTS, 'loot', 'ml'),
     wire: r => { for (const [a, k, num] of [['mo', 'outfit'], ['mz', 'zt'], ['mn', 'n', 1], ['ml', 'loot']]) r.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => { SM[k] = num ? +b.dataset[a] : b.dataset[a]; fillGrid(); }); } });
-  sec('Lights', 'Ceiling, wall and floor lights. Pick the state (on, flicker, dim, off) in Wear, decals, lights.', HOSP_LIGHTS.filter(k => m(LIGHT_KINDS[k].name + ' light ' + k)).map(k => ({ k: 'light_' + k, label: LIGHT_KINDS[k].name, icon: () => lightIcon(k), pick: () => { state.stLight.kind = k; pickItem('st_light', 1); } }))
+  sec('Lights', 'Ceiling, wall and floor lights. Pick the state (on, flicker, buzzing, dying, sparking, swinging, off), colour, reach and beam in Wear, decals, lights.', HOSP_LIGHTS.filter(k => m(LIGHT_KINDS[k].name + ' light ' + k)).map(k => ({ k: 'light_' + k, label: LIGHT_KINDS[k].name, icon: () => lightIcon(k), pick: () => { state.stLight.kind = k; pickItem('st_light', 1); } }))
     .concat(Object.entries(HOSP_PROPS).filter(([k, P2]) => P2.set === 'lightfx' && m(P2.name + ' ' + k + ' light sun beam')).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: pickProp(k) }))));
   for (const g of ['decor', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
   return out; }
@@ -425,6 +432,29 @@ function placeProp() { const sp = propSpot(), t = state.stProp.type, M = curMeta
   const o = { type: t, ...structuredClone(M.ex || {}), ...sp, sd: (Math.random() * 1e6) | 0, cond: HOSP_PROPS[t] ? newCond() : 2 }; if (t === 'letters') { const L = state.stLetters, a = prompt('Lettering (| starts a new line, + at the start adds a red cross)', L.text); if (a === null) return; L.text = a.slice(0, 80) || L.text; Object.assign(o, { text: L.text, lh: L.lh, style: L.style }); delete o.v; }
   if (t === 'tag') { const a = prompt('What does the graffiti say?', o.text); if (a === null) return; o.text = a.slice(0, 40) || o.text; o.w = Math.max(1.2, Math.min(8, o.text.length * .33)); } if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
   Wd.decor.push(o); decorVisual(o); sfx.place(); }
+// "Settle debris": drops what would have fallen where it would have landed: glass under smashed windows (both sides), ceiling tiles and plaster
+// under broken ceilings, leaves and dirt blown in through doorways and broken windows that face the open sky. Works on the selection, or 12 m around you.
+// Everything it adds is marked settled so it can be cleared again.
+function settleArea() { const S = BT.SEL; if (S.a && S.b) return [Math.min(S.a[0], S.b[0]), Math.min(S.a[1], S.b[1]), Math.min(S.a[2], S.b[2]), Math.max(S.a[0], S.b[0]), Math.max(S.a[1], S.b[1]), Math.max(S.a[2], S.b[2])];
+  const p = P.pos; return [Math.floor(p.x - 12), Math.floor(p.y - 8), Math.floor(p.z - 12), Math.floor(p.x + 12), Math.floor(p.y + 8), Math.floor(p.z + 12)]; }
+function settleDebris() { const [x0, y0, z0, x1, y1, z1] = settleArea(), B2 = Wd.B, GLASS = new Set([B2.winJoinSmashed, B2.wiredGlassBroken, B2.curtainGlassBroken, B2.obsWindowBroken].filter(Boolean)), DOOR = new Set([B2.doorC, B2.doorO]);
+  const solid = (x, y, z) => { const v = Wd.get(x, y, z); return v && Wd.DEF[v].solid; }, rr = () => Math.random();
+  const floorBelow = (x, y, z) => { for (let k = 0; k < 7; k++) { if (solid(x, y - k - 1, z) && !solid(x, y - k, z)) return y - k; if (solid(x, y - k, z) && k > 0) return null; } return null; };
+  const sky = (x, y, z) => { for (let k = y; k < Wd.H; k++) if (solid(x, k, z)) return false; return true; };
+  const has = (type, x, y, z, r = .55) => Wd.decor.some(o => o.type === type && Math.abs(o.y - y) < .5 && Math.hypot(o.x - x, o.z - z) < r);
+  let n = 0; const add = o => { if (has(o.type === 'decal' ? 'decal' : o.type, o.x, o.y, o.z, o.type === 'decal' ? .9 : .55) || Wd.decor.some(q => q.settled && q.type === o.type && q.kind === o.kind && Math.abs(q.y - o.y) < .5 && Math.hypot(q.x - o.x, q.z - o.z) < 1.1)) return; o.settled = 1; o.sd = (rr() * 1e6) | 0; Wd.decor.push(o); decorVisual(o); n++; };
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const id = Wd.get(x, y, z); if (!id) continue;
+    if (GLASS.has(id)) { const axZ = Wd.getState(x, y, z) & 1; for (const side of [-1, 1]) { const nx = axZ ? x + side : x, nz = axZ ? z : z + side, fy = floorBelow(nx, y, nz); if (fy === null) continue;
+        const along = rr() - .5, out = .15 + rr() * .55, gx = axZ ? x + .5 + side * (out - .5) + .5 * side : x + .5 + along * .8, gz = axZ ? z + .5 + along * .8 : z + .5 + side * (out - .5) + .5 * side;
+        add({ type: 'glass', x: gx, y: fy, z: gz, ry: rr() * 6.28, cond: 3 }); if (rr() < .5) add({ type: 'glass', x: gx + (rr() - .5) * .6, y: fy, z: gz + (rr() - .5) * .6, ry: rr() * 6.28, cond: 3 });
+        if (sky(nx, y, nz) === false && sky(axZ ? x - side : x, y, axZ ? z : z - side) && rr() < .7) add({ type: 'decal', kind: 'leaves', w: 1.4, h: 1.4, x: gx, y: fy + .012, z: gz, ry: rr() * 6.28, floor: true }); } }
+    else if (id === B2.ceilBroken) { const fy = floorBelow(x, y, z); if (fy === null) continue; add({ type: 'ctiles', x: x + .3 + rr() * .4, y: fy, z: z + .3 + rr() * .4, ry: rr() * 6.28, cond: 4 }); if (rr() < .5) add({ type: 'rubble', x: x + .2 + rr() * .6, y: fy, z: z + .2 + rr() * .6, ry: rr() * 6.28, cond: 3 });
+      if (rr() < .4) add({ type: 'decal', kind: 'dirt', w: 1.2, h: 1.2, x: x + .5, y: fy + .012, z: z + .5, ry: rr() * 6.28, floor: true }); }
+    else if (DOOR.has(id) && !DOOR.has(Wd.get(x, y - 1, z))) { for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ox = x - dx, oz = z - dz; if (solid(x + dx, y, z + dz) || solid(ox, y, oz)) continue; if (!sky(ox, y, oz) || sky(x + dx, y, z + dz)) continue;
+        const fy = floorBelow(x + dx, y, z + dz); if (fy === null) continue; add({ type: 'decal', kind: 'leaves', w: 1.8, h: 1.8, x: x + .5 + dx * (.9 + rr() * .5), y: fy + .012, z: z + .5 + dz * (.9 + rr() * .5), ry: rr() * 6.28, floor: true });
+        add({ type: 'decal', kind: 'dirt', w: 1.6, h: 1.6, x: x + .5 + dx * .7, y: fy + .013, z: z + .5 + dz * .7, ry: rr() * 6.28, floor: true }); if (rr() < .6) add({ type: 'litter', x: x + .5 + dx * (1.5 + rr()), y: fy, z: z + .5 + dz * (1.5 + rr()) + (rr() - .5), ry: rr() * 6.28, cond: 3 }); } } }
+  toast(n ? `Settled ${n} pieces of debris` : 'Nothing to settle here (smashed windows, broken ceilings and outside doors get debris)'); return n; }
+function clearSettled() { const [x0, y0, z0, x1, y1, z1] = settleArea(); let n = 0; for (let i = Wd.decor.length - 1; i >= 0; i--) { const o = Wd.decor[i]; if (!o.settled || o.x < x0 || o.x > x1 + 1 || o.y < y0 || o.y > y1 + 1 || o.z < z0 || o.z > z1 + 1) continue; removeDecorVisual(o); Wd.decor.splice(i, 1); n++; } toast(`Cleared ${n} settled pieces`); return n; }
 const nearDecor = (p, pred, maxD = 1.1) => { let best = null, bd = maxD; for (const o of Wd.decor) if (pred(o)) { const d = Math.hypot(o.x - p.x, (o.y - p.y) * .6, o.z - p.z); if (d < bd) { bd = d; best = o; } } return best; };
 function removeDecorObj(o) { removeDecorVisual(o); Wd.decor.splice(Wd.decor.indexOf(o), 1); if (READABLE(o.type)) { const i = Wd.letters.findIndex(l => Math.hypot(l.x - o.x, l.z - o.z) < .05 && Math.abs(l.y - o.y) < .05); if (i >= 0) Wd.letters.splice(i, 1); } }
 function removeProp() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist), o = nearDecor(p, q => q.type !== 'decal' && q.type !== 'light' && q !== ppv);
@@ -488,7 +518,11 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
     if (L && L.length > 1) btns.push(['Change look', () => { o.v = ((o.v ?? -1) + 1) % L.length; delete o.text; redraw(); }]);
     if (HOSP_PROPS[o.type]?.text) btns.push(['Edit sign text', () => { const cur3 = o.text || L[((o.v ?? 0) % L.length + L.length) % L.length]; const a = prompt(o.type === 'dirsign' ? 'Directory lines, separated by |' : 'Sign text (< or > for an arrow)', cur3); if (a !== null) { o.text = a.slice(0, 400); redraw(); } }]); if (o.type !== 'decal' && o.type !== 'remains' && !BONES[o.type]) { info += ' · ' + COND_NAME[o.cond ?? 2].toLowerCase(); btns.push(['Condition', () => { o.cond = ((o.cond ?? 2) + 1) % 5; redraw(); }]); }
     if (o.type === 'letters') { info += ` · ${o.lh} m letters, ${(LETTER_STYLES[o.style] || LETTER_STYLES.metal)[0].toLowerCase()}`; btns.push(['Edit text', () => { const a = prompt('Lettering (| starts a new line, + adds a red cross)', o.text); if (a !== null && a.trim()) { o.text = a.slice(0, 80); redraw(); } }], ['Bigger', () => { o.lh = +Math.min(4, o.lh * 1.25).toFixed(2); redraw(); }], ['Smaller', () => { o.lh = +Math.max(.15, o.lh / 1.25).toFixed(2); redraw(); }], ['Style', () => { const K = Object.keys(LETTER_STYLES); o.style = K[(K.indexOf(o.style) + 1) % K.length]; redraw(); }]); }
-    if (o.type === 'light') btns.push(['Next state', () => { o.mode = LIGHT_MODES[(LIGHT_MODES.indexOf(o.mode) + 1) % LIGHT_MODES.length]; redraw(); }]);
+    if (o.type === 'shaft') { info += ` · ${SHAFT_TONES[o.tone || 'auto'].toLowerCase()}, size ${o.s || 1}`; btns.push(['Tone', () => { const K2 = Object.keys(SHAFT_TONES); o.tone = K2[(K2.indexOf(o.tone || 'auto') + 1) % K2.length]; if (o.tone === 'auto') delete o.tone; redraw(); }],
+      ['Bigger', () => { o.s = +Math.min(3, (o.s || 1) * 1.25).toFixed(2); redraw(); }], ['Smaller', () => { o.s = +Math.max(.4, (o.s || 1) / 1.25).toFixed(2); if (o.s === 1) delete o.s; redraw(); }]); }
+    if (o.type === 'light') { info += ` · ${o.mode || 'on'}, ${(LIGHT_TINTS[o.tint || 'auto'] || LIGHT_TINTS.auto)[0].toLowerCase()}, ${(LIGHT_SIZES.find(z => z[0] === (o.size || 1)) || LIGHT_SIZES[1])[1].toLowerCase()} reach${o.beam === false ? ', no beam' : ''}`;
+      btns.push(['Next state', () => { o.mode = LIGHT_MODES[(LIGHT_MODES.indexOf(o.mode || 'on') + 1) % LIGHT_MODES.length]; redraw(); }], ['Colour', () => { const K2 = Object.keys(LIGHT_TINTS); o.tint = K2[(K2.indexOf(o.tint || 'auto') + 1) % K2.length]; if (o.tint === 'auto') delete o.tint; redraw(); }],
+        ['Reach', () => { const i = LIGHT_SIZES.findIndex(z => z[0] === (o.size || 1)); o.size = LIGHT_SIZES[(i + 1) % LIGHT_SIZES.length][0]; if (o.size === 1) delete o.size; redraw(); }], ['Beam', () => { if (o.beam === false) delete o.beam; else o.beam = false; redraw(); }]); }
     if (o.type === 'remains') { info += ` · ${REMAINS_OUTFITS[o.outfit] || ''}, ${(POSES[o.pose] || POSES.back).name.toLowerCase()}`; const nx = (L2, k) => { const K = Object.keys(L2); o[k] = K[(K.indexOf(o[k]) + 1) % K.length]; redraw(); };
       btns.push(['Next pose', () => nx(POSES, 'pose')], ['Clothing', () => nx(REMAINS_OUTFITS, 'outfit')], ['Skeleton / corpse', () => nx(REMAINS_KINDS, 'kind')]); }
     if (o.type === 'decal' && BLOOD_SET[o.kind]) { info += ' · ' + BLOOD_AGES[o.age ?? 1][0].toLowerCase(); btns.push(['Age', () => { o.age = ((o.age ?? 1) + 1) % BLOOD_AGES.length; redraw(); }]); }

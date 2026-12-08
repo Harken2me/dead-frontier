@@ -1418,7 +1418,10 @@ function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = 
 // they fade out at night and in rain (SHAFT_U.uDay, set by the day cycle). Back face at local z = 0 (the window), beam runs out along +z.
 export const SHAFT_U = { uDay: { value: 1 }, uTime: { value: 0 } };
 const SHAFT_LOOKS = [[1.0, 1.4, 2.6, 0], [.55, 1.2, 2.4, 0], [1.0, 1.4, 2.6, 1], [2.0, 1.4, 3.2, 0]]; // width, window height, reach to floor, slatted
-function shaftMat(sl, warm, reach, hw) {
+// shaft colour by tone: auto (picked from the seed: mostly warm), dawn, noon, overcast, moonlight (shows at night instead of by day)
+export const SHAFT_TONES = { auto: 'Auto', dawn: 'Dawn gold', noon: 'Midday', overcast: 'Overcast', moon: 'Moonlight' };
+const toneCol = (tone, warm) => ({ dawn: ['vec3(1., .66, .36)', 'uDay'], noon: ['vec3(1., .95, .84)', 'uDay'], overcast: ['vec3(.62, .66, .72)', '(uDay * .7)'], moon: ['vec3(.42, .55, .9)', '(clamp(1. - uDay * 1.6, 0., 1.) * .8)'] }[tone] || [warm ? 'vec3(1., .84, .6)' : 'vec3(.9, .93, 1.)', 'uDay']);
+function shaftMat(sl, warm, reach, hw, tone) { const [col, lev] = toneCol(tone, warm);
   return new THREE.ShaderMaterial({ uniforms: SHAFT_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
     vertexShader: `varying vec3 vP, vW; void main(){ vP = position; vec4 wp = modelMatrix * vec4(position, 1.); vW = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
     fragmentShader: `uniform float uDay, uTime; varying vec3 vP, vW;
@@ -1427,7 +1430,7 @@ function shaftMat(sl, warm, reach, hw) {
         float a = (1. - smoothstep(.5, 1., across)) * smoothstep(0., .1, t) * (1. - smoothstep(.55, 1., t) * .7) * .2;
         ${sl ? 'a *= .3 + .7 * step(.45, fract((vP.y + vP.z * .96) * 5.5));' : ''}
         vec3 q = floor(vec3(vW.x * 24., vW.y * 24. - uTime * .5, vW.z * 24.)); float d = step(.997, h(q)) * (.5 + .5 * sin(uTime * 2. + h(q + 3.) * 30.)) * (1. - smoothstep(.7, 1., across));
-        gl_FragColor = vec4(${warm ? 'vec3(1., .84, .6)' : 'vec3(.9, .93, 1.)'} * (a + d * .45) * uDay, 1.); }` }); }
+        gl_FragColor = vec4(${col} * (a + d * .45) * ${lev}, 1.); }` }); }
 export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v === undefined || o.v === null ? Math.floor(h3(seed, 5, 51) * n) : ((o.v % n) + n) % n;
   const [w, wh, reach, sl] = SHAFT_LOOKS[lk], top = 2.5, bot = top - wh, hw = w / 2; // window from bot..top on the wall; beam lands on the floor out to `reach`
   const fall = top, P = [], I = []; // the slant: every point moves out by reach * (its drop) / top as it falls
@@ -1436,7 +1439,7 @@ export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v ===
   const s = reach / fall, w0 = [pt(-hw, bot, 0), pt(hw, bot, 0), pt(hw, top, 0), pt(-hw, top, 0)], f = [pt(-hw, 0, bot * s), pt(hw, 0, bot * s), pt(hw, 0, top * s), pt(-hw, 0, top * s)];
   const quad = (a, b, c, d) => I.push(a, b, c, a, c, d); quad(w0[0], w0[1], f[1], f[0]); quad(w0[3], w0[2], f[2], f[3]); quad(w0[0], w0[3], f[3], f[0]); quad(w0[1], w0[2], f[2], f[1]);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I);
-  const mat = shaftMat(sl, h3(seed, 9, 51) < .7, top * s, hw);
+  const mat = shaftMat(sl, h3(seed, 9, 51) < .7, top * s, hw, o.tone); const [pcol, plev] = toneCol(o.tone, h3(seed, 9, 51) < .7);
   mat.fragmentShader = mat.fragmentShader.replace('S_REACH', (top * s).toFixed(3)).replace('S_HALF', hw.toFixed(3));
   const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = false; m.renderOrder = 3; m.userData.noRay = true; const grp = new THREE.Group(); grp.add(m);
   // the warm pool where the beam lands on the floor, soft edged, with the slat stripes when it comes through blinds
@@ -1445,8 +1448,8 @@ export function lightShaft(o, seed) { const n = SHAFT_LOOKS.length, lk = o.v ===
     vertexShader: `varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `uniform float uDay; varying vec2 vU; void main(){ vec2 e = min(vU, 1. - vU); float a = smoothstep(0., .18, e.x) * smoothstep(0., .14, e.y) * .3;
       ${sl ? 'a *= .25 + .75 * step(.45, fract(vU.y * ' + ((z1 - z0) * 5.5 / s).toFixed(2) + '));' : ''}
-      gl_FragColor = vec4(${h3(seed, 9, 51) < .7 ? 'vec3(1., .82, .58)' : 'vec3(.9, .93, 1.)'} * a * uDay, 1.); }` });
-  const pool = new THREE.Mesh(pg, pm); pool.castShadow = pool.receiveShadow = false; pool.renderOrder = 2; grp.add(pool); grp.userData.shaft = true; return grp; }
+      gl_FragColor = vec4(${pcol} * a * ${plev}, 1.); }` });
+  const pool = new THREE.Mesh(pg, pm); pool.castShadow = pool.receiveShadow = false; pool.renderOrder = 2; grp.add(pool); grp.userData.shaft = true; if (o.s && o.s !== 1) { const sc = new THREE.Group(); sc.add(grp); grp.scale.setScalar(o.s); sc.userData.shaft = true; return sc; } return grp; }
 Object.assign(HOSP_PROPS, { xray: { name: 'X-ray lightbox', mount: 'wall', d: 5 }, instrack: { name: 'Instrument rack', mount: 'wall', d: 3 }, soap: { name: 'Soap dispenser', mount: 'wall', d: 4 }, crt: { name: 'Old CRT computer', mount: 'surface' },
   archive: { name: 'Archive boxes', mount: 'floor' }, aed: { name: 'AED defibrillator cabinet', mount: 'wall', d: 5 }, ctrack: { name: 'Ceiling curtain track', mount: 'ceil' }, cctv: { name: 'Security camera', mount: 'wall', d: 14 },
   cctvmon: { name: 'CCTV monitor bank', mount: 'surface' }, generator: { name: 'Diesel generator', mount: 'floor', set: 'outside' }, wheelstop: { name: 'Parking wheel stop', mount: 'floor', set: 'outside' }, psign: { name: 'Parking sign (P)', mount: 'floor', set: 'outside' } });

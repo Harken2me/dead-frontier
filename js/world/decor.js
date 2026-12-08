@@ -4,12 +4,13 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel, lettersModel } from '../props.js';
+  barrel, lettersModel, lightShaft } from '../props.js';
 import { rnd } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
+import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET } from './atmos.js';
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 
 // decals: flat canvas planes for blood, puddles, soot, mold, water stains, cracked mirrors
@@ -174,10 +175,12 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'letters') { m = lettersModel(o, sd, o.cond ?? 2); }
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
+  else if (o.type === 'shaft') { m = lightShaft(o, sd); }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
+  if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
   m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; } }
 function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
@@ -194,20 +197,42 @@ function buildNote() { const [x, y, z] = Wd.spawns.note; noteMesh = new THREE.Me
 // modes: on, dim, flicker, off. The pool never changes size, so shaders never recompile when lights come and go.
 const LIT = [], POOL = [], POOL_N = 4;
 for (let i = 0; i < POOL_N; i++) { const l = new THREE.PointLight(0xffffff, 0, 8, 2); l.castShadow = false; scene.add(l); POOL.push(l); }
-const LIGHT_MODES = ['on', 'dim', 'flicker', 'off'];
-function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2); o.lampMats = [];
-  g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: K.color });
+// light states: on, dim, flicker (fluorescent stutter), buzz (on, with a nervous wobble and rare drop-outs), dying (slow breathing, mostly dim),
+// sparking (dark, with bursts of light and sparks), swing (hangs loose and sways, the light moving with it), off
+const LIGHT_MODES = ['on', 'dim', 'flicker', 'buzz', 'dying', 'sparking', 'swing', 'off'];
+// colour of the light (auto = the fitting's own); reach = how far and how bright (also the size of its beam)
+const LIGHT_TINTS = { auto: ['Fitting colour', null], warm: ['Warm', 0xffc480], neutral: ['Neutral', 0xfff2e0], cool: ['Cool white', 0xdde8ff], sodium: ['Sodium orange', 0xff9a3c], green: ['Sick green', 0xc4ffcc], red: ['Red', 0xff3a24], blue: ['Blue', 0x80a4ff] };
+const LIGHT_SIZES = [[.6, 'Small'], [1, 'Normal'], [1.5, 'Large'], [2.2, 'Huge']];
+const tintOf = (o) => { const T = LIGHT_TINTS[o.tint]; return T && T[1] !== null ? T[1] : (LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel).color; };
+function lightVisual(o, sd) { const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, g = lightModel(o.kind, sd, o.cond ?? 2), tint = tintOf(o); o.lampMats = []; o.tintC = new THREE.Color(tint);
+  g.traverse(m => { if (m.userData.lamp) { o.lampMats.push(m.material); return; } if (Array.isArray(m.material) && m.material[2] === MATS[2]) { const lm = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .4, emissive: tint });
     m.material = m.material.slice(); m.material[2] = lm; o.lampMats.push(lm); m.castShadow = false; } });
-  o.dead = !!g.userData.dead; o.flk = 1; setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
-function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } }
-let lightT = 0;
+  o.dead = !!g.userData.dead; o.flk = 1; if (!o.dead) addBeam(o, g, tint);
+  if (o.mode === 'swing' && K.mount !== 'wall') { const inner = new THREE.Group(); while (g.children.length) inner.add(g.children[0]); g.add(inner); o.swingG = inner; } else o.swingG = null;
+  setLampGlow(o, (o.mode || 'on') === 'off' || o.dead ? 0 : o.mode === 'dim' ? .45 : o.mode === 'sparking' ? .03 : 1); if (!LIT.includes(o)) LIT.push(o); return g; }
+function setLampGlow(o, k) { for (const m of o.lampMats || []) { m.emissiveIntensity = k * (m.emissiveMap ? 1.3 : 1.15); if (m.color && !m.map) m.color.setScalar(k > .05 ? 1 : .45); } setBeam(o, k); }
+const hsh = n => { const s = Math.sin(n * 91.7 + 17.3) * 43758.5; return s - Math.floor(s); };
+// brightness 0..1.5 for a light at time t, by its state
+function lightLevel(o, t) { const sd = o.sd || 0;
+  switch (o.mode) {
+    case 'flicker': { const s = Math.sin(t * 13 + sd) + Math.sin(t * 31.7 + sd * 3) * .6, off = Math.sin(t * .7 + sd) > .55 && s > .2; return off ? .05 : s > 1.15 ? .25 : 1; }
+    case 'buzz': { const w = .9 + .1 * Math.sin(t * 100 + sd) * Math.sin(t * 7.3 + sd), slot = Math.floor(t * 3 + sd), drop = hsh(slot + sd) < .06; return drop ? .15 : w; }
+    case 'dying': { const slot = Math.floor(t / 2.5 + sd), outage = hsh(slot * 3 + sd) < .3; if (outage) return .02; const b = .5 + .5 * Math.sin(t * 1.3 + sd); return .08 + .42 * b * b + (Math.sin(t * 40 + sd) > .97 ? .3 : 0); }
+    case 'sparking': { const cyc = t * .45 + (sd % 50), slot = Math.floor(cyc), ph = cyc - slot; if (hsh(slot + sd) < .65 && ph < .12) { const f = Math.sin(ph * 180) > 0 ? 1.5 : .1; if (!o._sp || o._sp !== slot) { o._sp = slot; o._fire = true; } return f; } return .03; }
+    case 'dim': return .45; case 'off': return 0; default: return 1; } }
+let lightT = 0; const SAT_TINT = { red: .5, green: .7, blue: .6 }; // coloured gels lose most of the light
 function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
-  for (const o of LIT) { if (o.dead) continue; if (o.kind === 'beacon' && o.g && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; } if (o.mode !== 'flicker' || !o.g) continue; // fluorescent flicker: mostly on, stutters and drop-outs
-    const s = Math.sin(t * 13 + o.sd) + Math.sin(t * 31.7 + o.sd * 3) * .6, off = Math.sin(t * .7 + o.sd) > .55 && s > .2; o.flk = off ? .05 : s > 1.15 ? .25 : 1; setLampGlow(o, o.flk); }
-  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
+  for (const o of LIT) { if (o.dead || !o.g) continue; if (o.kind === 'beacon' && (o.mode || 'on') !== 'off') { o.flk = .25 + .75 * Math.max(0, Math.sin(t * 4 + o.sd)) ** 2; setLampGlow(o, o.flk); continue; }
+    const m = o.mode || 'on'; if (o.swingG) { const a = .22 * (.6 + .4 * Math.sin(t * .17 + o.sd)), th = Math.sin(t * 1.35 + o.sd) * a; o.swingG.rotation.set(th, 0, Math.sin(t * .9 + o.sd * 2) * a * .6); }
+    if (m === 'on' || m === 'dim' || m === 'off' || m === 'swing') continue;
+    const k = lightLevel(o, t); if (Math.abs(k - o.flk) > .01) { o.flk = k; setLampGlow(o, Math.min(1.2, k)); }
+    if (o._fire) { o._fire = false; const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel; if ((o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 900) emitSparks(o.x, o.y + (K.mount === 'ceil' ? -.15 : K.mount === 'floor' ? (K.top || 1.2) : .1), o.z, 10 + Math.floor(Math.random() * 10)); } }
+  if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, ((o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2) / (o.size || 1)]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
     POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
-  for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
+  for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel, sz = o.size || 1;
     const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? (K.top || 1.5) : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
-    l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
+    if (o.swingG) { l.position.x += Math.sin(o.swingG.rotation.z) * -.5; l.position.z += Math.sin(o.swingG.rotation.x) * .5; }
+    l.color.copy(o.tintC || l.color.setHex(K.color)); l.distance = K.range * sz; l.intensity = K.power * Math.sqrt(sz) * (SAT_TINT[o.tint] || 1) * (o.mode === 'dim' ? .4 : o.mode === 'swing' || (o.mode || 'on') === 'on' ? 1 : o.flk); }
+  updateAtmos(dt, t, LIT); }
 
-export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
+export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, LIGHT_TINTS, LIGHT_SIZES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
