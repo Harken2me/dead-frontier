@@ -6,6 +6,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as Wd from '../world.js';
 import { state } from './state.js';
 import { $, isTouch } from './util.js';
@@ -76,7 +77,18 @@ muzzle.position.set(.25, -.15, -.8);
 let composer;
 function setupPost() { composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera));
   const vp = new RenderPass(vmScene, vmCam); vp.clear = false; vp.clearDepth = true; composer.addPass(vp);
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .42, .7, .9)); composer.addPass(new OutputPass()); }
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), .42, .7, .9)); composer.addPass(new ShaderPass(GRADE)); composer.addPass(new OutputPass()); }
+// colour grade for area moods (atmos.js sets uTint/uSat/uAmt from the mood zone you stand in), a soft vignette and faint lens smudges that catch bright light
+const gradeU = { tDiffuse: { value: null }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uAmt: { value: 0 }, uVig: { value: 1 }, uDirt: { value: 1 }, uAspect: { value: 1.7 } };
+const GRADE = { uniforms: gradeU, vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+  fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 uTint; uniform float uSat, uAmt, uVig, uDirt, uAspect; varying vec2 vUv;
+  float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+  void main(){ vec4 c = texture2D(tDiffuse, vUv); vec3 col = c.rgb; float l = dot(col, vec3(.3, .55, .15));
+    vec3 g = mix(vec3(l), col, uSat) * uTint; col = mix(col, g, uAmt);
+    if (uDirt > 0.) { vec2 q = vec2(vUv.x * uAspect, vUv.y); float d = smoothstep(.55, .85, n(q * 3.1) * .6 + n(q * 9.7 + 4.) * .4) + smoothstep(.93, .98, n(q * 23. + 9.)) * .6; col += col * d * smoothstep(.7, 2.5, l) * .35 * uDirt; }
+    if (uVig > 0.) { vec2 v = vUv - .5; v.x *= uAspect * .6; col *= 1. - smoothstep(.35, .95, length(v)) * .38 * uVig; }
+    gl_FragColor = vec4(col, c.a); }` };
 
 // ---------- wear layer (see world.js wear): decay painted per block in the shader, snapped to the 64 px texel grid ----------
 // level 1..4 scales coverage; kinds: grime always, peeling paint, water tide-marks, mold, soot, cracks. World-space noise, so
@@ -183,5 +195,6 @@ far.position.set(W / 2, GY + .98, D / 2);
 far.receiveShadow = true;
 scene.add(far);
 
+export { gradeU };
 export { canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
   rebuild, dirty, markDirty };

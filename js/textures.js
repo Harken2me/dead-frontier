@@ -220,6 +220,7 @@ H.winGlass = (kind = '') => { const n = vnoise(8); return img((x, y) => { const 
   if (kind === 'taped') { const a = Math.abs(x - y), b = Math.abs(x + y - 63); if ((a < 3 || b < 3) && x > 6 && x < 57 && !(x > 26 && x < 30 && y < 36)) return noisy([172, 156, 112], 12, r()); }
   if (kind === 'cracked') { const dx = x - 40, dy = y - 22, d = Math.hypot(dx, dy), ang = Math.atan2(dy, dx); if (d < 3) return [210, 220, 222];
     if (d < 30 && Math.abs(Math.sin(ang * 4 + d * .03)) < .05 + 1 / (d + 4)) return [196, 206, 208]; if (Math.abs(d - 9) < .5 && Math.sin(ang * 3) > 0) return [182, 194, 196]; }
+  { const ex = Math.min(x, 63 - x, y, 63 - y); if (ex < 6 && r() < .24 - ex * .035) return noisy([130, 124, 108], 12, r()); const c2 = (x * 37 + 5) % 13; if ((c2 === 3 || c2 === 9) && y > (x * 13) % 22 && r() < .42 - y / 260) return noisy([150, 146, 128], 12, r()); } // grime in the corners, dried rain runs
   if (y > 59 && r() < .1 + (y - 59) * .1) return noisy([138, 128, 108], 14, r()); if (x % 17 === 4 && v > .6 && r() < .12 + (y / 64) * .15) return [150, 152, 140];
   if (v > .84 && r() < .2) return [168, 172, 166]; return [0, 0, 0, 0]; }); };
 // glass balcony railing: steel posts at the ends, a steel handrail, a shoe channel and clear glass with edge glints

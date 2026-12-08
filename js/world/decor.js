@@ -10,8 +10,8 @@ import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
-import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET, addContact } from './atmos.js';
-const NO_CT = new Set(['decal', 'tag', 'frame', 'light', 'shaft', 'letters', 'rug', 'clutter', 'candle', 'leak', 'hangtile']);
+import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET, addContact, mistVisual, addScreen } from './atmos.js';
+const NO_CT = new Set(['mist', 'mood', 'pigeons', 'rats', 'wiring', 'notice', 'fungus', 'decal', 'tag', 'frame', 'light', 'shaft', 'letters', 'rug', 'clutter', 'candle', 'leak', 'hangtile']);
 import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 
 // decals: flat canvas planes for blood, puddles, soot, mold, water stains, cracked mirrors
@@ -127,6 +127,12 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
   else if (kind === 'ceilring') { const cx = w / 2 + (rnd() - .5) * 14, cy = h / 2 + (rnd() - .5) * 14; g.fillStyle = 'rgba(118,88,48,.22)'; blob(g, cx, cy, 50, 14); g.fillStyle = 'rgba(96,70,36,.22)'; blob(g, cx + 4, cy + 3, 28, 12);
     for (let i = 0; i < 5; i++) { g.strokeStyle = `rgba(${86 + i * 6},${62 + i * 4},${32 + i * 2},${.55 - i * .07})`; g.lineWidth = 1.5 + rnd() * 1.5; g.beginPath(); for (let k = 0; k <= 24; k++) { const a = k / 24 * 6.28, r = (52 - i * 9) * (.85 + nn2(k + i * 31) * .3); k ? g.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9) : g.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r * .9); } g.closePath(); g.stroke(); }
     g.fillStyle = 'rgba(60,46,30,.5)'; for (let i = 0; i < 18; i++) blob(g, cx + (rnd() - .5) * 26, cy + (rnd() - .5) * 26, 1 + rnd() * 3, 6); g.fillStyle = 'rgba(40,50,30,.35)'; for (let i = 0; i < 40; i++) g.fillRect(cx + (rnd() - .5) * 40, cy + (rnd() - .5) * 40, 1, 1); }
+  else if (kind === 'wet') { g.fillStyle = 'rgba(26,30,34,.42)'; blob(g, w * .5, h * .5, 54, 16); g.fillStyle = 'rgba(40,46,52,.3)'; blob(g, w * .4, h * .55, 30, 12); blob(g, w * .68, h * .4, 22, 10); g.fillStyle = 'rgba(20,24,28,.35)'; for (let i = 0; i < 12; i++) blob(g, w / 2 + (rnd() - .5) * 100, h / 2 + (rnd() - .5) * 100, 2 + rnd() * 6, 7); }
+  else if (kind === 'tilegap') { const T = 32; for (let tz = 0; tz < 4; tz++) for (let tx = 0; tx < 4; tx++) { const miss = (tx + tz * 3) % 5 === 1 || rnd() < .15; if (!miss) continue; const x = tx * T, y = tz * T; g.fillStyle = '#7a776e'; g.fillRect(x + 1, y + 1, T - 2, T - 2); g.fillStyle = 'rgba(60,56,48,.7)'; for (let i = 0; i < 30; i++) g.fillRect(x + rnd() * T, y + rnd() * T, 2, 2);
+      g.fillStyle = 'rgba(40,34,26,.55)'; for (let i = 0; i < 8; i++) g.fillRect(x + 2 + i * 4, y + 2 + (i % 2) * 6, 2, T - 6); g.strokeStyle = 'rgba(30,28,24,.7)'; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, T - 2, T - 2); } }
+  else if (kind === 'scratches') { g.lineCap = 'round'; for (let k = 0; k < 4; k++) { const x0 = 18 + k * 26 + rnd() * 8, y0 = 10 + rnd() * 16; for (let f = 0; f < 4; f++) { g.strokeStyle = `rgba(${36 + rnd() * 20 | 0},${28},${24},.8)`; g.lineWidth = 1.6 + rnd(); g.beginPath(); g.moveTo(x0 + f * 5, y0); g.quadraticCurveTo(x0 + f * 5 + rnd() * 6 - 3, y0 + 40, x0 + f * 5 + rnd() * 8 - 4, y0 + 70 + rnd() * 30); g.stroke();
+      g.strokeStyle = 'rgba(220,210,190,.35)'; g.lineWidth = 1; g.beginPath(); g.moveTo(x0 + f * 5 + 1.5, y0 + 2); g.lineTo(x0 + f * 5 + 1.5, y0 + 50); g.stroke(); } if (k === 2) { g.fillStyle = 'rgba(90,20,16,.6)'; for (let i = 0; i < 6; i++) g.fillRect(x0 + rnd() * 18, y0 + 40 + rnd() * 40, 2, 3 + rnd() * 6); } } }
+  else if (kind === 'plume') { for (let i = 0; i < 30; i++) { const t = i / 30, y = h - t * h, x = w / 2 + Math.sin(t * 5) * 10 * t, r = 14 + t * 46; const gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, `rgba(14,12,10,${.16 * (1 - t * .7)})`); gr.addColorStop(1, 'rgba(14,12,10,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } }
   else if (kind === 'yline') { g.fillStyle = '#d8b032'; g.fillRect(0, 50, w, 9); g.fillRect(0, 69, w, 9); paintWear(g, w, h, .5); }
   else if (kind === 'crossfloor') { g.fillStyle = '#8a3a30'; g.fillRect(0, 0, w, h); g.fillStyle = '#9a4638'; for (let i = 0; i < 80; i++) g.fillRect(rnd() * w | 0, rnd() * h | 0, 2, 2); g.fillStyle = '#d8d0bc'; g.fillRect(48, 16, 32, 96); g.fillRect(16, 48, 96, 32);
     g.strokeStyle = 'rgba(40,30,24,.35)'; g.lineWidth = 1; for (let i = 16; i < w; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); } paintWear(g, w, h, .2); }
@@ -149,7 +155,7 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
     g.strokeStyle = 'rgba(230,236,236,.85)'; g.lineWidth = 1.5; const cx = w * .42, cy = h * .38; for (let i = 0; i < 9; i++) { g.beginPath(); g.moveTo(cx, cy); let x = cx, y = cy; const a = i / 9 * 6.28 + rnd() * .4; for (let k = 0; k < 4; k++) { x += Math.cos(a + (rnd() - .5) * .6) * 18; y += Math.sin(a + (rnd() - .5) * .6) * 18; g.lineTo(x, y); } g.stroke(); }
     g.fillStyle = 'rgba(60,50,40,.35)'; for (let i = 0; i < 300; i++) g.fillRect(8 + rnd() * (w - 16), 8 + rnd() * (h - 16), 1, 1); } });
   return DECAL[kind] = t; }
-function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
+function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'wet' ? .04 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
   if (BLOOD_SET[o.kind]) { const age = o.age ?? 1; mat.color.setHex(BLOOD_AGES[age][1]).multiplyScalar(1.15); mat.roughness = age === 0 ? .22 : age === 4 ? .5 : .9; }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat); m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; if (o.floor || o.ceil) { const g = new THREE.Group(); m.rotation.x = o.ceil ? Math.PI / 2 : -Math.PI / 2; g.add(m); return g; } if (o.rz) m.rotation.z = o.rz; return m; }
 // blood decals follow the Blood & Gore setting (state.gore: 0 off, 1 low, 2 medium, 3 full)
@@ -158,7 +164,7 @@ const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type =
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
 const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
-  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled', 'wayRed', 'wayBlue', 'wayGreen', 'xcode', 'gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help', 'scuff', 'dustprints', 'wheeltrack', 'ceilring'];
+  'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain', 'helipad', 'arrow', 'hatch', 'yline', 'crossfloor', 'pbay', 'pdisabled', 'wayRed', 'wayBlue', 'wayGreen', 'xcode', 'gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help', 'scuff', 'dustprints', 'wheeltrack', 'ceilring', 'wet', 'tilegap', 'scratches', 'plume'];
 const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
   // blood is drawn white and tinted by age when shown, so tint the preview the same way
   const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
@@ -192,12 +198,13 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
   else if (o.type === 'shaft') { m = lightShaft(o, sd); }
+  else if (o.type === 'mist') { m = mistVisual(o, sd); }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type)) addContact(m, o.x, o.y, o.z); } }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type)) addContact(m, o.x, o.y, o.z); } }
 function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }

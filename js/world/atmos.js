@@ -2,7 +2,8 @@
 // Everything here is decoration on top of the decor list (Wd.decor); it is rebuilt from the placed objects and never saved.
 import * as THREE from 'three';
 import * as Wd from '../world.js';
-import { scene, camera, flash, sun } from '../core/render.js';
+import { scene, camera, flash, sun, hemi, vmHemi, U as RU, gradeU } from '../core/render.js';
+import { state, hooks } from '../core/state.js';
 import { LIGHT_KINDS } from '../props.js';
 
 const h1 = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -30,8 +31,11 @@ function makeBeam(o, tint) { const B = BEAM_K[o.kind]; if (!B) return null; cons
   if (B[2] === 'down') g.position.y = B[1]; else if (B[2] === 'up') { g.position.set(0, B[1] + .25, .12); m.rotation.x = Math.PI; m.scale.set(.6, .35, .6); }
   else { g.position.set(0, B[1], .12); g.rotation.x = -(Math.PI / 2 - .55); } // pointing out from the wall, tipped down
   g.userData.beam = m; return g; }
-export function addBeam(o, g, tint) { if (o.beam === false) return; const b = makeBeam(o, tint); if (!b) return; g.add(b); o.beamM = b.userData.beam; }
-export function setBeam(o, k) { if (o.beamM) o.beamM.material.uniforms.uK.value = k; }
+const HALO = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.25, 'rgba(255,255,255,.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+function addHalo(o, g, tint) { const B = BEAM_K[o.kind]; if (!B) return; const sz = o.size || 1, sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: HALO, color: new THREE.Color(tint).multiplyScalar(.55), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const wide = o.kind === 'tube' || o.kind === 'panel'; sp.scale.set((wide ? 1.3 : .8) * sz, (wide ? .55 : .8) * sz, 1); sp.position.set(0, B[2] === 'down' ? B[1] - .04 : B[1] + .1, B[2] === 'down' ? 0 : .16); sp.renderOrder = 4; sp.userData.noRay = true; g.add(sp); o.haloM = sp; }
+export function addBeam(o, g, tint) { addHalo(o, g, tint); if (o.beam === false) return; const b = makeBeam(o, tint); if (!b) return; g.add(b); o.beamM = b.userData.beam; }
+export function setBeam(o, k) { if (o.beamM) o.beamM.material.uniforms.uK.value = k; if (o.haloM) o.haloM.material.opacity = Math.min(1, k); }
 
 // torch beam: a faint cone out of the camera that shows dust and haze
 const torchGeo = new THREE.CylinderGeometry(.04, 2.4, 11, 24, 1, true); torchGeo.translate(0, -5.5, 0); torchGeo.rotateX(Math.PI / 2); torchGeo.rotateX(Math.PI);
@@ -71,7 +75,7 @@ const flies = new THREE.Points(fGeo, fMat); flies.frustumCulled = false; scene.a
 
 // ---------- sway: hanging fabric and plastic moves in the draught; pivot at the top of the piece ----------
 // type -> swing amount (rad); the pivot is the top of the piece
-const SWAY = { sheeting: .05, showercurtain: .04, curtain: .035, hungsheet: .03, hangvines: .06, blinds: .03, ceilcables: .08, ctrack: .03, liftrack: .05, qtape: .07 };
+const SWAY = { sheeting: .05, showercurtain: .04, curtain: .035, hungsheet: .03, hangvines: .06, wiring: .06, blinds: .03, ceilcables: .08, ctrack: .03, liftrack: .05, qtape: .07 };
 export const SWAY_SET = new Set(Object.keys(SWAY));
 function pivotOf(o) { if (!o.g || o.g.isMesh || o.g.userData.swayInner) return o.g?.userData.swayInner; const inner = new THREE.Group(); while (o.g.children.length) inner.add(o.g.children[0]);
   o.g.add(inner); o.g.userData.swayInner = inner; o.g.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(inner); o.g.userData.swayTop = bb.isEmpty() ? 0 : bb.max.y - o.g.position.y; return inner; }
@@ -105,7 +109,8 @@ const PUD = (() => { const c = document.createElement('canvas'); c.width = c.hei
   g.fillStyle = 'rgba(50,56,60,.4)'; g.beginPath(); g.arc(60, 58, 26, 0, 6.28); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const pudMat = new THREE.MeshStandardMaterial({ map: PUD, transparent: true, depthWrite: false, roughness: .05, metalness: .1, polygonOffset: true, polygonOffsetFactor: -3 });
 function floorUnder(o) { for (let y = Math.floor(o.y - .01); y > o.y - 12; y--) if (Wd.solid(Math.floor(o.x), y, Math.floor(o.z))) return y + 1; return null; }
-function leakDrops(dt) { for (const o of leaks) { if (o._fy === undefined) o._fy = floorUnder(o); if (o._fy === null || !o.g) continue;
+function leakDrops(dt) { for (const o of leaks) { if (o._fy === undefined) o._fy = floorUnder(o); if (o._fy === null || (!o.g && !o.rain)) continue;
+    if (o.rain) { o._dt = (o._dt ?? Math.random()) - dt * (1 + state.rain * 4); if (o._dt <= 0) { o._dt = .25 + Math.random() * .5; const i = drI++ % DRN; drPos[i * 3] = o.x + (Math.random() - .5) * .5; drPos[i * 3 + 1] = o.y - .02; drPos[i * 3 + 2] = o.z + (Math.random() - .5) * .5; drV[i] = -2; drF[i] = o._fy; } continue; }
     if (!o.g.userData.pud) { const p = new THREE.Mesh(ctGeo, pudMat); p.userData.noRay = true; p.receiveShadow = true; scene.add(p); o.g.userData.pud = p; const g0 = o.g; p.onBeforeRender = () => { if (!g0.parent) scene.remove(p); }; }
     o.pud = Math.min(1, (o.pud ?? .3) + dt / 900); const pr = (.35 + o.pud * 1.1) * (o.v === 1 ? 1.3 : 1); const p = o.g.userData.pud; p.position.set(o.x + (o.v === 1 ? Math.cos(o.ry || 0) * -.06 : 0), o._fy + .008, o.z); p.scale.set(pr, 1, pr * .8); p.rotation.y = (o.sd || 0) % 6;
     o._dt = (o._dt ?? Math.random()) - dt; if (o._dt <= 0) { o._dt = (o.v === 1 ? .5 : 1.1) + Math.random() * (o.v === 1 ? .6 : 1.6); const i = drI++ % DRN; drPos[i * 3] = o.x; drPos[i * 3 + 1] = o.y - .02; drPos[i * 3 + 2] = o.z; drV[i] = 0; drF[i] = o._fy; } }
@@ -113,8 +118,58 @@ function leakDrops(dt) { for (const o of leaks) { if (o._fy === undefined) o._fy
   drGeo.attributes.position.needsUpdate = true;
   for (const r of RIP) { if (!r.visible) continue; r.userData.t += dt; const t = r.userData.t; if (t > .7) { r.visible = false; continue; } r.scale.setScalar(.02 + t * .2); r.material.opacity = .55 * (1 - t / .7); } }
 
+// ---------- low mist: three soft drifting layers near the floor, lit by the room's light level ----------
+const mistU = { uTime: beamU.uTime, uL: { value: .5 } };
+const MIST_VS = `varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const MIST_FS = `uniform float uTime, uL, uA; varying vec2 vUv; varying vec3 vW; float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+  void main(){ vec2 p = vW.xz * .45 + vec2(uTime * .05, uTime * .03); float m = n(p) * .6 + n(p * 2.3 - uTime * .04) * .4; float e = smoothstep(0., .25, vUv.x) * smoothstep(1., .75, vUv.x) * smoothstep(0., .25, vUv.y) * smoothstep(1., .75, vUv.y);
+    gl_FragColor = vec4(vec3(.62, .66, .7) * (.25 + uL), smoothstep(.3, .85, m) * e * uA); }`;
+export function mistVisual(o) { const g = new THREE.Group(), S = (o.s || 1) * 5, thick = o.v === 1;
+  for (let i = 0; i < 3; i++) { const mat = new THREE.ShaderMaterial({ uniforms: { ...mistU, uA: { value: (thick ? .32 : .16) * (1 - i * .25) } }, vertexShader: MIST_VS, fragmentShader: MIST_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2), mat); m.position.y = .12 + i * .28; m.rotation.y = i * .7; m.renderOrder = 2; m.userData.noRay = true; g.add(m); } return g; }
+
+// ---------- dead screens: rolling static and a dying flicker over a cracked screen ----------
+const STATIC = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const g = c.getContext('2d'); for (let y = 0; y < 128; y++) for (let x = 0; x < 64; x++) { const v = Math.random() * 200 | 0; g.fillStyle = `rgb(${v * .8 | 0},${v | 0},${v * .9 | 0})`; g.fillRect(x, y, 1, 1); }
+  for (let y = 0; y < 128; y += 3) { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, 64, 1); } const t = new THREE.CanvasTexture(c); t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+const screens = [];
+export function addScreen(o, g) { const tv = o.v === 1, w = tv ? 1.375 : .75, h = tv ? .75 : .5; const mat = new THREE.MeshBasicMaterial({ map: STATIC.clone(), color: 0x9fb4c8, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false });
+  mat.map.needsUpdate = true; mat.map.repeat.set(1, .5); const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.position.set(0, .5, tv ? .1 : .13); m.userData.noRay = true; g.add(m); g.userData.screen = m; screens.push(o); }
+
+// ---------- critters: pigeons fly up and away, rats run for the walls; they come back when you have gone ----------
+function critters(dt, cp) { for (const o of nearCrit) { const g = o.g; if (!g) continue; const d = Math.hypot(o.x - cp.x, o.z - cp.z), bird = o.type === 'pigeons';
+    if (!o._fl && d < (bird ? 4.5 : 3)) { o._fl = 1e-3; o._away = Math.atan2(o.x - cp.x, o.z - cp.z); }
+    if (o._fl) { o._fl += dt; g.children.forEach((w, i) => { const t = Math.max(0, o._fl - i * .12), a = o._away + (i - 1.5) * .35; if (bird) { w.position.set(w.userData.home.x + Math.sin(a) * t * 4.5, Math.min(3, t * t * 3.5 + t * 1.5), w.userData.home.z + Math.cos(a) * t * 4.5); w.rotation.y = a - Math.PI / 2 + (w.userData.home.x > 9 ? 0 : 0); w.rotation.z = Math.sin(o._fl * 40 + i) * .5; }
+        else { w.position.set(w.userData.home.x + Math.sin(a) * t * 3.2, 0, w.userData.home.z + Math.cos(a) * t * 3.2); w.rotation.y = a - Math.PI / 2; } w.visible = t < (bird ? 1.6 : 1.1); });
+      if (o._fl > 2 && d > 18) { o._fl = 0; g.children.forEach(w => { w.position.copy(w.userData.home); w.rotation.z = 0; w.visible = true; }); } continue; }
+    g.children.forEach((w, i) => { const t = beamU.uTime.value + i * 1.7; if (bird) { w.rotation.z = 0; w.children[0].rotation.z = Math.max(0, Math.sin(t * 2.3)) > .8 ? -.5 : 0; w.rotation.y += Math.sin(t * .7) * .004; } else { w.position.x = w.userData.home.x + Math.sin(t * .9) * .08; w.rotation.y += Math.sin(t * 1.3) * .01; } }); } }
+
+// ---------- drifting papers: a sheet now and then slides and flutters off a paper drift on the floor ----------
+const PAPER = new THREE.MeshStandardMaterial({ color: 0xe6e0cc, roughness: .9, side: THREE.DoubleSide }); const PG = new THREE.PlaneGeometry(.21, .28).rotateX(-Math.PI / 2);
+const papers = Array.from({ length: 4 }, () => { const m = new THREE.Mesh(PG, PAPER); m.visible = false; m.castShadow = false; m.userData.noRay = true; scene.add(m); m.userData.t = 99; return m; }); let paperT = 3;
+function drift(dt) { paperT -= dt; if (paperT <= 0 && paperSrc.length) { paperT = 4 + Math.random() * 7; const o = paperSrc[Math.floor(Math.random() * paperSrc.length)], m = papers.find(p => p.userData.t > 6) || papers[0];
+    m.userData = { t: 0, x: o.x + (Math.random() - .5) * .6, y: o.y + .02, z: o.z + (Math.random() - .5) * .6, a: Math.random() * 6.28, d: 1.5 + Math.random() * 2, s: Math.random() * 6 }; m.visible = true; }
+  for (const m of papers) { const u = m.userData; if (!m.visible) continue; u.t += dt; const k = Math.min(1, u.t / 2.6), e = 1 - (1 - k) * (1 - k); m.position.set(u.x + Math.sin(u.a) * u.d * e, u.y + Math.sin(k * Math.PI) * .25 * (1 - k * .5) + .004, u.z + Math.cos(u.a) * u.d * e);
+    m.rotation.set(Math.sin(u.t * 7 + u.s) * .6 * (1 - k), u.a + u.t * 2 * (1 - k), Math.cos(u.t * 6) * .4 * (1 - k)); if (u.t > 14) m.visible = false; } }
+
+// ---------- breath: a little fog in front of you on cold nights and in cold rooms ----------
+const BREATH = new THREE.SpriteMaterial({ map: HALO, color: 0xd8dde2, transparent: true, opacity: 0, depthWrite: false });
+const puffs = Array.from({ length: 3 }, () => { const s = new THREE.Sprite(BREATH.clone()); s.visible = false; s.userData.t = 9; camera.add(s); return s; }); let breathT = 2, pi = 0;
+function breath(dt, cold) { breathT -= dt; if (cold && breathT <= 0) { breathT = 2.8 + Math.random() * 1.2; const s = puffs[pi++ % 3]; s.userData.t = 0; s.visible = true; }
+  for (const s of puffs) { if (!s.visible) continue; const t = s.userData.t += dt; s.position.set(.02, -.16 + t * .05, -.38 - t * .25); s.scale.setScalar(.08 + t * .35); s.material.opacity = .22 * Math.max(0, 1 - t / 1.3) * Math.min(1, t * 8); if (t > 1.3) s.visible = false; } }
+
+// ---------- moods, darkness inside, rain through broken roofs ----------
+const MOODS = [[[.86, .96, 1.12], .62], [[1.05, 1.04, .8], .72], [[1.12, .98, .84], 1.05], [[1, 1, 1], .42]];
+let inside = 0, insideT = 0, moodA = 0; const moodT = new THREE.Vector3(1, 1, 1); let moodS = 1, coldMood = false;
+const rainSrc = []; let rainScanT = 0;
+function covered(cp) { let up = 0, side = 0; for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (Wd.raycast({ x: cp.x + dx, y: cp.y, z: cp.z + dz }, { x: 1e-4, y: 1, z: 1e-4 }, 24)) up++;
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; if (Wd.raycast({ x: cp.x, y: cp.y, z: cp.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 9)) side++; } return (up / 5) * Math.min(1, side / 6.5); }
+function scanRain(cp) { rainSrc.length = 0; const B = Wd.B, x0 = Math.floor(cp.x), y0 = Math.floor(cp.y), z0 = Math.floor(cp.z); if (!B.ceilBroken) return;
+  for (let x = x0 - 10; x <= x0 + 10; x++) for (let z = z0 - 10; z <= z0 + 10; z++) for (let y = y0 - 2; y <= y0 + 8; y++) { if (Wd.get(x, y, z) !== B.ceilBroken) continue; let sky = true; for (let k = y + 1; k < y + 30; k++) if (Wd.solid(x, k, z)) { sky = false; break; } if (sky) rainSrc.push({ x: x + .3 + Math.random() * .4, y, z: z + .3 + Math.random() * .4, v: 1, rain: true }); } }
+const nearCrit = [], paperSrc = [];
+
 // ---------- per-frame update (called from updateLights) ----------
-let srcT = 0; const near = [];
+let srcT = 0, atmosInside = 0; const near = [];
 export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = camera.position;
   const day = Math.max(0, Math.min(1, sun.intensity / 3)); dustU.uDay.value = day;
   // torch
@@ -132,9 +187,25 @@ export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = came
     const F = []; for (const o of Wd.decor) { if (!o.g || !FLY_SRC.has(o.type)) continue; if (o.type === 'mealtray' && o.v === 1) continue; const d = (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 + (o.y - cp.y) ** 2; if (d < 625) F.push([o, d]); }
     F.sort((a, b) => a[1] - b[1]); for (let i = 0; i < FN; i++) { const e = F[i], v = flyU.uS.value[i]; if (!e) v.set(0, -999, 0, 0); else v.set(e[0].x, e[0].y + (e[0].type === 'remains' ? .15 : .05), e[0].z, e[0].type === 'mealtray' || e[0].type === 'rotfood' ? .5 : 1); }
     // things that sway, within 25 m
+    nearCrit.length = 0; paperSrc.length = 0; let mood = null, md = 1e9; for (const o of Wd.decor) { const dx = o.x - cp.x, dz = o.z - cp.z, d2 = dx * dx + dz * dz; if (d2 > 900) continue;
+      if (o.type === 'pigeons' || o.type === 'rats') nearCrit.push(o); else if ((o.type === 'decal' && o.kind === 'papers' && o.floor) || o.type === 'clipspill') paperSrc.push(o);
+      else if (o.type === 'mood') { if (o.g) o.g.visible = !!state.studio; const R2 = (6 * (o.s || 1)) ** 2; if (d2 < R2 && d2 < md && Math.abs(o.y - cp.y) < 4) { md = d2; mood = [o, 1 - Math.sqrt(d2 / R2)]; } } }
+    const SET = hooks.SET || {}; if (mood) { const M = MOODS[mood[0].v || 0] || MOODS[0]; moodT.set(...M[0]); moodS = M[1]; coldMood = (mood[0].v || 0) === 0; } else coldMood = false; moodA = mood ? Math.min(1, mood[1] * 1.6) * .85 : 0;
+    gradeU.uVig.value = SET.vignette === false ? 0 : 1; gradeU.uDirt.value = SET.lensDirt === false ? 0 : 1; gradeU.uAspect.value = innerWidth / innerHeight;
+    insideT -= .4; if (insideT <= 0) { insideT = 1.2; inside = SET.darkInside === false || state.studio && state.fly ? 0 : covered(cp); }
+    rainScanT -= .4; if (rainScanT <= 0) { rainScanT = 3; scanRain(cp); }
     leaks.length = 0; for (const o of Wd.decor) if (o.type === 'leak' && o.g && (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 900) leaks.push(o);
+    if (state.rain > .05) for (const r of rainSrc) leaks.push(r);
     near.length = 0; for (const o of Wd.decor) if (SWAY[o.type] && o.g && (o.x - cp.x) ** 2 + (o.z - cp.z) ** 2 < 625) near.push(o); }
   leakDrops(dt);
+  // grade, darkness, mist light, critters, papers, breath, screens, creaking doors
+  const ga = gradeU.uAmt.value + (moodA - gradeU.uAmt.value) * Math.min(1, dt * 1.5); gradeU.uAmt.value = ga; gradeU.uTint.value.lerp(moodT, Math.min(1, dt * 1.5)); gradeU.uSat.value += (moodS - gradeU.uSat.value) * Math.min(1, dt * 1.5);
+  const dk = 1 - .6 * (atmosInside += (inside - atmosInside) * Math.min(1, dt * .8)); hemi.intensity *= dk; RU.uAmb.value = hemi.intensity; vmHemi.intensity *= .45 + .55 * dk;
+  mistU.uL.value = Math.min(1, hemi.intensity * .6 + (flash.intensity ? .25 : 0));
+  critters(dt, cp); drift(dt); breath(dt, coldMood || (state.clock > 21 * 60 || state.clock < 5.5 * 60) && !state.studio);
+  for (let i = screens.length - 1; i >= 0; i--) { const o = screens[i], m = o.g && o.g.userData.screen; if (!m || !o.g.parent) { screens.splice(i, 1); continue; } m.material.map.offset.y = Math.random(); const f = Math.sin(t * 13 + (o.sd || 0)) > .7 || Math.random() < .03 ? .15 : .5; m.material.opacity = f * (o.cond >= 4 ? .4 : 1); }
+  for (const d of Wd.doors) { if (!d.g || d.state !== 'open' || d.style === 'slide' || (d.tgt !== undefined && Math.abs(d.tgt - d.ang) > .001)) continue; if (((d.x * 7 + d.z * 13) % 5) > 1) continue; if ((d.x - cp.x) ** 2 + (d.z - cp.z) ** 2 > 400) continue;
+    const off = Math.sin(t * .37 + d.x) * Math.sin(t * .13 + d.z) * .05; d.g.rotation.y += off - (d._cr || 0); d._cr = off; }
   for (const o of near) { const S = SWAY[o.type]; const inner = pivotOf(o); if (!inner) continue; const ph = (o.sd || 0) % 97, torn = o.v === 2 || (o.cond ?? 2) >= 4;
     const gust = .55 + .45 * Math.sin(t * .23 + ph) * Math.sin(t * .071 + ph * 2), a = S * (torn ? 1.8 : 1) * gust, th = Math.sin(t * (1.1 + (ph % 7) * .08) + ph) * a, h = o.g.userData.swayTop || 0;
     inner.rotation.x = th; inner.position.set(0, h - h * Math.cos(th), -h * Math.sin(th)); }
