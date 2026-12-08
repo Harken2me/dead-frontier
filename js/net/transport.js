@@ -27,7 +27,7 @@ function loadPeerJS() { if (window.Peer) return Promise.resolve(); return new Pr
 function iceConfig() { try { const j = localStorage.getItem('df_ice'); if (j) return { iceServers: JSON.parse(j) }; } catch (_) {} return undefined; }
 async function openPeer(code, host) {
   await loadPeerJS(); const hostId = 'deadfrontier-' + code.toLowerCase(); const cfg = iceConfig();
-  const peer = await new Promise((res, rej) => { const p = new window.Peer(host ? hostId : undefined, cfg ? { config: cfg } : {}); const t = setTimeout(() => rej(new Error('No answer from the connection service')), 15000);
+  const peer = await new Promise((res, rej) => { const p = new window.Peer(host ? hostId : undefined, { ...(window.__peerOpts || {}), ...(cfg ? { config: cfg } : {}) }); const t = setTimeout(() => rej(new Error('No answer from the connection service')), 15000);
     p.on('open', () => { clearTimeout(t); res(p); }); p.on('error', e => { clearTimeout(t); rej(new Error(e.type === 'unavailable-id' ? 'code-taken' : e.type === 'peer-unavailable' ? 'No game is hosted with that code' : (e.message || e.type))); }); });
   const msgFns = [], presFns = [], leftFns = []; const conns = new Map(); let pres = {}, alive = true;
   const deliver = (d, via) => { if (!d) return; if (d.k === 'm') for (const f of msgFns) f(d.from, null, d.o); else if (d.k === 'p') for (const f of presFns) f(d.from, d.o, null); else if (d.k === 'bye') for (const f of leftFns) f(d.from);
