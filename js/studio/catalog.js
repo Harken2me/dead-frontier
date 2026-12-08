@@ -19,15 +19,15 @@ export const GAME_PROPS = Object.fromEntries([
     ['pallet', 'Pallet', 'floor'], ['barrel', 'Oil drum', 'floor'], ['tyre', 'Tyre', 'floor'], ['bag', 'Trash bag', 'floor'], ['rolldoor', 'Roll-up door', 'floor']]),
   ...G('Street', [['cone', 'Traffic cone', 'floor'], ['jersey', 'Jersey barrier', 'floor'], ['grail', 'Guard rail', 'floor'], ['bollard', 'Bollard', 'floor'], ['hydrant', 'Fire hydrant', 'floor'], ['mailbox', 'Mailbox', 'floor'],
     ['bin', 'Street bin', 'floor'], ['bench', 'Bench', 'floor'], ['busstop', 'Bus stop', 'floor'], ['slight', 'Streetlight', 'floor'], ['tlight', 'Traffic light', 'floor'], ['ebox', 'Electrical box', 'floor'], ['meter', 'Parking meter', 'floor'],
-    ['signstop', 'Stop sign', 'floor', { kind: 'stop' }, 'sign'], ['signquar', 'Quarantine sign', 'floor', { kind: 'quar', wide: true }, 'sign'], ['signevac', 'Evacuation sign', 'floor', { kind: 'evac' }, 'sign'], ['post', 'Utility pole', 'floor', { h: 6 }]]),
+    ['barrier', 'Striped barrier', 'floor'], ['signstop', 'Stop sign', 'floor', { kind: 'stop' }, 'sign'], ['signquar', 'Quarantine sign', 'floor', { kind: 'quar', wide: true }, 'sign'], ['signevac', 'Evacuation sign', 'floor', { kind: 'evac' }, 'sign'], ['post', 'Utility pole', 'floor', { h: 6 }]]),
   ...G('Building outside', [['ac', 'Wall AC unit', 'wall'], ['roof', 'Rooftop unit', 'floor'], ['pipe', 'Drainpipe', 'floor', { h: 4 }], ['awning', 'Shop awning', 'wall', { len: 4, a: [150, 52, 44], b: [214, 204, 184] }],
-    ['awninggreen', 'Green awning', 'wall', { len: 4, a: [62, 96, 70], b: [206, 198, 170] }, 'awning'], ['tag', 'Graffiti', 'wall', { text: 'KEEP OUT', col: '#b8322a', w: 3, h: 1 }]]),
+    ['awninggreen', 'Green awning', 'wall', { len: 4, a: [62, 96, 70], b: [206, 198, 170] }, 'awning'], ['tag', 'Graffiti', 'wall', { text: 'KEEP OUT', col: '#b8322a', w: 3, h: 1 }], ['mast', 'Radio mast', 'floor'], ['dish', 'Satellite dish', 'floor'], ['antenna', 'Cell antenna', 'floor'], ['vent', 'Ceiling vent', 'ceil'], ['hangvines', 'Hanging vines', 'wall']]),
   ...G('Yard and garden', [['porchchair', 'Porch chair', 'floor'], ['rocker', 'Rocking chair', 'floor'], ['patiotable', 'Patio table', 'floor'], ['lawnchair', 'Lawn chair', 'floor'], ['grill', 'Barbecue', 'floor'],
     ['planter', 'Planter', 'floor'], ['flowerpot', 'Flower pot', 'surface'], ['rainbarrel', 'Rain barrel', 'floor'], ['recycle', 'Recycling bin', 'floor'], ['doghouse', 'Doghouse', 'floor'], ['dogbowl', 'Dog bowl', 'floor'],
     ['swing', 'Swing set', 'floor'], ['slide', 'Slide', 'floor'], ['tramp', 'Trampoline', 'floor'], ['clothesline', 'Washing line', 'floor'], ['firewood', 'Firewood stack', 'floor'], ['stump', 'Tree stump', 'floor'],
     ['birdbath', 'Bird bath', 'floor'], ['gnome', 'Garden gnome', 'floor'], ['picket', 'Picket fence', 'floor'], ['grave', 'Grave', 'floor']]),
   ...G('Debris and decay', [['rubble', 'Rubble', 'floor'], ['glass', 'Broken glass', 'floor'], ['litter', 'Litter', 'floor'], ['ctiles', 'Fallen ceiling tiles', 'floor'], ['drywall', 'Drywall chunks', 'floor'],
-    ['garbage', 'Garbage pile', 'floor'], ['wires', 'Hanging wires', 'ceil']]),
+    ['garbage', 'Garbage pile', 'floor'], ['tarp', 'Tarp-covered pile', 'floor'], ['jugs', 'Water jugs', 'floor'], ['cases', 'Supply cases', 'floor'], ['wires', 'Hanging wires', 'ceil']]),
   ...G('Story scenes', [['sleeparea', 'Sleeping spot', 'floor'], ['memorial', 'Memorial', 'floor'], ['cake', 'Birthday cake', 'surface'], ['presents', 'Presents', 'floor'], ['schoolbag', 'School bag', 'floor'], ['toycar', 'Toy car', 'floor']])]);
 // name of a placed decor type, for the inspector
 export const PROP_NAME = {}; for (const [k, e] of Object.entries(GAME_PROPS)) if (!PROP_NAME[e.type] || k === e.type) PROP_NAME[e.type] = e.name;
