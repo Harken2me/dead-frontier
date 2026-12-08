@@ -3,7 +3,7 @@
 import '../game/tasks.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
-import { furnModel, HOSP_VARIANTS, hospVariant } from '../props.js';
+import { furnModel, HOSP_VARIANTS, hospVariant, HOSP_PROPS } from '../props.js';
 import { state } from '../core/state.js';
 import { $, isTouch, rnd } from '../core/util.js';
 import { scene } from '../core/render.js';
@@ -117,6 +117,7 @@ function frameTex(sd, photo) { return pxTex(28, 22, (g, w, h) => { g.fillStyle =
     g.fillStyle = 'rgba(230,220,190,.18)'; g.fillRect(2, 2, w - 4, h - 4); g.fillStyle = 'rgba(40,30,20,.35)'; for (let i = 0; i < 40; i++) g.fillRect(2 + rnd() * (w - 4) | 0, 2 + rnd() * (h - 4) | 0, 1, 1); return; }
   g.fillStyle = '#5a6a44'; g.fillRect(2, 12, w - 4, h - 14); g.fillStyle = '#3a4a30'; for (let x = 3; x < w - 3; x += 3) g.fillRect(x, 9 + (x * 7 % 4), 2, 4); g.fillStyle = 'rgba(40,30,20,.35)'; for (let i = 0; i < 60; i++) g.fillRect(2 + rnd() * (w - 4) | 0, 2 + rnd() * (h - 4) | 0, 1, 1); }); }
 const SMALL = new Set(['curtain', 'vitals', 'headwall', 'callcord', 'walltv', 'whiteboard', 'dflowers', 'cards', 'pbag', 'slippers', 'handrail', 'sanitizer', 'extcab', 'firealarm', 'bboard', 'roomplate', 'pcmonitor', 'keyboard', 'deskphone', 'evbox', 'toolwall', 'gascan', 'jack', 'coffee', 'rolldoor', 'kclutter', 'overhead', 'hood', 'trashcan', 'clothes', 'suitcase', 'teddy', 'towel', 'hydrant', 'bin', 'mailbox', 'bench', 'cone', 'register', 'cart', 'grave', 'letter', 'rubble', 'glass', 'litter', 'microwave', 'toaster', 'kettle', 'blender', 'dishes', 'pots', 'cans', 'bottles', 'jars', 'cereal', 'rotfood', 'meal', 'planks', 'ctiles', 'drywall', 'garbage', 'books', 'shoes', 'lamp', 'hamper', 'clock', 'wires', 'slight', 'tlight', 'busstop', 'jersey', 'grail', 'newsbox', 'phone', 'ebox', 'meter', 'bollard', 'porchchair', 'rocker', 'patiotable', 'lawnchair', 'grill', 'planter', 'flowerpot', 'rainbarrel', 'recycle', 'doghouse', 'dogbowl', 'swing', 'slide', 'tramp', 'clothesline', 'firewood', 'stump', 'propane', 'birdbath', 'gnome', 'picket', 'medcab', 'bclutter', 'towelrack', 'tp', 'ironing', 'mopbucket', 'broom', 'sleeparea', 'memorial', 'cake', 'presents', 'schoolbag', 'toycar', 'eradio']);
+for (const k of Object.keys(HOSP_PROPS)) SMALL.add(k); // every hospital prop, so new ones need no second list
 
 export { tagTex, furnMap, furnAt, furnVisual, buildFurniture, breakFurn, openActions, doAction, standUp, centerOf, carryCells, updateCarry, placeCarry, 
   rotateCarry, syncFurniture, furn, candleL, removeFurnAt, syncFurn, frameTex, SMALL };

@@ -22,8 +22,9 @@ import { applyTime } from '../game/survival.js';
 import { sfx } from '../core/audio.js';
 import { aim, eyeV, dirV } from '../game/interact.js';
 import { markDirty, scene } from '../core/render.js';
-import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES } from '../world/decor.js';
-import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp } from '../props.js';
+import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES, BLOOD_SET, BLOOD_AGES } from '../world/decor.js';
+import { REMAINS_KINDS, REMAINS_OUTFITS, POSES, POSE_SURF, remainsModel, boneModel } from '../world/remains.js';
+import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp, lightModel, READABLE } from '../props.js';
 import { furnAt, openActions } from '../world/furniture.js';
 import { makeZombie, zombies } from '../game/zombies.js';
 import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
@@ -157,8 +158,9 @@ function libEntries() { const q = query.trim().toLowerCase(), m = s => !q || s.t
   if (cat === 'furniture') return R.furnitureTypes().filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) }));
   return Object.keys(ITEMS).filter(k => m(ITEMS[k].label + ' ' + k)).map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); }
 function pickItem(k, n) { let i = state.sel; if (slots[i] && slots[i].k !== k) { const e = slots.findIndex((s, j) => j < 9 && !s); if (e >= 0) i = e; } slots[i] = { k, n }; state.sel = i; drawHotbar(); sfx.pickup(); toast(itemLabel(k) + ' in hand'); closeOv('stOv'); }
+const LOCKED_NEW = new Set(['drugcab']); // pieces that arrive locked (crowbar to open in play; the inspector can unlock them)
 function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carrying first'); return; }
-  const f = { type: t, cells: [], ry: 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, name: Wd.FNAME[t][0], box: !!Wd.FNAME[t][1], cond: 1, tilt: false, locked: false, idx: Wd.furniture.length };
+  const f = { type: t, cells: [], ry: 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, name: Wd.FNAME[t][0], box: !!Wd.FNAME[t][1], cond: 1, tilt: false, locked: LOCKED_NEW.has(t), idx: Wd.furniture.length };
   Wd.furniture.push(f); furnVisual(f); P.carry = f; closeOv('stOv'); toast(isTouch ? 'USE to set it down · ↻ to turn it' : 'E to set it down · R to turn it'); }
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
@@ -197,7 +199,7 @@ function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntr
 // Wear brush: attack paints the chosen decay level (and kinds) onto the blocks you aim at, hold to keep painting; place resets
 // them to the block's own default. Decal sprayer: attack sticks the chosen decal on the floor, wall or ceiling you aim at;
 // place removes the nearest decal; reload / R turns it 45 degrees; [ and ] change the size.
-state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0 }; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0 };
+state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0 }; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0, age: 1 };
 const wearVal = () => state.stWear.lvl + state.stWear.mask * 8;
 function brushCells(t) { const n = state.stWear.size, r = (n - 1) / 2, out = []; const ax = t.nx ? ['y', 'z'] : t.ny ? ['x', 'z'] : ['x', 'y'];
   for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const c = { x: t.x, y: t.y, z: t.z }; c[ax[0]] += a; c[ax[1]] += b; const id = Wd.get(c.x, c.y, c.z); if (id && !DEF[id].hidden && !DEF[id].plant) out.push(c); } return out; }
@@ -210,7 +212,7 @@ function decalSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0
   if (h.ny === -1) return { x: p.x, y: h.y - .012, z: p.z, ry: P.yaw + Math.PI + rot, ceil: true };
   const off = .015; return { x: p.x + h.nx * off, y: p.y, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz), rz: rot }; }
 function placeDecal() { const sp = decalSpot(); if (!sp) { toast('Aim at a floor, wall or ceiling'); return; } const D = state.stDecal;
-  const o = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp, sd: (Math.random() * 1e6) | 0 }; if (!o.floor) delete o.floor; if (!o.ceil) delete o.ceil; if (!o.rz) delete o.rz;
+  const o = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp, sd: (Math.random() * 1e6) | 0 }; if (BLOOD_SET[D.kind]) o.age = D.age ?? 1; if (!o.floor) delete o.floor; if (!o.ceil) delete o.ceil; if (!o.rz) delete o.rz;
   Wd.decor.push(o); decorVisual(o); sfx.place(); }
 function removeDecal() { const sp = decalSpot(); if (!sp) return; let best = null, bd = .9;
   for (const o of Wd.decor) if (o.type === 'decal') { const d = Math.hypot(o.x - sp.x, o.y - sp.y, o.z - sp.z); if (d < bd) { bd = d; best = o; } }
@@ -218,8 +220,8 @@ function removeDecal() { const sp = decalSpot(); if (!sp) return; let best = nul
 // see-through preview of the decal where it will land
 let pv = null, pvSig = '';
 function updatePreview() { const k = cur()?.k, on = state.studio && state.playing && k === 'st_decal' && !P.carry; const sp = on ? decalSpot() : null;
-  if (!sp) { if (pv) pv.g.visible = false; return; } const D = state.stDecal, sig = [D.kind, D.w, D.h, sp.floor ? 'f' : sp.ceil ? 'c' : 'w'].join();
-  if (sig !== pvSig || !pv) { if (pv) removeDecorVisual(pv); pv = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp }; decorVisual(pv); pvSig = sig;
+  if (!sp) { if (pv) pv.g.visible = false; return; } const D = state.stDecal, sig = [D.kind, D.w, D.h, D.age, sp.floor ? 'f' : sp.ceil ? 'c' : 'w'].join();
+  if (sig !== pvSig || !pv) { if (pv) removeDecorVisual(pv); pv = { type: 'decal', kind: D.kind, w: D.w, h: D.h, age: D.age, ...sp }; decorVisual(pv); pvSig = sig;
     pv.g.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = .55; } }); }
   pv.g.visible = true; pv.g.position.set(sp.x, sp.y, sp.z); pv.g.rotation.y = sp.ry; if (!sp.floor && !sp.ceil) pv.g.rotation.z = sp.rz || 0; }
 // lights: ceiling fixtures snap to a half-metre grid and turn in 90 degree steps; wall units face out of the wall; work lights stand on the floor
@@ -243,7 +245,7 @@ const sizeStep = d => { const k = cur()?.k; if (k === 'st_decal') { const D = st
   else if (k === 'st_wear') { const S = [1, 3, 5]; state.stWear.size = S[Math.min(2, Math.max(0, S.indexOf(state.stWear.size) + (d > 0 ? 1 : -1)))]; toast(`Brush ${state.stWear.size} × ${state.stWear.size} blocks`); } };
 if (STUDIO) addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return; if (e.code === 'BracketRight') sizeStep(1); if (e.code === 'BracketLeft') sizeStep(-1); });
 function giveTool(k) { pickItem(k, 1); }
-const DECAL_LABEL = { blood: 'Blood pool', trail: 'Blood trail', rustst: 'Rust streaks', evacmap: 'Evac map', stain: 'Ceiling stain', water: 'Water leak', torn: 'Torn wallpaper', peel: 'Peeling paint', warn: 'Warning scrawl', drawing: 'Child drawing', missing: 'Missing poster', board: 'Notice board', photos: 'Photo wall', soot: 'Soot', burn: 'Burn mark', tally: 'Tally marks', cobweb: 'Cobweb' };
+const DECAL_LABEL = { ...BLOOD_SET, blood: 'Blood pool', trail: 'Blood trail', rustst: 'Rust streaks', evacmap: 'Evac map', stain: 'Ceiling stain', water: 'Water leak', torn: 'Torn wallpaper', peel: 'Peeling paint', warn: 'Warning scrawl', drawing: 'Child drawing', missing: 'Missing poster', board: 'Notice board', photos: 'Photo wall', soot: 'Soot', burn: 'Burn mark', tally: 'Tally marks', cobweb: 'Cobweb' };
 function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const W0 = state.stWear, D = state.stDecal;
   const lvBtns = Wd.WEAR_LEVELS.map((n, i) => `<button data-lv="${i}" class="${W0.lvl === i ? 'on' : ''}">${n}</button>`).join('');
   const kinds = Wd.WEAR_KINDS.map(([k, n], i) => `<button data-kd="${1 << i}" class="${W0.mask & (1 << i) ? 'on' : ''}">${n}</button>`).join('');
@@ -266,7 +268,7 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
   g.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => { state.stLight.kind = b.dataset.lk; giveTool('st_light'); });
   const q = query.trim().toLowerCase(), dg = $('stDecals');
   for (const k of DECAL_KINDS.filter(k => !q || k.includes(q))) { const el = document.createElement('button'); el.className = 'stCell' + (D.kind === k ? ' on' : ''); const lab = DECAL_LABEL[k] || k[0].toUpperCase() + k.slice(1);
-    el.innerHTML = `<img alt="" class="dcl"><span>${esc(lab)}</span>`; el.onclick = () => { D.kind = k; giveTool('st_decal'); }; dg.appendChild(el); requestAnimationFrame(() => { el.querySelector('img').src = decalPreview(k); }); } }
+    el.innerHTML = `<img alt="" class="dcl"><span>${esc(lab)}</span>`; el.onclick = () => { D.kind = k; giveTool('st_decal'); }; dg.appendChild(el); requestAnimationFrame(() => { el.querySelector('img').src = decalPreview(k, D.age); }); } }
 
 // ---------- Build tab: selection operations, materials, clipboard, undo, floor view ----------
 const blockOpts = sel => DEF.map((d, id) => ({ id, d })).filter(({ d }) => !HIDE_BLOCKS.has(d.name) && !d.plant).sort((a, b) => a.d.label.localeCompare(b.d.label))
@@ -317,6 +319,15 @@ hooks.toolPlace = k => { if (state.studio && k === 'st_prop') { removeProp(); re
 const doorIcons = new Map();
 function doorIcon(st) { if (!doorIcons.has(st)) { let u = ''; try { const m = doorModel(st, 7, 1, 0, false); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} doorIcons.set(st, u); } return doorIcons.get(st); }
 export const HOSP = { furniture: Wd.HOSP_FURN, decor: [], lights: [], decals: [], items: [] }; // filled by the hospital pack files as pieces are added
+const HOSP_LIGHTS = ['panel', 'tube', 'surgical', 'emergency', 'exit', 'beacon', 'bulb', 'worklight'], lightIcons = new Map();
+const lightIcon = k => { if (!lightIcons.has(k)) { let u = ''; try { const g = lightModel(k, 11, 1); u = renderIcon(g, 64).toDataURL(); } catch (_) {} lightIcons.set(k, u); } return lightIcons.get(k); };
+// preset documents for the hospital: each starts with its own text, which can be changed when placed
+const DOCS = [{ label: 'Blank note', model: 'letter', title: 'Note', text: '' },
+  { label: 'Patient chart', model: 'pchart', title: 'Patient chart: bed 4, Ward B', text: 'R. Alvarez, 34. Admitted 03:10. Bite wound, left forearm, from a neighbour described as "confused".\nTemp 39.8 at 06:00, 40.6 at 09:00. Pupils not reacting to light.\n11:40 Restrained after striking a nurse. Sedation had no effect.\n12:15 No pulse found. Patient still moving. Paged Dr Okafor.\n(The rest of the page is torn away.)' },
+  { label: 'Staff memo', model: 'letter', title: 'STAFF MEMO: isolation and restraint', text: 'To all ward staff. Effective immediately:\nEvery patient with a bite or scratch goes straight to Ward B isolation. Do not wait for test results.\nRestraints on admission, wrists and ankles.\nDo NOT start CPR on a patient who stops breathing. Leave the room, lock it, report to the charge nurse.\nMasks and gloves at all times.\n- Administration' },
+  { label: 'Evacuation order', model: 'letter', title: 'EVACUATION ORDER 7-12', text: 'By order of the County Emergency Authority this hospital is to be evacuated by 18:00.\nPatients who can walk report to the east loading dock for transport.\nPatients who cannot walk will be moved by the second convoy.\nPharmacy staff are to remove all controlled drugs.\nWards B and C are sealed. Do not open them.' },
+  { label: "Doctor's last log", model: 'letter', title: "Dr Okafor's log", text: 'Day 4. The second convoy never came. Eleven of us left, and the ones we could not move.\nDay 6. Power is gone on the upper floors. The generator has fuel for three days, maybe.\nDay 7. The Ward B doors are bowing. Something is still moving in there. All of them, I think.\nDay 9. Sending Marta and the children out through the morgue tunnel tonight. I am staying with the ones on the third floor. Someone has to.' },
+  { label: 'Note for a survivor', model: 'letter', title: 'For whoever comes next', text: 'If you are reading this you got in the same way I did.\nDo not go past the double doors on the second floor.\nThe antibiotics are in the locked cabinet behind the pharmacy counter. There is a crowbar in the boiler room.\nTake what you need. Leave some for the next one.' }];
 function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) => { if (list.length) out.push({ head, note, ...extra }, ...list); };
   const blocks = DEF.map((d, id) => ({ id, d })).filter(({ d }) => d.hosp && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   sec('Blocks', 'Floors, walls, ceilings, windows and structure. They come in abandoned; paint wear 0 with the wear brush for the repaired look.', blocks);
@@ -325,9 +336,22 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
     wire: r => { r.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.st = b.dataset.ds; fillGrid(); }); r.querySelector('[data-dd]').onclick = () => { D.double = !D.double; fillGrid(); }; } });
   sec('Furniture', 'Goes straight into your hands to set down. R turns it.', HOSP.furniture.filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) })));
   sec('Props and wall fittings', 'Attack places it on the floor, a table or a wall (it picks the right one). Place removes the nearest prop. ' + (isTouch ? '⟳' : 'R') + ' turns it.',
-    Object.entries(HOSP_PROPS).filter(([k, P2]) => m(P2.name + ' ' + k)).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: () => { state.stProp.type = k; pickItem('st_prop', 1); } })));
-  sec('Documents', 'A readable note: you type its title and text. The inspector edits it later.', m('note document letter memo chart') ? [{ k: 'doc', label: 'Readable note', icon: () => propIcon('letter'), pick: () => { state.stProp.type = 'letter'; pickItem('st_prop', 1); } }] : []);
-  for (const g of ['decor', 'lights', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
+    Object.entries(HOSP_PROPS).filter(([k, P2]) => !P2.set && !P2.read && m(P2.name + ' ' + k)).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: () => { state.stProp.type = k; pickItem('st_prop', 1); } })));
+  const pickProp = k => () => { state.stProp.type = k; pickItem('st_prop', 1); };
+  sec('Clutter', 'Floor and table clutter: papers, medical waste, bins. Attack places, place removes the nearest.', Object.entries(HOSP_PROPS).filter(([k, P2]) => P2.set === 'clutter' && m(P2.name + ' ' + k + ' clutter')).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: pickProp(k) })));
+  const RS = state.stRemains, optRow = (list, key, attr) => Object.entries(list).map(([k, n]) => `<button data-${attr}="${k}" class="${RS[key] === k ? 'on' : ''}">${typeof n === 'string' ? n : n.name}</button>`).join('');
+  const remains = [...Object.entries(REMAINS_KINDS).filter(([k, n]) => m(n + ' remains body corpse skeleton ' + k)).map(([k, n]) => ({ k, label: n, icon: () => propIcon('remains', { kind: k, outfit: RS.outfit }), pick: () => { RS.kind = k; state.stProp.type = 'remains'; pickItem('st_prop', 1); toast(`${n}, ${POSES[RS.pose].name.toLowerCase()}. ${POSE_SURF[RS.pose] ? 'Aim at a ' + (RS.pose === 'chair' ? 'chair' : 'bed or gurney') + ' to put it there' : 'Attack places it'}`); } })),
+    ...Object.entries(HOSP_PROPS).filter(([k, P2]) => P2.set === 'remains' && m(P2.name + ' ' + k + ' remains body')).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: pickProp(k) })),
+    ...Object.entries(BONES).filter(([k, n]) => m(n + ' bones remains ' + k)).map(([k, n]) => ({ k, label: n, icon: () => propIcon(k), pick: pickProp(k) }))];
+  sec('Remains', 'Pick clothing and pose here, then a body. Chair and bed poses go onto the seat or mattress you aim at. Shown or hidden by the Blood & Gore setting only when fresh.', remains, {
+    opts: () => '<span class="stLbl">Clothing</span>' + optRow(REMAINS_OUTFITS, 'outfit', 'ro') + '<span class="stLbl">Pose</span>' + optRow(POSES, 'pose', 'rp'),
+    wire: r => { r.querySelectorAll('[data-ro]').forEach(b => b.onclick = () => { RS.outfit = b.dataset.ro; fillGrid(); }); r.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { RS.pose = b.dataset.rp; fillGrid(); }); } });
+  const DS = state.stDecal; sec('Blood', 'Sprayed with the decal tool. Pick the age first: fresh, dark, dried and so on. The inspector changes it later.', Object.entries(BLOOD_SET).filter(([k, n]) => m(n + ' blood ' + k)).map(([k, n]) => ({ k, label: n, icon: () => decalPreview(k, DS.age ?? 1), pick: () => { DS.kind = k; pickItem('st_decal', 1); } })), {
+    opts: () => BLOOD_AGES.map(([n], i) => `<button data-ba="${i}" class="${(DS.age ?? 1) === i ? 'on' : ''}">${n}</button>`).join(''), wire: r => r.querySelectorAll('[data-ba]').forEach(b => b.onclick = () => { DS.age = +b.dataset.ba; fillGrid(); }) });
+  sec('Signs', 'Wall signs. The inspector changes the look or types your own text (start with < or end with > for an arrow).', Object.entries(HOSP_PROPS).filter(([k, P2]) => P2.set === 'sign' && m(P2.name + ' sign ' + k + ' ' + P2.looks.join(' '))).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: pickProp(k) })));
+  sec('Documents', 'Readable papers. Each one starts with its own text; you can change the title and text as you place it, and later with the inspector.', DOCS.filter(d => m(d.label + ' note document letter memo chart ' + d.title)).map(d => ({ k: 'doc_' + d.label, label: d.label, icon: () => propIcon(d.model), pick: () => { state.stProp.type = d.model; state.stProp.doc = d; pickItem('st_prop', 1); } })));
+  sec('Lights', 'Ceiling, wall and floor lights. Pick the state (on, flicker, dim, off) in Wear, decals, lights.', HOSP_LIGHTS.filter(k => m(LIGHT_KINDS[k].name + ' light ' + k)).map(k => ({ k: 'light_' + k, label: LIGHT_KINDS[k].name, icon: () => lightIcon(k), pick: () => { state.stLight.kind = k; pickItem('st_light', 1); } })));
+  for (const g of ['decor', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
   return out; }
 
 // place a piece of furniture directly (templates, tests and scripted scenes): cells like world put(), min corner at (x, y, z)
@@ -339,31 +363,38 @@ export function putFurn(type, x, y, z, ry = 0, o = {}) { const cells = [[x, y, z
 if (STUDIO) window.__bt.putFurn = putFurn;
 
 // ---------- prop placer (DEV5): hospital fittings and props on floors, furniture tops and walls ----------
-state.stProp = { type: 'vitals', rot: 0 };
+state.stProp = { type: 'vitals', rot: 0 }; state.stRemains = { kind: 'skeleton', outfit: 'patient', pose: 'back' };
+const BONES = { skull: 'Skull', bones: 'Loose bones', bonepile: 'Bone pile' };
+// seat and mattress heights for remains posed on furniture (metres above the floor)
+const SEAT_FACE = { wheelchair: 0 }, SEAT_H = { vchair: .56, ochair: .56, wheelchair: .56, chair: .5, armchair: .45, couch: .45, booth: .48, stool: .7 }, BED_H = { hospbed: .75, gurney: .87, bed: .55, cot: .45 };
 const propIcons = new Map();
-function propIcon(t) { if (!propIcons.has(t)) { let u = ''; try { const m = smallProp(t, 11, 1); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(t, u); } return propIcons.get(t); }
-const META = t => HOSP_PROPS[t] || (t === 'letter' ? { name: 'Readable note', mount: 'surface' } : { name: t, mount: 'floor' });
+function propIcon(t, o) { const key = o ? t + JSON.stringify(o) : t; if (!propIcons.has(key)) { let u = ''; try { const m = t === 'remains' ? remainsModel({ pose: 'back', ...o }, 11) : BONES[t] ? boneModel(t, 11) : smallProp(t, 11, 1); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(key, u); } return propIcons.get(key); }
+const META = t => HOSP_PROPS[t] || (t === 'letter' ? { name: 'Readable note', mount: 'surface' } : t === 'remains' ? { name: REMAINS_KINDS[state.stRemains.kind], mount: POSE_SURF[state.stRemains.pose] ? 'surface' : 'floor' } : BONES[t] ? { name: BONES[t], mount: 'surface' } : { name: t, mount: 'floor' });
 function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = META(state.stProp.type), rot = state.stProp.rot * Math.PI / 180;
   if (M.mount === 'wall') { if (h.ny) return null; const off = (M.d || 1) / 32 + .004; return { x: p.x + h.nx * off, y: Math.round(p.y * 16) / 16, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz) }; }
   if (h.ny !== 1) return null; let y = h.y + 1;
-  if (h.id === B.furn) { if (M.mount !== 'surface') return null; const f = furnAt(h.x, h.y, h.z); if (f && f.g) y = new THREE.Box3().setFromObject(f.g).max.y - .02; }
+  if (h.id === B.furn) { if (M.mount !== 'surface') return null; const f = furnAt(h.x, h.y, h.z);
+    const surf = state.stProp.type === 'remains' && POSE_SURF[state.stRemains.pose]; if (f && surf) { // sit in the chair or lie in the bed, lined up with it
+      if (surf === 'seat') return { x: f.x, y: f.y + (SEAT_H[f.type] ?? .5), z: f.z, ry: f.ry + (SEAT_FACE[f.type] ?? Math.PI) + rot }; return { x: f.x, y: f.y + (BED_H[f.type] ?? .6), z: f.z, ry: f.ry - Math.PI / 2 + rot }; }
+    if (f && f.g) y = new THREE.Box3().setFromObject(f.g).max.y - .02; }
   return { x: p.x, y, z: p.z, ry: Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot }; }
 let ppv = null, ppvSig = '';
 function updatePropPreview() { const on = state.studio && state.playing && cur()?.k === 'st_prop' && !P.carry, sp = on ? propSpot() : null;
-  if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type;
-  if (!ppv || ppvSig !== t) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; decorVisual(ppv); ppvSig = t; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
+  if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type, R2 = state.stRemains, sig = t === 'remains' ? [t, R2.kind, R2.outfit, R2.pose].join() : t;
+  if (!ppv || ppvSig !== sig) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; if (t === 'remains') Object.assign(ppv, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); decorVisual(ppv); ppvSig = sig; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
   ppv.g.visible = true; ppv.g.position.set(sp.x, sp.y, sp.z); ppv.g.rotation.y = sp.ry; }
 function placeProp() { const sp = propSpot(), t = state.stProp.type, M = META(t); if (!sp) { toast(`Aim at ${M.mount === 'wall' ? 'a wall' : M.mount === 'surface' ? 'a floor or a table top' : 'the floor'} for the ${M.name.toLowerCase()}`); return; }
-  const o = { type: t, ...sp, sd: (Math.random() * 1e6) | 0, cond: 2 }; if (t === 'letter') { const title = prompt('Title of the note', 'Note'); if (title === null) return; const text = prompt('What does it say?', '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
+  const o = { type: t, ...sp, sd: (Math.random() * 1e6) | 0, cond: 2 }; if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
   Wd.decor.push(o); decorVisual(o); sfx.place(); }
 const nearDecor = (p, pred, maxD = 1.1) => { let best = null, bd = maxD; for (const o of Wd.decor) if (pred(o)) { const d = Math.hypot(o.x - p.x, (o.y - p.y) * .6, o.z - p.z); if (d < bd) { bd = d; best = o; } } return best; };
-function removeDecorObj(o) { removeDecorVisual(o); Wd.decor.splice(Wd.decor.indexOf(o), 1); if (o.type === 'letter') { const i = Wd.letters.findIndex(l => Math.hypot(l.x - o.x, l.z - o.z) < .05 && Math.abs(l.y - o.y) < .05); if (i >= 0) Wd.letters.splice(i, 1); } }
+function removeDecorObj(o) { removeDecorVisual(o); Wd.decor.splice(Wd.decor.indexOf(o), 1); if (READABLE(o.type)) { const i = Wd.letters.findIndex(l => Math.hypot(l.x - o.x, l.z - o.z) < .05 && Math.abs(l.y - o.y) < .05); if (i >= 0) Wd.letters.splice(i, 1); } }
 function removeProp() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) return; const p = eyeV.clone().addScaledVector(dirV, h.dist), o = nearDecor(p, q => q.type !== 'decal' && q.type !== 'light' && q !== ppv);
   if (!o) { toast('No prop here'); return; } removeDecorObj(o); sfx.click(); }
 
 // ---------- inspector: aim at anything you placed to see it and change it ----------
 function inspectTarget() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
-  if (h.id === B.furn) { const f = furnAt(h.x, h.y, h.z); if (f) return { kind: 'furn', f }; }
+  if (h.id === B.furn) { const o = nearDecor(p, q => q !== ppv && q !== pv && q.type !== 'decal' && q.type !== 'light', .75); if (o) return { kind: 'decor', o }; // a body or prop on the furniture wins; aim lower for the furniture itself
+    const f = furnAt(h.x, h.y, h.z); if (f) return { kind: 'furn', f }; }
   if (h.id === B.doorC || h.id === B.doorO) { const d = doorAt(h.x, h.y, h.z); if (d) return { kind: 'door', d }; }
   const o = nearDecor(p, q => q !== ppv && q !== pv, 1.2); if (o) return { kind: 'decor', o }; return { kind: 'block', h }; }
 function inspect() { const t = inspectTarget(); if (!t) { toast('Aim at something'); return; } if (t.kind === 'furn') { openActions(t.f); return; } showInsp(t); }
@@ -372,13 +403,17 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
   if (t.kind === 'door') { const d = t.d, cur2 = d.locked ? 'locked' : d.state; title = (HOSP_DOORS[d.style] || d.style + ' door'); info = `State: ${cur2} · at ${d.x}, ${d.y}, ${d.z}`;
     btns = [['Next state', () => { const n = DSTATES[(DSTATES.indexOf(cur2) + 1) % DSTATES.length]; d.locked = n === 'locked'; d.state = n === 'locked' ? 'closed' : n; const id = d.state === 'open' || d.state === 'hanging' ? B.doorO : B.doorC; setBlock(d.x, d.y, d.z, id); setBlock(d.x, d.y + 1, d.z, id); doorVisual(d); showInsp(t); }],
       ['Swap hinge side', () => { d.b = d.b ? 0 : Math.PI; doorVisual(d); }], ['Opens the other way', () => { d.sIn = -d.sIn; doorVisual(d); }], ['Remove', () => { for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } close(); }]]; }
-  else if (t.kind === 'decor') { const o = t.o, M = META(o.type), L = HOSP_PROPS[o.type]?.looks; title = o.type === 'light' ? (LIGHT_KINDS[o.kind]?.name || 'Light') : o.type === 'decal' ? 'Decal: ' + (DECAL_LABEL[o.kind] || o.kind) : M.name; info = `At ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)}${L ? ' · look: ' + L[((o.v ?? 0) % L.length + L.length) % L.length] : ''}${o.type === 'light' ? ' · ' + o.mode : ''}`;
+  else if (t.kind === 'decor') { const o = t.o, M = META(o.type), L = HOSP_PROPS[o.type]?.looks; title = o.type === 'light' ? (LIGHT_KINDS[o.kind]?.name || 'Light') : o.type === 'decal' ? 'Decal: ' + (DECAL_LABEL[o.kind] || o.kind) : o.type === 'remains' ? (REMAINS_KINDS[o.kind] || 'Remains') : M.name; info = `At ${o.x.toFixed(2)}, ${o.y.toFixed(2)}, ${o.z.toFixed(2)}${L ? ' · look: ' + L[((o.v ?? 0) % L.length + L.length) % L.length] : ''}${o.type === 'light' ? ' · ' + o.mode : ''}`;
     const redraw = () => { decorVisual(o); showInsp(t); }; btns = [['Turn 15°', () => { o.ry = (o.ry || 0) + Math.PI / 12; redraw(); }], ['Turn 90°', () => { o.ry = (o.ry || 0) + Math.PI / 2; redraw(); }]];
-    if (L) btns.push(['Change look', () => { o.v = ((o.v ?? -1) + 1) % L.length; redraw(); }]); if (o.type !== 'decal' && o.type !== 'light') btns.push(['Condition', () => { o.cond = ((o.cond ?? 2) + 1) % 5; redraw(); }]);
+    if (L && L.length > 1) btns.push(['Change look', () => { o.v = ((o.v ?? -1) + 1) % L.length; delete o.text; redraw(); }]);
+    if (HOSP_PROPS[o.type]?.text) btns.push(['Edit sign text', () => { const cur3 = o.text || L[((o.v ?? 0) % L.length + L.length) % L.length]; const a = prompt(o.type === 'dirsign' ? 'Directory lines, separated by |' : 'Sign text (< or > for an arrow)', cur3); if (a !== null) { o.text = a.slice(0, 400); redraw(); } }]); if (o.type !== 'decal' && o.type !== 'light' && o.type !== 'remains' && !BONES[o.type]) btns.push(['Condition', () => { o.cond = ((o.cond ?? 2) + 1) % 5; redraw(); }]);
     if (o.type === 'light') btns.push(['Next state', () => { o.mode = LIGHT_MODES[(LIGHT_MODES.indexOf(o.mode) + 1) % LIGHT_MODES.length]; redraw(); }]);
+    if (o.type === 'remains') { info += ` · ${REMAINS_OUTFITS[o.outfit] || ''}, ${(POSES[o.pose] || POSES.back).name.toLowerCase()}`; const nx = (L2, k) => { const K = Object.keys(L2); o[k] = K[(K.indexOf(o[k]) + 1) % K.length]; redraw(); };
+      btns.push(['Next pose', () => nx(POSES, 'pose')], ['Clothing', () => nx(REMAINS_OUTFITS, 'outfit')], ['Skeleton / corpse', () => nx(REMAINS_KINDS, 'kind')]); }
+    if (o.type === 'decal' && BLOOD_SET[o.kind]) { info += ' · ' + BLOOD_AGES[o.age ?? 1][0].toLowerCase(); btns.push(['Age', () => { o.age = ((o.age ?? 1) + 1) % BLOOD_AGES.length; redraw(); }]); }
     if (o.type === 'decal') btns.push(['Bigger', () => { o.w *= 1.2; o.h *= 1.2; redraw(); }], ['Smaller', () => { o.w /= 1.2; o.h /= 1.2; redraw(); }]);
-    if (o.type === 'letter') { const l = Wd.letters.find(q => Math.hypot(q.x - o.x, q.z - o.z) < .05 && Math.abs(q.y - o.y) < .05); if (l) { info += ` · "${l.title}"`; btns.push(['Edit text', () => { const a = prompt('Title', l.title); if (a !== null) l.title = a.slice(0, 80); const b = prompt('Text', l.text); if (b !== null) l.text = b.slice(0, 2000); showInsp(t); }]); } }
-    if (o.text !== undefined) btns.push(['Edit sign text', () => { const a = prompt('Sign text', o.text); if (a !== null) { o.text = a.slice(0, 40); redraw(); } }]);
+    if (READABLE(o.type)) { const l = Wd.letters.find(q => Math.hypot(q.x - o.x, q.z - o.z) < .05 && Math.abs(q.y - o.y) < .05); if (l) { info += ` · "${l.title}"`; btns.push(['Edit text', () => { const a = prompt('Title', l.title); if (a !== null) l.title = a.slice(0, 80); const b = prompt('Text', l.text); if (b !== null) l.text = b.slice(0, 2000); showInsp(t); }]); } }
+    if (o.text !== undefined && !HOSP_PROPS[o.type]) btns.push(['Edit sign text', () => { const a = prompt('Sign text', o.text); if (a !== null) { o.text = a.slice(0, 40); redraw(); } }]);
     btns.push(['Remove', () => { removeDecorObj(o); close(); }]); }
   else { const id = Wd.get(t.h.x, t.h.y, t.h.z), w = Wd.getWear(t.h.x, t.h.y, t.h.z); title = DEF[id].label; info = `Block at ${t.h.x}, ${t.h.y}, ${t.h.z} · wear ${Wd.WEAR_LEVELS[(w ?? DEF[id].wl ?? 0) & 7]}${w === undefined ? ' (default)' : ''}`; btns = [['Take this block', () => { pickItem(id, 64); close(); }]]; }
   el.innerHTML = `<b>${esc(title)}</b><small>${esc(info)}</small><div class="stRow2"></div><button class="x" aria-label="Close">✕</button>`; const row = el.querySelector('.stRow2');
@@ -398,4 +433,4 @@ export function stopPlaytest(why) { if (!PT) return; const S2 = PT; PT = null; s
 export const playtesting = () => !!PT;
 
 const prevRot = hooks.toolRotate; hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_prop') { state.stProp.rot = (state.stProp.rot + 45) % 360; toast('Turned ' + state.stProp.rot + '°'); return true; } return prevRot(); };
-if (STUDIO) { window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.inspect = inspect; }
+if (STUDIO) { window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.inspect = inspect; window.__bt.decorVisual = decorVisual; }

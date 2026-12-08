@@ -42,6 +42,8 @@ export const ZTYPES = {
 // clothing sets for ordinary infected (Lucas's "body type variants" row)
 const CIV = [[[92, 70, 50], [60, 74, 98]], [[96, 100, 70], [54, 50, 46]], [[130, 46, 40], [70, 80, 104]], [[110, 110, 112], [46, 50, 60]], [[150, 132, 96], [84, 66, 48]], [[70, 84, 104], [90, 80, 64]], [[160, 150, 130], [58, 70, 96]], [[60, 66, 52], [96, 84, 66]]];
 export const OUTFITS = ['civilian', 'flannel', 'hoodie', 'worker', 'doctor', 'firefighter', 'soldier', 'prisoner'];
+// hospital outfits (not rolled for ordinary street infected; hospital spawns and remains ask for them)
+export const HOSP_OUTFITS = ['patient', 'nurse', 'surgeon', 'security'];
 const BODIES = { avg: { lw: 7, lh: 20, bw: 15, bh: 18, bd: 8, aw: 5, ah: 18 }, thin: { lw: 6, lh: 20, bw: 13, bh: 18, bd: 6, aw: 4, ah: 18 },
   heavy: { lw: 8, lh: 19, bw: 18, bh: 19, bd: 10, aw: 6, ah: 18 }, tank: { lw: 9, lh: 19, bw: 21, bh: 20, bd: 12, aw: 8, ah: 19 }, emaciated: { lw: 5, lh: 20, bw: 12, bh: 18, bd: 6, aw: 4, ah: 18 }, mutant: { lw: 7, lh: 20, bw: 15, bh: 18, bd: 9, aw: 5, ah: 18, awR: 8, ahR: 25 }, bloat: { lw: 8, lh: 19, bw: 17, bh: 18, bd: 9, aw: 6, ah: 17 } };
 const HW = 13, FO = 1; // head size; FO shifts the 11-voxel face layout to the centre
@@ -101,9 +103,10 @@ function buildHead(L) { const s = L.seed, t = L.type, H = HW, pad = 3, top = t =
   const helmet = t === 'armored' || t === 'hazmat' || isOrd(t) && ['worker', 'firefighter', 'soldier'].includes(L.outfit);
   const core = (x, y, z) => { const face = z === 0, side = x === 0 || x === H - 1, fx = x - FO, fy = y - FO;
     if (helmet && (t === 'armored' || t === 'hazmat') && y > 9) return null;
+    if (L.outfit === 'surgeon' && !L.skel) { if (y >= H - 3 && vn(x * .4, y * .4, z * .4, s + 21) < .8) return clothCol([84, 132, 104], x, y, z, s); if (face && fy >= 1 && fy <= 4 && fx >= 0 && fx <= 10) return clothCol([150, 196, 176], x, y, z, s); if (side && y === FO + 4 && z < 4) return [210, 214, 206]; }
     if (L.hair && t !== 'burned' && t !== 'hazmat' && !L.skel && (y >= H - 2 || (z >= H - 3 && y >= 3) || (side && y >= H - 5 && z > 2)) && !(face && y < H - 1) && vn(x * .5, y * .5, z * .5, s + 20) > (L.head === 'decayed' ? .5 : .28)) return mul(L.hair, .78 + h3(x, y, z, s) * .34);
     if (face) { const skull = L.head === 'skull' || L.skel, sock = (fx >= 1 && fx <= 4 || fx >= 6 && fx <= 9) && fy >= 5 && fy <= 7, pupil = (fx === 2 || fx === 3 || fx === 7 || fx === 8) && fy === 6;
-      if (sock) { if (t === 'hazmat') return null; if (pupil && L.head !== 'eyeless' && !(skull && fx > 5 && !L.skel)) return fx === 2 || fx === 8 ? [255, 214, 170, 2] : [255, 244, 220, 2]; return fy === 7 && (fx === 1 || fx === 9) ? mul(skinCol(L, x, y, z, s), .5) : L.skel ? [40, 34, 28] : [28, 14, 12]; }
+      if (sock) { if (t === 'hazmat') return null; if (pupil && L.head !== 'eyeless' && !L.dead && !(skull && fx > 5 && !L.skel)) return fx === 2 || fx === 8 ? [255, 214, 170, 2] : [255, 244, 220, 2]; return fy === 7 && (fx === 1 || fx === 9) ? mul(skinCol(L, x, y, z, s), .5) : L.skel ? [40, 34, 28] : [28, 14, 12]; }
       if (fx === 5 && (fy === 4 || fy === 5)) return [52, 24, 20];
       const big = t === 'screamer' || t === 'alpha', mo = big ? 5 : t === 'spitter' || t === 'mutated' ? 4 : 3, my0 = 4 - mo, mx0 = big ? 1 : 2, mx1 = big ? 9 : 8;
       if (fy >= my0 && fy <= 3 && fx >= mx0 && fx <= mx1) { if ((fx === mx0 || fx === mx1) && (fy === my0 || fy === 3)) return mix(skinCol(L, x, y, z, s), [120, 24, 18], .6);
@@ -161,6 +164,9 @@ function topCol(L, x, y, z, D, s) { // shirt / jacket colour on the body or arm,
   else if (o === 'firefighter') c = clothCol([118, 100, 66], x, y, z, s);
   else if (o === 'soldier') c = clothCol([96, 98, 68], x, y, z, s, { camo: 1 });
   else if (o === 'prisoner') c = clothCol([214, 110, 40], x, y, z, s);
+  else if (o === 'patient') { c = clothCol([150, 174, 192], x, y, z, s); if ((x + y * 2) % 6 === 0 && (y + x) % 3 === 0) c = mul(c, .72); } // hospital gown, small diamond print
+  else if (o === 'nurse') c = clothCol([74, 132, 142], x, y, z, s); else if (o === 'surgeon') c = clothCol([84, 132, 104], x, y, z, s);
+  else if (o === 'security') { c = clothCol([46, 54, 76], x, y, z, s); if (z === 0 && y >= 12 && y <= 13 && x >= 2 && x <= 3) c = [196, 170, 80]; }
   else c = clothCol(L.shirt, x, y, z, s);
   if (t === 'swimmer') c = mix(c, [50, 70, 50], vn(x * .3, y * .3, z * .3, s + 9) > .55 ? .6 : .2);
   return c; }
@@ -171,6 +177,7 @@ function pantsCol(L, x, y, z, s) { const o = L.outfit, t = L.type;
   if (t === 'tank' || t === 'alpha' || t === 'brute') return clothCol([64, 58, 50], x, y, z, s);
   if (torn(x, y, z, s, L.skel ? .6 : .84)) return null;
   if (o === 'soldier') return clothCol([96, 98, 68], x, y, z, s, { camo: 1 }); if (o === 'prisoner') return clothCol([214, 110, 40], x, y, z, s);
+  if (o === 'patient') return y > 13 ? clothCol([150, 174, 192], x, y, z, s) : skinCol(L, x, y, z, s); if (o === 'nurse') return clothCol([74, 132, 142], x, y, z, s); if (o === 'surgeon') return clothCol([84, 132, 104], x, y, z, s); if (o === 'security') return clothCol([30, 32, 38], x, y, z, s);
   if (o === 'firefighter') return clothCol([118, 100, 66], x, y, z, s); if (o === 'doctor') return clothCol([86, 110, 120], x, y, z, s); if (o === 'worker') return clothCol([60, 70, 90], x, y, z, s);
   return clothCol(L.pants, x, y, z, s); }
 // bolted scrap plates for the tank (and any "armored scrap")
@@ -181,7 +188,7 @@ function plate(x, y, face, s) { const cx = Math.floor((x + 1) / 7), cy = Math.fl
 function buildBody(L, B) { const s = L.seed + 100, t = L.type, W = B.bw, H = B.bh, Dp = B.bd, px = 3, pzF = 8, pzB = 3, top = 6, bot = 8;
   const nx = W + px * 2, ny = H + top + bot, nz = Dp + pzF + pzB; const bloat = t === 'bloater';
   const tankG = t === 'hazmat' || L.outfit === 'firefighter' && isOrd(t), packG = L.outfit === 'soldier' && isOrd(t);
-  const coatLen = L.outfit === 'doctor' && isOrd(t) ? 9 : L.outfit === 'firefighter' && isOrd(t) ? 5 : t === 'swimmer' ? 7 : 4;
+  const coatLen = (L.outfit === 'doctor' || L.outfit === 'patient') && isOrd(t) ? 9 : L.outfit === 'firefighter' && isOrd(t) ? 5 : t === 'swimmer' ? 7 : 4;
   const core = (x, y, z) => {
     if ((t === 'screamer' || L.body === 'thin' || L.body === 'emaciated' || L.skel || t === 'mutated') && z === 0 && y >= 8 && y <= 15 && y % 2 === 0 && Math.abs(x - (W - 1) / 2) > 1 && (L.skel || L.body === 'emaciated' || torn(x, y, z, s, .5))) return mul(BONE, .8 + h3(x, y, z, s) * .2);
     if (y < 3) return pantsCol(L, x, y, z, s) || skinCol(L, x, y, z, s);
@@ -254,7 +261,7 @@ function buildLeg(L, B, side) { const s = L.seed + (side ? 400 : 500), t = L.typ
 
 // cached geometry sets: a handful of seeds per look so a horde reuses meshes
 const cache = new Map();
-export function zParts(L) { const key = [L.type, L.outfit, L.body, L.head, L.skel ? 1 : 0, L.seed % 6].join('|'); if (cache.has(key)) return cache.get(key);
+export function zParts(L) { const key = [L.type, L.outfit, L.body, L.head, L.skel ? 1 : 0, L.seed % 6, L.dead ? 1 : 0].join('|'); if (cache.has(key)) return cache.get(key);
   const B = BODIES[L.body] || BODIES.avg, sl = B.lh * S, bt = sl + B.bh * S;
   const out = { B, legTop: sl, headY: bt, halfW: B.bw * S / 2 + B.aw * S,
     head: { geo: buildHead(L), at: [0, bt, 0] }, body: { geo: buildBody(L, B), at: [0, sl, 0] },

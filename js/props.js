@@ -352,7 +352,7 @@ export function clutterModel(seed) { return voxMesh(16, 2, 16, 1 / 16, (x, y, z)
   if (h < .14) return [216, 210, 194]; if (h < .2) return [120, 96, 70]; if (h < .23) return [80, 100, 120]; return null; }, .5, 0, .5); }
 
 // ---- small props (decor, no collision) ----
-export function smallProp(type, seed, cond = 2, v) { const r = k => h3(seed, k, 21); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+export function smallProp(type, seed, cond = 2, v, tx) { const r = k => h3(seed, k, 21); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PL = [220, 214, 198], MUG = [[180, 60, 50], [70, 100, 130], [210, 200, 170]];
   switch (type) {
     case 'kclutter': { const b = []; const items = 3 + Math.floor(r(1) * 4);
@@ -394,7 +394,7 @@ export function smallProp(type, seed, cond = 2, v) { const r = k => h3(seed, k, 
     case 'rolldoor': { const b = []; for (let y = 0; y < 14; y++) b.push([0, y, 0, 47, y, 2, y % 2 ? [150, 152, 148] : [130, 132, 128]]); b.push([0, 0, 3, 47, 0, 3, [60, 60, 60]], [20, 1, 3, 27, 1, 4, STEEL]);
       for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 44); b.push([x, 0, 0, x + 3, 2 + Math.floor(r(i + 9) * 4), 2, null]); } return boxModel(48, 15, 5, b, seed, { cond: 3, rust: 1.2, dirtY: 6 }); }
     case 'litter': { const b = []; for (let i = 0; i < 10; i++) { const x = Math.floor(r(i) * 14), z = Math.floor(r(i + 30) * 14), c = [[214, 208, 190], [160, 120, 80], [180, 60, 44], [80, 110, 130], [210, 190, 90]][i % 5]; b.push([x, 0, z, x + 1 + (i % 2), i % 4 === 0 ? 1 : 0, z + 1, c]); } return bm(16, 2, 16, b, { rust: 0 }); }
-    default: return extraProp(type, seed, cond, v);
+    default: return extraProp(type, seed, cond, v, tx);
   }
 }
 
@@ -440,7 +440,7 @@ function extraFurn(type, seed, cond, clean, tint, v) { const r = k => h3(seed, k
     case 'medcrate': return bm(16, 12, 15, [[0, 0, 0, 15, 10, 13, [210, 206, 196]], [0, 11, 0, 15, 11, 13, [196, 192, 182]], [7, 2, 14, 8, 9, 14, RED2], [4, 5, 14, 11, 6, 14, RED2], [2, 9, 14, 3, 10, 14, STEEL], [12, 9, 14, 13, 10, 14, STEEL], [6, 11, 5, 9, 11, 8, RED2]], { rust: .1, dirtY: 3 });
     default: return hospFurn(type, seed, cond, clean, tint, v);
   } }
-function extraProp(type, seed, cond, v) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+function extraProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PL = [220, 214, 198], FOODC = [[120, 90, 50], [86, 100, 50], [70, 56, 40], [150, 120, 60]];
   switch (type) {
     case 'microwave': { const C = r(1) < .5 ? APPL : [40, 40, 42], b = [[0, 0, 0, 11, 6, 7, C], [1, 1, 8, 7, 5, 8, [30, 36, 38], 1], [8, 1, 8, 10, 5, 8, mul(C, .7)], [9, 4, 8, 9, 4, 8, [120, 200, 120]]];
@@ -489,11 +489,11 @@ function extraProp(type, seed, cond, v) { const r = k => h3(seed, k, 23); const 
     case 'ebox': return bm(12, 18, 8, [[0, 0, 0, 11, 16, 7, [86, 104, 80]], [0, 17, 0, 11, 17, 7, mul([86, 104, 80], .8)], [5, 4, 8, 6, 12, 8, DARK], [2, 13, 8, 4, 15, 8, [210, 180, 50]], [3, 14, 8, 3, 14, 8, DARK]], { rust: 1.3, dirtY: 4 });
     case 'meter': return bm(5, 22, 5, [[2, 0, 2, 2, 15, 2, DARK], [0, 15, 0, 4, 21, 4, [80, 84, 80]], [1, 17, 4, 3, 19, 4, [150, 176, 180], 1], [1, 21, 1, 3, 21, 3, mul([80, 84, 80], 1.2)]], { rust: 1.4 });
     case 'bollard': return bm(4, 14, 4, [[0, 0, 0, 3, 13, 3, [200, 170, 50]], [0, 10, 0, 3, 11, 3, DARK]], { rust: .9, dirtY: 3 });
-    default: return extraProp2(type, seed, cond, v);
+    default: return extraProp2(type, seed, cond, v, tx);
   } }
 
 // ---- asset list batch 4: yards, bathroom, laundry, story scenes ----
-function extraProp2(type, seed, cond, v) { const r = k => h3(seed, k, 29); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+function extraProp2(type, seed, cond, v, tx) { const r = k => h3(seed, k, 29); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
   const PLW = [206, 204, 196], TERRA = [160, 90, 60], DEADP = [110, 90, 56], GRN = [70, 90, 50];
   switch (type) {
     case 'porchchair': return bm(12, 15, 12, [[0, 6, 1, 11, 6, 11, WOOD], [0, 0, 1, 1, 5, 2, DWOOD], [10, 0, 1, 11, 5, 2, DWOOD], [0, 0, 10, 1, 5, 11, DWOOD], [10, 0, 10, 11, 5, 11, DWOOD], [0, 7, 0, 11, 14, 0, WOOD], [1, 8, 0, 10, 13, 0, null], [2, 8, 0, 2, 13, 0, WOOD], [5, 8, 0, 6, 13, 0, WOOD], [9, 8, 0, 9, 13, 0, WOOD], [0, 9, 1, 0, 9, 11, DWOOD], [11, 9, 1, 11, 9, 11, DWOOD]], { rust: .2 });
@@ -544,7 +544,7 @@ function extraProp2(type, seed, cond, v) { const r = k => h3(seed, k, 29); const
     case 'schoolbag': { const C = [[170, 50, 60], [60, 100, 160], [200, 150, 60], [120, 70, 150]][Math.floor(r(1) * 4)]; return bm(8, 10, 5, [[0, 0, 0, 7, 9, 3, C], [1, 1, 4, 6, 5, 4, mul(C, .8)], [2, 3, 5, 5, 4, 5, [230, 226, 210]], [1, 9, 1, 6, 9, 2, mul(C, .7)], [3, 6, 4, 4, 6, 4, [200, 200, 200]]], { rust: 0 }); }
     case 'toycar': return bm(6, 3, 4, [[0, 1, 0, 5, 1, 3, [190, 40, 34]], [1, 2, 0, 4, 2, 3, [80, 120, 160], 1], [0, 0, 0, 0, 0, 0, DARK], [5, 0, 0, 5, 0, 0, DARK], [0, 0, 3, 0, 0, 3, DARK], [5, 0, 3, 5, 0, 3, DARK]], { rust: .3 });
     case 'eradio': return bm(10, 7, 4, [[0, 0, 0, 9, 5, 3, [190, 90, 40]], [1, 1, 4, 5, 4, 4, DARK], [7, 2, 4, 8, 3, 4, [210, 200, 170]], [8, 6, 1, 8, 6, 1, STEEL], [8, 6, 1, 8, 6, 1, STEEL], [1, 6, 1, 1, 6, 1, DARK], [2, 6, 1, 7, 6, 1, DARK]], { rust: .5 });
-    default: return hospProp(type, seed, cond, v);
+    default: return hospProp(type, seed, cond, v, tx);
   } }
 
 // ---- asset list batch 4: more vehicles (box-built at 10 cm voxels, front = +z, same 1.5x world scale as cars) ----
@@ -591,7 +591,8 @@ export const LIGHT_KINDS = {
   emergency: { name: 'Emergency light', mount: 'wall', color: 0xffe2b8, lamp: [255, 240, 210], power: 5, range: 8 },
   beacon: { name: 'Red warning light', mount: 'wall', color: 0xff2a1a, lamp: [255, 70, 50], power: 3.5, range: 7 },
   exit: { name: 'Exit sign', mount: 'wall', color: 0x46ff7a, lamp: [120, 255, 150], power: 1.6, range: 4 },
-  worklight: { name: 'Work light', mount: 'floor', color: 0xffe2a8, lamp: [255, 240, 200], power: 8, range: 10 } };
+  worklight: { name: 'Work light', mount: 'floor', color: 0xffe2a8, lamp: [255, 240, 200], power: 8, range: 10 },
+  surgical: { name: 'Surgical lamp', mount: 'ceil', color: 0xf2f6ff, lamp: [246, 250, 255], power: 9, range: 7 } };
 export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41), K = LIGHT_KINDS[kind] || LIGHT_KINDS.panel, L = K.lamp;
   const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { cond, ...o }); const g = new THREE.Group(); let m;
   const IV = [214, 208, 194], WS = [200, 200, 196], DK = [38, 36, 34], BR = [168, 136, 72], CH = [70, 70, 72];
@@ -620,6 +621,11 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(10 / 16, 4 / 16), new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1, roughness: .6 }));
     face.position.set(0, 3 / 16, 2.05 / 16); face.userData.lamp = true; g.add(face); }
+  else if (kind === 'surgical') { // ceiling hub, drop tube, elbow arm and a wide dish head of lamp cells
+    const b = [[6, 30, 6, 11, 31, 11, WS], [8, 20, 8, 9, 29, 9, WS], [8, 19, 8, 18, 20, 9, WS], [17, 13, 8, 18, 18, 9, WS], [16, 12, 8, 19, 13, 9, CH]];
+    for (let x = 9; x <= 26; x++) for (let z = 0; z <= 17; z++) { const d = Math.hypot(x - 17.5, z - 8.5); if (d > 9) continue; b.push([x, d > 7.6 ? 9 : 10, z, x, 11, z, WS]); if (d < 7.2) b.push([x, 8, z, x, 8, z, (Math.round(x) % 3 === 0 || z % 3 === 0) ? [150, 150, 148] : L, (Math.round(x) % 3 === 0 || z % 3 === 0) ? 0 : 2]); }
+    b.push([17, 6, 8, 18, 8, 9, CH], [17, 6, 8, 18, 6, 9, [60, 60, 62]]); // sterile handle
+    m = bm(27, 26, 18, b.map(q => [q[0], q[1] - 6, q[2], q[3], q[4] - 6, ...q.slice(5)])); m.position.y = -26 / 16; m.position.x = -(17.5 - 13.5) / 16; g.add(m); }
   else { // worklight: tripod, mast and a caged halogen head
     const b = [[3, 0, 3, 4, 22, 4, [50, 50, 52]], [0, 0, 0, 1, 1, 1, DK], [7, 0, 0, 7, 1, 1, DK], [3, 0, 7, 4, 1, 7, DK], [1, 2, 1, 2, 4, 2, DK], [6, 2, 1, 6, 4, 2, DK], [3, 2, 5, 4, 4, 6, DK],
       [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];
@@ -630,12 +636,17 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
 // Box models at 1/16 m like the rest of the furniture. Variants (rails up/down, stripped, blood, overturned...) are a
 // setting on the placed piece (f.v), so changing a model later updates every copy that was placed.
 export const HOSP_VARIANTS = { hospbed: ['Rails up', 'Rails down', 'Stripped', 'Blood-stained', 'Head raised'], wheelchair: ['Upright', 'Overturned', 'Folded'], crashcart: ['Drawers shut', 'Drawers spilled'],
-  gurney: ['Made up', 'Stained sheet', 'Bare'], medcart: ['Closed', 'Ransacked'], ochair: ['Upright', 'Tipped over'], linencart: ['Full', 'Spilled'], bedcab: ['Closed', 'Drawer open'], vchair: ['Teal vinyl', 'Brown vinyl'] };
+  gurney: ['Made up', 'Stained sheet', 'Bare'], medcart: ['Closed', 'Ransacked'], ochair: ['Upright', 'Tipped over'], linencart: ['Full', 'Spilled'], bedcab: ['Closed', 'Drawer open'], vchair: ['Teal vinyl', 'Brown vinyl'],
+  recdesk: ['Screen intact', 'Screen smashed'], waitrow: ['Intact', 'Seat missing', 'Slashed seats'], vending: ['Smashed and looted', 'Dead, still stocked'], examtable: ['Fresh paper', 'Torn paper'], cot: ['Bare', 'Blanket and pillow'],
+  optable: ['Clean', 'Bloody'], pharmcounter: ['Grille down', 'Grille forced up', 'Grille cut open'], medshelf: ['Stocked', 'Picked over'], drugcab: ['Locked', 'Forced open'], supplyshelf: ['Stocked', 'Picked over'],
+  morguefr: ['All shut', 'Drawer out, empty', 'Drawer out, occupied', 'Damaged'], autopsy: ['Clean', 'Stained'] };
 export const hospVariant = (type, seed, v) => { const L = HOSP_VARIANTS[type]; if (!L) return 0; if (v !== undefined && v !== null) return ((v % L.length) + L.length) % L.length; return Math.floor(h3(seed, 9, 31) * L.length); };
 const H_HF = [178, 180, 176], H_CHR = [190, 192, 192], H_RUB = [40, 40, 40], H_SHEET = [212, 208, 194], H_LAM = [196, 184, 160], H_HG = [118, 122, 124], H_BLD = [92, 24, 20], H_BLD2 = [64, 22, 20], H_TEAL = [64, 112, 116];
 const ring = (b, cx, cy, rad, x0, x1, col) => { for (let a = 0; a < 48; a++) { const t = a / 48 * Math.PI * 2, z = Math.round(cx + Math.cos(t) * rad), y = Math.round(cy + Math.sin(t) * rad); b.push([x0, y, z, x1, y, z, col]); } };
 const caster = (b, x, z) => b.push([x, 0, z, x + 1, 1, z + 1, H_RUB], [x, 2, z, x + 1, 2, z + 1, H_CHR]);
-function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k, 17), v = hospVariant(type, seed, v0); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .25, ...o, cond, clean, tint });
+function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k, 17), v = hospVariant(type, seed, v0);
+  // models deeper than their cell (drawers, doors and handles sticking out the front) keep the back flush with the cell, not centred
+  const bm = (nx, ny, nz, b, o = {}) => { const m = boxModel(nx, ny, nz, b, seed, { rust: .25, ...o, cond, clean, tint }); if (nz <= 16) return m; const g = new THREE.Group(); m.position.z = (nz - 16) / 32; g.add(m); return g; };
   switch (type) {
     case 'hospbed': { const b = [], MAT = r(1) < .5 ? [86, 112, 136] : [92, 124, 104];
       for (const [x, z] of [[2, 2], [28, 2], [2, 12], [28, 12]]) caster(b, x, z);
@@ -719,6 +730,102 @@ function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k
       if (v === 1) b.push([12, 13, 5, 20, 13, 11, H_BLD], [15, 13, 3, 18, 13, 6, H_BLD2], [16, 9, 13, 17, 12, 13, H_BLD2]);
       for (const x of [8, 22]) b.push([x, 13, 1, x, 16, 1, H_CHR], [x, 13, 14, x, 16, 14, H_CHR]); b.push([8, 16, 1, 22, 16, 1, H_CHR], [8, 16, 14, 22, 16, 14, H_CHR]);
       return bm(32, 17, 16, b, { rust: .25, dirtY: 3 }); }
+    // ---- step 8: ER, operating room, pharmacy, morgue ----
+    case 'recdesk': { const FR = r(1) < .5 ? [96, 118, 124] : [120, 96, 72], TOP = [156, 152, 144], GL = [176, 196, 200], b = [];
+      b.push([0, 10, 0, 31, 11, 7, H_LAM], [0, 0, 0, 0, 10, 7, mul(H_LAM, .9)], [31, 0, 0, 31, 10, 7, mul(H_LAM, .9)], [14, 0, 1, 15, 10, 7, mul(H_LAM, .9)], [1, 0, 7, 30, 9, 8, mul(H_LAM, .85)]); // staff desk at sitting height
+      b.push([0, 0, 9, 31, 17, 15, FR], [0, 0, 15, 31, 1, 15, [46, 44, 42]], [0, 18, 8, 31, 18, 15, TOP], [0, 12, 16, 31, 13, 16, mul(FR, 1.25)], [1, 2, 16, 30, 2, 16, mul(FR, .8)]); // public counter, kick, ledge, stripe
+      for (const x of [0, 15, 16, 31]) b.push([x, 19, 11, x, 31, 12, H_HG]); b.push([0, 31, 11, 31, 31, 12, H_HG]); // screen frame
+      const smashed = v === 1; for (let x = 1; x < 31; x++) for (let y = 19; y < 31; y++) { if (x === 15 || x === 16) continue; let keep = true;
+        if (smashed) { const cx = x < 15 ? 7 : 24, cy = 25, d = Math.hypot(x - cx, (y - cy) * 1.2); keep = d > 4.5 + r(x * 31 + y) * 4 || y === 19; } if (keep) b.push([x, y, 12, x, y, 12, mul(GL, .96 + r(x + y * 33) * .06), 1]); }
+      b.push([6, 19, 12, 9, 20, 12, null], [22, 19, 12, 25, 20, 12, null], [6, 19, 13, 9, 19, 14, [70, 70, 72]], [22, 19, 13, 25, 19, 14, [70, 70, 72]]); // pass-through slots
+      if (smashed) for (let i = 0; i < 9; i++) { const x = 2 + Math.floor(r(i + 70) * 28), z = 13 + Math.floor(r(i + 80) * 3); b.push([x, 19, z, x + 1, 19, z, mul(GL, 1.05), 1]); }
+      b.push([3, 12, 1, 9, 12, 3, [40, 40, 42]], [5, 13, 2, 7, 14, 2, [40, 40, 42]], [3, 15, 1, 9, 19, 2, [40, 40, 42]], [4, 16, 3, 8, 18, 3, [20, 24, 26], 1], [3, 12, 4, 8, 12, 5, [150, 146, 136]]); // monitor facing the counter
+      b.push([20, 12, 2, 27, 12, 6, [226, 222, 208]], [21, 13, 3, 26, 13, 5, [214, 208, 190]], [11, 19, 13, 13, 19, 14, [190, 170, 60]], [12, 20, 13, 12, 20, 14, [190, 170, 60]]); // sign-in sheets, a bell
+      if (r(5) < .5) b.push([9, 22, 13, 11, 26, 13, H_BLD], [10, 20, 13, 10, 22, 13, H_BLD2]); // a bloody hand dragged down the glass
+      return bm(32, 32, 17, b, { rust: .15, dirtY: 4 }); }
+    case 'waitrow': { const SC = [[60, 84, 128], [170, 96, 48], [84, 110, 96]][Math.floor(r(1) * 3)], b = [];
+      b.push([1, 4, 6, 30, 5, 9, H_HG]); for (const x of [4, 27]) b.push([x, 0, 6, x + 1, 4, 9, H_HG], [x - 2, 0, 4, x + 3, 0, 11, H_HG], [x - 2, 0, 4, x - 1, 0, 4, H_RUB], [x + 2, 0, 11, x + 3, 0, 11, H_RUB]); // beam and two T-legs
+      for (let i = 0; i < 3; i++) { const x0 = 1 + i * 10, gone = v === 1 && i === 1; if (gone) { b.push([x0 + 3, 6, 6, x0 + 5, 6, 9, H_CHR]); continue; } // only the bracket left
+        b.push([x0, 6, 3, x0 + 8, 7, 12, SC], [x0, 6, 12, x0 + 8, 6, 13, mul(SC, .85)], [x0, 8, 2, x0 + 8, 12, 3, SC], [x0, 13, 1, x0 + 8, 17, 2, SC], [x0 + 3, 6, 2, x0 + 5, 13, 2, H_CHR]);
+        if (v === 2 && r(i + 4) < .8) b.push([x0 + 2, 7, 5, x0 + 6, 7, 9, [206, 182, 92]], [x0 + 3, 7, 4, x0 + 4, 7, 10, [190, 168, 84]], [x0 + 2, 14, 1, x0 + 5, 16, 1, [206, 182, 92]]); }
+      for (const x of [0, 10, 20, 30]) b.push([x, 6, 9, x, 10, 9, H_CHR], [x, 10, 4, x, 11, 10, [44, 44, 46]]);
+      if (r(7) < .5) b.push([12, 8, 4, 16, 8, 9, [226, 222, 206]], [13, 8, 5, 15, 8, 8, [70, 66, 60]]); // a magazine left on a seat
+      return bm(32, 18, 14, b, { rust: .3, dirtY: 3 }); }
+    case 'vending': { const BODY = [[150, 40, 34], [40, 70, 120], [60, 60, 64]][Math.floor(r(1) * 3)], b = [[0, 0, 0, 15, 30, 14, BODY], [0, 31, 0, 15, 31, 14, mul(BODY, .8)], [0, 0, 0, 15, 1, 14, [40, 40, 42]]];
+      const smashed = v === 0; b.push([1, 9, 4, 10, 28, 14, null], [1, 9, 3, 10, 28, 3, [30, 30, 32]]);
+      const SN = [[220, 60, 50], [240, 200, 60], [60, 140, 200], [200, 120, 50], [90, 160, 80], [230, 230, 220]];
+      for (const y of [12, 16, 20, 24]) { b.push([1, y, 4, 10, y, 14, [56, 56, 58]]); for (let x = 1; x < 11; x += 3) { if (smashed && r(x + y * 7) < .7) { b.push([x + 1, y + 1, 12, x + 1, y + 1, 13, [150, 150, 150]]); continue; } const c = SN[Math.floor(r(x * 3 + y) * 6)]; b.push([x, y + 1, 8, x + 1, y + 3, 13, c], [x, y + 3, 13, x + 1, y + 3, 13, mul(c, 1.2)]); } }
+      for (let x = 1; x < 11; x++) for (let y = 9; y < 29; y++) { let keep = true; if (smashed) { const d = Math.hypot(x - 5, (y - 19) * .6); keep = d > 2.6 + r(x * 37 + y) * 5.5; } if (keep) b.push([x, y, 15, x, y, 15, [160, 186, 194], 1]); }
+      b.push([0, 8, 15, 10, 8, 15, mul(BODY, .7)], [0, 29, 15, 10, 29, 15, mul(BODY, .7)], [0, 9, 15, 0, 28, 15, mul(BODY, .7)]); // window frame
+      b.push([12, 26, 15, 14, 28, 15, [230, 226, 214]], [11, 17, 15, 14, 24, 15, [30, 30, 32]], [12, 18, 16, 13, 23, 16, [120, 120, 124]], [12, 14, 15, 13, 15, 15, [150, 150, 150]], [1, 2, 15, 10, 6, 15, [24, 24, 26]], [2, 3, 16, 9, 5, 16, [44, 44, 46]]); // label, keypad, coin slot, tray
+      if (smashed) b.push([2, 0, 16, 4, 0, 18, [220, 60, 50]], [7, 0, 17, 8, 0, 18, [240, 200, 60]], [5, 0, 16, 6, 0, 16, [170, 196, 204], 1], [11, 0, 17, 12, 0, 17, [170, 196, 204], 1], [12, 3, 15, 13, 12, 15, [110, 104, 96]]); // dropped snacks, glass, pry dent
+      return bm(16, 32, 19, b, { rust: .35, dirtY: 4 }); }
+    case 'examtable': { const PAD = r(1) < .5 ? [72, 110, 112] : [110, 84, 64], b = [[3, 0, 3, 28, 8, 12, H_LAM], [3, 0, 3, 28, 0, 12, H_HG]];
+      for (const [x0, y0, x1, y1] of [[5, 2, 12, 4], [5, 5, 12, 7], [19, 2, 26, 7]]) b.push([x0, y0, 13, x1, y1, 13, mul(H_LAM, 1.05)], [x0 + 3, y1, 14, x1 - 3, y1, 14, H_CHR]);
+      b.push([1, 9, 2, 30, 10, 13, PAD]); for (let i = 0; i < 9; i++) b.push([1 + i, 11, 2, 1 + i, 11 + Math.round((9 - i) * .45), 13, PAD]); b.push([10, 11, 2, 30, 11, 13, PAD]);
+      b.push([0, 12, 3, 0, 15, 12, H_CHR], [0, 13, 4, 1, 14, 11, [236, 234, 226]]); // paper roll at the head
+      if (v === 0) { for (let i = 0; i < 9; i++) b.push([2 + i, 12 + Math.round((9 - i) * .45), 4, 2 + i, 12 + Math.round((9 - i) * .45), 11, [236, 234, 226]]); b.push([11, 12, 4, 29, 12, 11, [236, 234, 226]]); }
+      else { for (let i = 0; i < 9; i++) b.push([2 + i, 12 + Math.round((9 - i) * .45), 4, 2 + i, 12 + Math.round((9 - i) * .45), 11, [236, 234, 226]]); b.push([11, 12, 4, 17, 12, 11, [236, 234, 226]], [17, 12, 5, 18, 13, 10, [220, 218, 208]], [20, 0, 14, 25, 1, 17, [236, 234, 226]], [21, 2, 15, 23, 2, 16, [214, 210, 200]]); } // torn, a crumpled sheet on the floor
+      b.push([12, 0, 13, 19, 3, 15, H_HG], [12, 3, 13, 19, 3, 15, H_RUB]); // step
+      if (r(4) < .4) b.push([22, 12, 6, 25, 12, 9, P_BLD]);
+      return bm(32, 18, 16, b, { rust: .2, dirtY: 3 }); }
+    case 'cot': { const CAN = [92, 98, 70], FR2 = [70, 74, 62], b = [];
+      b.push([1, 6, 1, 30, 6, 1, FR2], [1, 6, 14, 30, 6, 14, FR2], [0, 6, 1, 0, 6, 14, FR2], [31, 6, 1, 31, 6, 14, FR2]);
+      for (const x of [3, 15, 28]) for (let k = 0; k < 6; k++) b.push([x, k, 1 + Math.round(k * .4), x, k, 1 + Math.round(k * .4), FR2], [x, k, 14 - Math.round(k * .4), x, k, 14 - Math.round(k * .4), FR2]);
+      for (let x = 1; x < 31; x++) { const sag = x > 6 && x < 25 ? 1 : 0; b.push([x, 6 - sag, 2, x, 6 - sag, 13, mul(CAN, .95 + r(x) * .08)]); }
+      if (v === 1) b.push([8, 6, 1, 27, 7, 14, [96, 94, 100]], [8, 7, 2, 26, 7, 13, [110, 108, 112]], [9, 7, 1, 26, 8, 1, [80, 40, 36]], [2, 7, 4, 6, 8, 11, [200, 196, 184]]); // blanket with a stripe, pillow
+      else b.push([3, 7, 5, 5, 8, 9, [120, 110, 92]]); // a rolled jacket for a pillow
+      return bm(32, 10, 16, b, { rust: .3, dirtY: 2 }); }
+    case 'optable': { const PADC = [44, 60, 56], b = [[8, 0, 3, 23, 0, 12, H_HG], [12, 1, 5, 19, 2, 10, H_HG], [13, 3, 6, 18, 8, 9, H_CHR], [1, 9, 3, 30, 9, 12, H_CHR], [1, 10, 3, 30, 11, 12, PADC], [0, 10, 5, 0, 11, 10, PADC]];
+      b.push([12, 10, 13, 15, 10, 15, H_CHR], [12, 11, 13, 15, 11, 15, PADC], [16, 10, 0, 19, 10, 2, H_CHR], [16, 11, 0, 19, 11, 2, PADC], [13, 9, 12, 14, 9, 13, H_CHR], [17, 9, 2, 18, 9, 3, H_CHR]); // arm boards
+      b.push([10, 12, 3, 11, 12, 12, [30, 30, 30]], [22, 12, 3, 23, 12, 12, [30, 30, 30]], [10, 12, 2, 11, 9, 2, [30, 30, 30]], [22, 12, 13, 23, 9, 13, [30, 30, 30]]); // straps
+      b.push([24, 4, 13, 25, 8, 13, [40, 40, 42]], [24, 8, 13, 24, 9, 13, [40, 40, 42]], [2, 12, 6, 5, 13, 9, [60, 80, 76]]); // control pendant, head pad
+      if (v === 1) b.push([8, 12, 4, 20, 12, 11, H_BLD], [12, 12, 3, 16, 12, 12, H_BLD2], [15, 4, 12, 15, 9, 12, H_BLD2], [14, 0, 13, 18, 0, 15, H_BLD], [9, 0, 0, 12, 0, 2, H_BLD2]);
+      return bm(32, 14, 16, b, { rust: .15, dirtY: 2 }); }
+    case 'pharmcounter': { const WD = [118, 92, 64], b = [[0, 0, 6, 31, 16, 14, WD], [0, 0, 15, 31, 1, 15, [46, 44, 42]], [0, 17, 5, 31, 17, 15, [150, 146, 136]], [0, 11, 15, 31, 13, 15, [56, 110, 80]], [1, 0, 0, 30, 10, 5, mul(WD, .9)], [1, 10, 0, 30, 10, 5, [150, 146, 136]]];
+      b.push([0, 30, 6, 31, 31, 9, H_HG], [0, 18, 7, 0, 29, 8, P_STEEL], [31, 18, 7, 31, 29, 8, P_STEEL]); // shutter box and rails
+      const bottom = v === 1 ? 25 : 18; for (let y = bottom; y < 30; y++) for (let x = 1; x < 31; x++) { const cut = v === 2 && x > 9 && x < 21 && y < 27 && Math.hypot(x - 15, y - 21) < 6 + r(x + y * 3) * 1.5; if (cut) continue; if (y % 2 === 0 || x % 3 === 0) b.push([x, y, 7, x, y, 7, y % 2 === 0 ? P_STEEL : mul(P_STEEL, .85)]); }
+      if (v === 1) b.push([1, 24, 7, 30, 24, 8, mul(P_STEEL, .7)], [8, 22, 8, 9, 24, 8, P_STEEL], [20, 23, 8, 21, 24, 8, P_STEEL]); // bottom bar bent where it was forced up
+      if (v === 2) b.push([10, 18, 9, 12, 21, 10, P_STEEL], [18, 18, 9, 20, 20, 10, P_STEEL]); // cut flaps bent outward
+      b.push([24, 18, 9, 28, 20, 13, [214, 206, 180]], [25, 21, 10, 27, 21, 12, [200, 190, 160]], [4, 18, 11, 5, 19, 12, [200, 130, 50]]); // prescription bags waiting, a pill bottle
+      return bm(32, 32, 16, b, { rust: .3, dirtY: 3 }); }
+    case 'medshelf': { const MB = [206, 206, 198], b = [[0, 0, 0, 15, 31, 1, MB], [0, 0, 0, 0, 31, 13, MB], [15, 0, 0, 15, 31, 13, MB]]; for (const y of [0, 8, 16, 24, 31]) b.push([0, y, 1, 15, y, 13, mul(MB, .94)]);
+      const BX = [[232, 232, 226], [70, 110, 170], [214, 120, 60], [150, 190, 150], [226, 214, 170]], looted = v === 1;
+      for (const y of [1, 9, 17, 25]) for (let x = 1; x < 15;) { const w = 1 + Math.floor(r(x * 7 + y) * 3), amber = r(x + y * 11) < .3, keep = r(x * 3 + y * 5 + 2) < (looted ? .25 : .85);
+        if (keep) { if (amber) b.push([x, y, 6, x, y + 2, 7, [150, 90, 40], 1], [x, y + 3, 6, x, y + 3, 7, P_W]); else { const c = BX[Math.floor(r(x * 13 + y) * 5)], h = 2 + Math.floor(r(x + y) * 4); b.push([x, y, 3, Math.min(14, x + w - 1), y + Math.min(h, 6), 11, c], [x, y + 1, 12, Math.min(14, x + w - 1), y + 1, 12, mul(c, .8)]); } } x += w + (looted ? 1 : 0); }
+      if (looted) b.push([2, 0, 14, 5, 1, 17, BX[1]], [8, 0, 15, 9, 0, 16, [150, 90, 40], 1], [11, 0, 14, 13, 2, 15, BX[0]]); // spilled onto the floor
+      return bm(16, 32, 18, b, { rust: .2, dirtY: 3 }); }
+    case 'drugcab': { const GR = [150, 156, 158], b = [[0, 0, 2, 15, 31, 13, GR], [1, 1, 3, 14, 30, 12, [40, 40, 42]]]; for (const y of [8, 15, 22]) b.push([1, y, 3, 14, y, 12, mul(GR, .9)]);
+      for (const y of [9, 16, 23]) for (let x = 2; x < 14; x += 2) if (r(x + y * 3) < (v === 1 ? .2 : .8)) b.push([x, y, 6, x, y + 2 + Math.floor(r(x * y) * 2), 7, [[226, 222, 214], [150, 90, 40], [200, 210, 220]][Math.floor(r(x * 5 + y) * 3)], r(x + y) < .4 ? 1 : 0]);
+      const door = (x0, x1, open) => { if (!open) { b.push([x0, 1, 14, x1, 30, 14, GR]); b.push([x0 + 1, 14, 14, x1 - 1, 29, 14, [180, 200, 206], 1]); } else { b.push([x1, 1, 15, x1, 30, 26, GR], [x1, 14, 16, x1, 29, 25, [180, 200, 206], 1]); } };
+      door(1, 7, false); door(8, 14, v === 1); b.push([0, 0, 14, 0, 31, 14, GR], [15, 0, 14, 15, 31, 14, GR], [0, 31, 14, 15, 31, 14, GR], [0, 0, 14, 15, 0, 14, GR]);
+      b.push([7, 16, 15, 8, 19, 15, [36, 36, 38]], [7, 19, 15, 7, 19, 15, v === 1 ? [40, 40, 40] : [200, 40, 30]], [3, 30, 15, 12, 30, 15, [190, 40, 34]]); // keypad, its light, red label
+      if (v === 1) b.push([7, 12, 15, 8, 14, 15, [110, 104, 96]], [6, 0, 15, 9, 0, 17, [180, 200, 206], 1]); // pry marks, glass on the floor
+      return bm(16, 32, 27, b, { rust: .25, dirtY: 3 }); }
+    case 'supplyshelf': { const b = []; for (const [x, z] of [[0, 2], [15, 2], [0, 13], [15, 13]]) b.push([x, 0, z, x, 31, z, H_CHR]);
+      for (const y of [1, 9, 17, 25, 31]) { b.push([0, y, 2, 15, y, 2, H_CHR], [0, y, 13, 15, y, 13, H_CHR], [0, y, 2, 0, y, 13, H_CHR], [15, y, 2, 15, y, 13, H_CHR]); for (let x = 2; x < 15; x += 3) b.push([x, y, 3, x, y, 12, mul(H_CHR, .9)]); }
+      const BIN = [[60, 100, 170], [200, 190, 160], [140, 120, 90]], looted = v === 1;
+      for (const y of [2, 10, 18, 26]) for (const x of [1, 8]) { if (r(x + y * 5) > (looted ? .35 : .9)) continue; const k = Math.floor(r(x * 3 + y) * 3), c = BIN[k];
+        if (k === 0) b.push([x, y, 3, x + 6, y + 4, 12, c], [x + 1, y + 1, 4, x + 5, y + 4, 11, null], [x + 1, y + 1, 4, x + 5, y + 2, 11, [226, 222, 210]], [x + 2, y + 3, 13, x + 4, y + 3, 13, P_W]);
+        else b.push([x, y, 3, x + 6, y + 5, 12, c], [x, y + 5, 7, x + 6, y + 5, 8, mul(c, .8)], [x + 2, y + 3, 13, x + 4, y + 4, 13, P_W]); }
+      if (looted) b.push([2, 0, 14, 8, 3, 17, BIN[1]], [3, 3, 15, 7, 3, 16, mul(BIN[1], .8)]);
+      return bm(16, 32, 18, b, { rust: .3, dirtY: 3 }); }
+    case 'morguefr': { const ST = [176, 180, 180], b = [[0, 0, 0, 15, 31, 15, ST], [0, 0, 0, 15, 0, 15, [60, 60, 62]]];
+      const openRow = v === 1 || v === 2 ? 1 : v === 3 ? 2 : -1;
+      for (let i = 0; i < 3; i++) { const y0 = 1 + i * 10; if (i === openRow) { b.push([1, y0, 1, 14, y0 + 8, 16, [20, 20, 22]], [0, y0, 17, 0, y0 + 8, 29, mul(ST, 1.05)], [1, y0 + 4, 26, 1, y0 + 5, 28, H_CHR]); // door swung open
+          if (v !== 3) { b.push([2, y0 + 1, 16, 13, y0 + 1, 31, ST], [2, y0, 16, 2, y0 + 1, 31, mul(ST, .8)], [13, y0, 16, 13, y0 + 1, 31, mul(ST, .8)], [2, y0 - 1, 30, 13, y0 + 1, 31, mul(ST, .9)]); // tray out
+            if (v === 2) { for (let z = 17; z < 31; z++) { const h = z > 26 ? 2 : z > 24 ? 1 : 3; b.push([4, y0 + 2, z, 11, y0 + 1 + h, z, z > 26 ? [44, 44, 46] : [40, 42, 44]]); } b.push([7, y0 + 5, 17, 8, y0 + 5, 28, [120, 120, 124]], [6, y0 + 1, 30, 7, y0 + 2, 31, [214, 196, 140]]); } } // body bag, zip, toe tag
+          continue; }
+        b.push([1, y0, 16, 14, y0 + 8, 16, mul(ST, 1.06)], [0, y0 + 9, 16, 15, y0 + 9, 16, mul(ST, .8)], [11, y0 + 3, 17, 13, y0 + 5, 17, H_CHR], [12, y0 + 3, 17, 12, y0 + 5, 18, H_CHR], [1, y0 + 1, 17, 1, y0 + 2, 17, H_HG], [1, y0 + 6, 17, 1, y0 + 7, 17, H_HG], [3, y0 + 6, 17, 7, y0 + 7, 17, P_W]);
+        if (v === 3 && i === 0) b.push([2, y0 + 2, 17, 6, y0 + 4, 17, [140, 136, 126]], [1, 0, 16, 10, 0, 19, H_BLD2]); } // dents, a dried pool at the foot
+      if (v === 3) b.push([1, 11, 16, 14, 19, 16, [20, 20, 22]], [3, 10, 17, 12, 10, 25, mul(ST, 1.06)]); // second door torn off, lying out
+      return bm(16, 32, 32, b, { rust: .3, dirtY: 4 }); }
+    case 'autopsy': { const ST = [184, 188, 188], b = [[6, 0, 5, 10, 12, 10, ST], [21, 0, 5, 25, 12, 10, ST], [4, 0, 4, 12, 0, 11, mul(ST, .85)], [19, 0, 4, 27, 0, 11, mul(ST, .85)], [0, 13, 1, 31, 13, 14, ST]];
+      b.push([0, 14, 1, 31, 15, 1, ST], [0, 14, 14, 31, 15, 14, ST], [0, 14, 1, 0, 15, 14, ST], [31, 14, 1, 31, 15, 14, ST]); for (let x = 3; x < 26; x += 3) b.push([x, 13, 7, x, 13, 8, [40, 40, 42]]);
+      b.push([26, 13, 3, 30, 13, 12, [150, 154, 154]], [27, 12, 6, 29, 12, 9, [40, 40, 42]], [24, 0, 7, 25, 12, 8, [120, 120, 120]], [29, 14, 13, 30, 20, 13, H_CHR], [29, 20, 10, 30, 20, 13, H_CHR], [29, 18, 10, 30, 19, 10, H_CHR]); // sink, drain pipe, gooseneck tap
+      b.push([2, 14, 6, 4, 15, 9, [40, 40, 40]], [16, 14, 2, 20, 14, 3, [60, 60, 60]], [17, 14, 3, 19, 14, 3, [70, 140, 120]]); // head block, coiled hose
+      if (v === 1) b.push([6, 14, 3, 18, 14, 11, [96, 54, 40]], [9, 14, 5, 14, 14, 9, [78, 36, 28]], [27, 13, 5, 29, 13, 8, [70, 30, 24]], [24, 0, 9, 26, 0, 13, [70, 34, 28]]);
+      return bm(32, 21, 16, b, { rust: .15, dirtY: 2 }); }
     case 'barricade': { const b = [[0, 0, 2, 31, 15, 3, H_HF], [1, 1, 4, 30, 14, 6, [86, 112, 136]], [0, 0, 1, 31, 0, 6, H_HG], [0, 15, 1, 31, 15, 4, H_HG]]; // a bed on its side, mattress toward you
       b.push([2, 0, 7, 12, 13, 14, H_LAM], [3, 2, 15, 11, 11, 15, mul(H_LAM, 1.05)], [14, 0, 8, 26, 1, 14, H_CHR], [16, 1, 9, 17, 9, 10, H_CHR], [23, 1, 9, 24, 9, 10, H_CHR], [15, 9, 8, 25, 10, 13, [40, 44, 52]]); // cabinet and a wheelchair wedged in
       for (const [x0, y0] of [[0, 4], [12, 9], [20, 3]]) b.push([x0, y0, 7, x0 + 10, y0 + 1, 7, [126, 96, 64]]); // planks nailed across
@@ -734,9 +841,23 @@ export const HOSP_PROPS = {
   dflowers: { name: 'Dead flowers', mount: 'surface' }, cards: { name: 'Get-well cards', mount: 'surface' }, pbag: { name: 'Personal bag', mount: 'floor' }, slippers: { name: 'Slippers', mount: 'floor' },
   handrail: { name: 'Wall handrail', mount: 'wall', d: 3 }, sanitizer: { name: 'Hand sanitiser', mount: 'wall', d: 2 }, extcab: { name: 'Fire extinguisher cabinet', mount: 'wall', d: 3 },
   firealarm: { name: 'Fire alarm pull station', mount: 'wall', d: 1 }, bboard: { name: 'Bulletin board', mount: 'wall', d: 1 }, roomplate: { name: 'Room number plate', mount: 'wall', d: 1 },
-  pcmonitor: { name: 'Desk monitor', mount: 'surface' }, keyboard: { name: 'Keyboard', mount: 'surface' }, deskphone: { name: 'Desk phone', mount: 'surface' } };
+  pcmonitor: { name: 'Desk monitor', mount: 'surface' }, keyboard: { name: 'Keyboard', mount: 'surface' }, deskphone: { name: 'Desk phone', mount: 'surface' },
+  // clutter sets (step 7)
+  papers: { name: 'Scattered charts and papers', mount: 'surface', set: 'clutter' }, medwaste: { name: 'Used gauze and syringes', mount: 'surface', set: 'clutter' }, pillspill: { name: 'Spilled pill bottles', mount: 'surface', set: 'clutter' },
+  biobin: { name: 'Biohazard bin', mount: 'floor', set: 'clutter', looks: ['Lid shut', 'Lid open', 'Tipped over'] }, sharps: { name: 'Sharps container', mount: 'wall', d: 4, set: 'clutter' }, wastebin: { name: 'Pedal bin', mount: 'floor', set: 'clutter' },
+  wastebag: { name: 'Biohazard bags', mount: 'floor', set: 'clutter' }, gowns: { name: 'Dropped gowns and sheets', mount: 'surface', set: 'clutter' }, ivbag: { name: 'Burst IV bag and tubing', mount: 'surface', set: 'clutter' },
+  sheetbody: { name: 'Body under a sheet', mount: 'surface', set: 'remains', looks: ['Clean sheet', 'Bloodied sheet', 'Sheet pulled back'] },
+  // step 8: ER, operating room, pharmacy, morgue, signs, documents
+  fountain: { name: 'Water fountain', mount: 'wall', d: 9 }, ttags: { name: 'Triage tags', mount: 'surface', set: 'clutter' }, qtape: { name: 'Quarantine tape (doorway)', mount: 'wall', d: 1 },
+  instrtray: { name: 'Instrument tray stand', mount: 'floor' }, gloveboxes: { name: 'Glove and mask boxes', mount: 'surface', set: 'clutter' },
+  bodybag: { name: 'Body bag', mount: 'surface', set: 'remains', looks: ['Zipped', 'Opened', 'Bloodied'] },
+  deptsign: { name: 'Department sign', mount: 'wall', d: 1, set: 'sign', text: true, looks: ['EMERGENCY >', '< PHARMACY', 'MORGUE >', 'RADIOLOGY >', '< INTENSIVE CARE', 'SURGERY >', '< WARD A', 'WARD B >', 'STAIRS', '< ELEVATORS', 'RESTROOMS >', 'NO EXIT'] },
+  hazsign: { name: 'Warning sign', mount: 'wall', d: 1, set: 'sign', looks: ['Biohazard', 'Quarantine', 'Staff only', 'Radiation', 'Oxygen in use', 'Do not enter'] },
+  dirsign: { name: 'Floor directory', mount: 'wall', d: 1, set: 'sign', text: true, looks: ['GROUND FLOOR|Emergency  ER|Pharmacy  G12|Radiology  G20|Cafeteria  G30|LOWER LEVEL|Morgue  B04|Boiler room  B10|FIRST FLOOR|Ward A, Ward B|Surgery  1-40|Intensive care  1-60'] },
+  pchart: { name: 'Patient chart (clipboard)', mount: 'surface', read: true } };
+export const READABLE = t => t === 'letter' || !!HOSP_PROPS[t]?.read;
 const P_W = [214, 212, 204], P_STEEL = [168, 170, 170], P_DK = [36, 36, 38], P_BLD = [92, 24, 20];
-function hospProp(type, seed, cond, v) { const r = k => h3(seed, k, 37); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const look = (n) => v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   switch (type) {
     case 'curtain': { const lk = look(3), F = [[150, 176, 170], [176, 166, 140], [140, 158, 180]][Math.floor(r(1) * 3)], b = [[0, 37, 1, 15, 37, 2, P_STEEL], [0, 38, 1, 0, 38, 2, P_STEEL], [15, 38, 1, 15, 38, 2, P_STEEL]];
@@ -771,5 +892,84 @@ function hospProp(type, seed, cond, v) { const r = k => h3(seed, k, 37); const b
     case 'roomplate': return bm(5, 3, 2, [[0, 0, 0, 4, 2, 0, [40, 70, 110]], [1, 1, 1, 1, 1, 1, P_W], [3, 1, 1, 3, 1, 1, P_W], [2, 2, 1, 2, 2, 1, P_W]], { rust: 0 });
     case 'pcmonitor': return bm(8, 8, 5, [[2, 0, 1, 5, 0, 3, P_DK], [3, 1, 2, 4, 2, 2, P_DK], [0, 2, 1, 7, 7, 3, [196, 190, 176]], [1, 3, 4, 6, 6, 4, [20, 24, 26]], [0, 2, 0, 7, 7, 0, mul([196, 190, 176], .9)]], { rust: 0 });
     case 'keyboard': { const b = [[0, 0, 0, 7, 0, 2, [190, 184, 170]]]; for (let x = 0; x < 8; x += 2) for (let z = 0; z < 3; z++) if (r(x * 3 + z) < .85) b.push([x, 1, z, x, 1, z, [150, 146, 136]]); return bm(8, 2, 3, b, { rust: 0 }); }
+    case 'papers': { const PAP = [[226, 222, 206], [214, 208, 186], [200, 214, 222], [230, 220, 160]], b = [];
+      for (let i = 0; i < 9; i++) { const x = Math.floor(r(i) * 10), z = Math.floor(r(i + 20) * 9), w = 3 + Math.floor(r(i + 3) * 2), d = 4 + Math.floor(r(i + 5) * 2), c = PAP[i % 4]; b.push([x, 0, z, x + w - 1, 0, z + d - 1, c]); if (r(i + 40) < .5) b.push([x + 1, 0, z + 1, x + w - 2, 0, z + 1, [70, 66, 60]]); }
+      b.push([3, 0, 4, 7, 1, 9, [176, 168, 150]], [3, 1, 4, 7, 1, 4, [120, 112, 96]], [4, 2, 5, 6, 2, 8, [226, 222, 206]]); if (r(60) < .5) b.push([8, 0, 2, 10, 0, 3, P_BLD]); return bm(14, 3, 14, b, { rust: 0, dirtY: 1 }); }
+    case 'medwaste': { const b = []; for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 9), z = Math.floor(r(i + 9) * 9); b.push([x, 0, z, x + 2, 0, z + 2, [226, 222, 210]], [x + 1, 1, z, x + 1, 1, z + 1, [214, 210, 196]]); if (r(i + 30) < .6) b.push([x, 0, z + 1, x + 1, 0, z + 1, i % 2 ? P_BLD : [120, 46, 32]]); }
+      for (let i = 0; i < 3; i++) { const x = 1 + Math.floor(r(i + 50) * 8), z = 1 + Math.floor(r(i + 60) * 8); b.push([x, 0, z, x + 3, 0, z, [214, 220, 224], 1], [x + 4, 0, z, x + 5, 0, z, P_STEEL], [x - 1, 0, z, x - 1, 0, z, [230, 150, 40]]); }
+      b.push([10, 0, 9, 12, 2, 11, [230, 230, 226]], [10, 3, 9, 12, 3, 11, [60, 120, 200]]); return bm(14, 4, 13, b, { rust: 0, dirtY: 1 }); }
+    case 'pillspill': { const BOT = [[200, 130, 50], [210, 140, 60], [226, 222, 214]], b = [];
+      for (let i = 0; i < 3; i++) { const x = 1 + i * 4, z = 2 + Math.floor(r(i) * 4), c = BOT[i % 3]; if (i === 1) b.push([x, 0, z, x + 1, 3, z + 1, c, 1], [x, 4, z, x + 1, 4, z + 1, P_W]); else b.push([x, 0, z, x + 3, 1, z + 1, c, 1], [x + 4, 0, z, x + 4, 1, z + 1, P_W]); }
+      for (let i = 0; i < 14; i++) { const x = Math.floor(r(i + 20) * 14), z = Math.floor(r(i + 40) * 10); b.push([x, 0, z, x, 0, z, [[236, 232, 222], [220, 120, 110], [120, 170, 220]][i % 3]]); } return bm(14, 5, 10, b, { rust: 0 }); }
+    case 'biobin': { const lk = look(3), RED = [176, 40, 34], b = [[0, 0, 0, 9, 13, 9, RED], [1, 1, 1, 8, 13, 8, null], [1, 1, 1, 8, 1, 8, mul(RED, .6)], [3, 7, 10, 6, 10, 10, [230, 200, 60]], [4, 8, 10, 5, 9, 10, P_DK], [-1, 0, 2, -1, 1, 7, P_DK], [10, 0, 2, 10, 1, 7, P_DK], [2, 0, 10, 7, 0, 11, P_DK]];
+      if (lk === 0) b.push([0, 14, 0, 9, 14, 9, mul(RED, .9)], [3, 15, 8, 6, 15, 9, mul(RED, .7)]); else b.push([0, 14, -1, 9, 22, -1, mul(RED, .9)], [2, 12, 2, 7, 13, 7, [200, 60, 50]], [3, 13, 3, 4, 14, 4, [226, 222, 210]]);
+      const m = bm(12, 23, 12, b, { rust: .1, dirtY: 4 }); if (lk === 2) { const g = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.set(.4, 10 / 32, 0); g.add(m); return g; } return m; }
+    case 'sharps': return bm(7, 8, 5, [[0, 0, 0, 6, 1, 4, [80, 80, 84]], [0, 2, 0, 6, 7, 4, [196, 40, 34]], [1, 7, 1, 5, 7, 3, [230, 220, 200]], [2, 7, 2, 4, 7, 2, P_DK], [1, 3, 5, 5, 5, 5, [230, 200, 60]], [2, 4, 5, 2, 4, 5, P_DK], [4, 8, 2, 4, 8, 2, [214, 220, 224], 1]], { rust: 0 });
+    case 'wastebin': { const C = [[196, 192, 182], [150, 160, 156], [176, 160, 120]][Math.floor(r(1) * 3)]; const b = [[0, 0, 0, 7, 11, 7, C], [1, 1, 1, 6, 11, 6, null], [0, 12, 0, 7, 12, 7, mul(C, .92)], [2, 0, 8, 5, 0, 9, P_DK], [7, 12, 2, 7, 12, 5, P_DK]];
+      if (r(2) < .5) b.push([1, 12, 1, 6, 13, 6, [50, 50, 54]], [2, 13, 2, 3, 14, 3, [226, 222, 210]]); return bm(8, 15, 10, b, { rust: .2 }); }
+    case 'wastebag': { const b = []; for (const [cx, cz, h, k] of [[4, 4, 7, 0], [11, 5, 5, 1], [7, 10, 4, 2]]) { const R = k === 2 ? 3 : 4; for (let y = 0; y < h; y++) { const rr = y > h - 3 ? R - (y - (h - 3)) - 1 : R; b.push([cx - rr, y, cz - rr, cx + rr, y, cz + rr, mul([186, 40, 36], .85 + r(k * 9 + y) * .2)]); }
+        b.push([cx, h, cz, cx, h + 1, cz, [150, 30, 30]]); if (k === 0) b.push([cx - 2, 3, cz + R, cx + 1, 4, cz + R, [20, 20, 20]]); } return bm(16, 9, 15, b, { rust: 0, dirtY: 1 }); }
+    case 'gowns': { const C = [[150, 176, 170], [214, 212, 204], [140, 158, 180]], b = []; for (let i = 0; i < 4; i++) { const x = Math.floor(r(i) * 8), z = Math.floor(r(i + 10) * 8), c = C[i % 3]; b.push([x, 0, z, x + 6, 0, z + 5, c], [x + 1, 1, z + 1, x + 4, 1, z + 3, mul(c, .9)]); if (i === 0) for (let k = 0; k < 4; k++) b.push([x + k * 2, 1, z, x + k * 2, 1, z, [90, 110, 150]]); }
+      if (r(20) < .6) b.push([5, 1, 5, 8, 1, 7, P_BLD]); return bm(15, 3, 14, b, { rust: 0, dirtY: 1 }); }
+    case 'ivbag': { const b = [[0, 0, 0, 4, 0, 6, [210, 224, 228], 1], [1, 1, 1, 3, 1, 5, [200, 216, 220], 1], [2, 0, 7, 2, 0, 8, P_W], [5, 0, 2, 8, 0, 3, [190, 214, 224], 1]];
+      for (let i = 0; i < 12; i++) b.push([2 + Math.round(Math.sin(i * .6) * 3) + (i > 6 ? 4 : 0), 0, 8 + i, 2 + Math.round(Math.sin(i * .6) * 3) + (i > 6 ? 4 : 0), 0, 8 + i, [214, 222, 226]]); b.push([6, 0, 19, 7, 0, 20, [60, 120, 200]]); return bm(12, 2, 21, b, { rust: 0 }); }
+    case 'sheetbody': { const lk = look(3), SH = [222, 218, 206], b = []; // lying along z, head at +z; 12 wide, 30 long
+      const prof = z => z > 25 ? (z > 28 ? 2 : 4) : z > 23 ? 2.5 : z > 15 ? 5 : z > 9 ? 4.5 : 3.6, half = z => z > 25 ? 3 : z > 23 ? 2.5 : z > 15 ? 5 : z > 9 ? 4.5 : 4;
+      for (let z = 0; z < 31; z++) { const h = Math.round(prof(z)), hw = Math.round(half(z)); for (let x = 6 - hw - 1; x <= 6 + hw; x++) { const edge = x === 6 - hw - 1 || x === 6 + hw; b.push([x, 0, z, x, edge ? 1 : h - (Math.abs(x - 6) > hw - 2 ? 1 : 0), z, mul(SH, .9 + r(x * 31 + z) * .1)]); } if (z < 9) b.push([3, 0, z, 3, 2, z, mul(SH, .82)], [8, 0, z, 8, 2, z, mul(SH, .82)]); }
+      b.push([0, 0, 0, 0, 0, 30, mul(SH, .85)], [12, 0, 0, 12, 0, 30, mul(SH, .85)], [5, 3, 0, 5, 4, 1, mul(SH, .95)], [7, 3, 0, 7, 4, 1, mul(SH, .95)]);
+      if (lk >= 1) b.push([4, 5, 14, 8, 5, 19, P_BLD], [3, 4, 16, 3, 4, 18, P_BLD], [5, 4, 26, 7, 4, 27, mul(P_BLD, .8)], [10, 1, 13, 12, 1, 15, P_BLD]);
+      if (lk === 2) { b.push([1, 0, 23, 11, 5, 30, null]); for (let z = 23; z < 31; z++) b.push([1, 0, z, 11, 1, z, mul(SH, .9)]); b.push([4, 0, 25, 8, 4, 30, [126, 128, 112]], [5, 3, 27, 5, 3, 27, [30, 26, 24]], [7, 3, 27, 7, 3, 27, [30, 26, 24]], [5, 1, 30, 7, 2, 30, [90, 84, 70]], [4, 2, 21, 8, 3, 22, [214, 212, 204]], [4, 3, 22, 8, 4, 22, [126, 128, 112]]); }
+      return bm(13, 6, 31, b, { rust: 0, dirtY: 2 }); }
+    case 'fountain': return bm(10, 12, 9, [[1, 0, 0, 8, 7, 2, [176, 178, 176]], [0, 8, 0, 9, 10, 8, P_STEEL], [1, 10, 1, 8, 10, 7, null], [1, 9, 1, 8, 9, 7, [130, 132, 130]], [4, 9, 3, 5, 9, 4, [60, 60, 60]], [4, 10, 2, 4, 11, 2, H_CHR], [9, 9, 3, 9, 10, 5, [190, 190, 186]], [2, 3, 3, 7, 3, 3, [120, 122, 120]], [3, 8, 7, 6, 8, 8, [120, 100, 70]]], { rust: .4 });
+    case 'ttags': { const C = [[30, 30, 30], [190, 40, 34], [220, 190, 50], [60, 140, 70]], b = []; for (let i = 0; i < 4; i++) { const x = Math.floor(r(i) * 8), z = Math.floor(r(i + 5) * 6); b.push([x, 0, z, x + 2, 0, z + 3, [226, 220, 200]], [x, 0, z + 3, x + 2, 0, z + 4, C[i]], [x + 1, 0, z - 1, x + 1, 0, z - 1, [200, 190, 160]]); } return bm(11, 1, 11, b, { rust: 0 }); }
+    case 'qtape': { const Y = [222, 190, 40], K = [30, 28, 26], b = []; for (let y = 0; y < 32; y++) { const xa = Math.round(y / 2), xb = 15 - xa; for (const x of [xa, xb]) b.push([x, y, 0, x, y, 0, (y >> 2) % 2 ? K : Y]); }
+      for (let x = 0; x < 16; x++) b.push([x, 18, 0, x, 18, 0, (x >> 1) % 2 ? K : Y]); for (let y = 0; y < 5; y++) b.push([15, 17 - y, 0, 15, 17 - y, 0, Y]); return bm(16, 32, 1, b, { rust: 0, dirtY: 0 }); }
+    case 'instrtray': { const b = [[0, 0, 0, 9, 0, 1, H_CHR], [0, 0, 0, 1, 0, 9, H_CHR], [0, 0, 8, 9, 0, 9, H_CHR], [1, 1, 1, 1, 15, 1, H_CHR], [0, 16, 0, 11, 16, 8, P_STEEL], [0, 17, 0, 11, 17, 0, P_STEEL], [0, 17, 8, 11, 17, 8, P_STEEL], [11, 17, 0, 11, 17, 8, P_STEEL], [0, 17, 0, 0, 17, 8, P_STEEL]];
+      b.push([2, 17, 2, 6, 17, 2, H_CHR], [2, 17, 3, 3, 17, 3, [60, 60, 62]], [2, 17, 5, 7, 17, 5, H_CHR], [8, 17, 5, 8, 17, 6, H_CHR], [3, 17, 6, 8, 17, 7, [230, 228, 220]], [8, 17, 2, 10, 17, 3, [214, 216, 218]]); // scalpel, forceps, clamp, gauze, kidney dish
+      if (r(1) < .6) b.push([4, 17, 6, 6, 17, 7, P_BLD], [9, 16, 4, 9, 13, 4, P_BLD]); return bm(12, 18, 10, b, { rust: .2 }); }
+    case 'gloveboxes': { const b = [[0, 0, 0, 7, 3, 3, [232, 232, 228]], [0, 1, 4, 7, 2, 4, [70, 110, 190]], [2, 3, 1, 4, 3, 2, [120, 160, 220]], [9, 0, 0, 15, 3, 3, [232, 232, 228]], [9, 1, 4, 15, 2, 4, [90, 150, 170]], [11, 3, 1, 13, 4, 2, [130, 200, 210]]];
+      b.push([1, 0, 5, 3, 0, 6, [120, 160, 220]], [5, 0, 6, 6, 0, 8, [120, 160, 220]], [10, 0, 6, 13, 0, 7, [180, 220, 226]]); return bm(16, 5, 9, b, { rust: 0 }); }
+    case 'bodybag': { const lk = look(3), BG = r(1) < .7 ? [36, 38, 40] : [210, 210, 204], b = []; // head toward +z
+      const prof = z => z > 26 ? 2 : z > 24 ? 3 : z > 16 ? 4 : z > 9 ? 4 : 3, half = z => z > 25 ? 3 : z > 23 ? 3 : z > 16 ? 5 : z > 9 ? 4 : 4;
+      for (let z = 0; z < 30; z++) { const h = prof(z), hw = half(z); b.push([5 - hw, 0, z, 6 + hw, 0, z, mul(BG, .9)], [6 - hw, 1, z, 5 + hw, h - 1, z, mul(BG, .96 + r(z) * .06)], [7 - hw, h, z, 4 + hw, h, z, BG]); }
+      for (let z = 1; z < 29; z++) b.push([5, prof(z) + (z > 16 && z < 24 ? 0 : 0), z, 5, prof(z), z, [110, 112, 116]]); b.push([5, 3, 29, 5, 4, 29, [150, 150, 150]], [4, 1, -0, 6, 2, 0, [214, 196, 140]]); // zip, pull, toe tag
+      if (lk === 1) { b.push([2, 1, 22, 9, 4, 29, null]); for (let z = 22; z < 30; z++) b.push([2, 1, z, 2, 2, z, BG], [9, 1, z, 9, 2, z, BG]); b.push([3, 1, 24, 8, 3, 29, [120, 124, 108]], [4, 3, 26, 4, 3, 26, [30, 26, 24]], [6, 3, 26, 6, 3, 26, [30, 26, 24]], [3, 1, 21, 8, 2, 23, BG]); }
+      if (lk === 2) b.push([1, 0, 10, 4, 1, 16, P_BLD], [3, 4, 12, 7, 4, 17, mul(P_BLD, .8)], [8, 0, 8, 11, 0, 12, P_BLD]);
+      return bm(12, 6, 30, b, { rust: 0, dirtY: 1 }); }
+    case 'pchart': return bm(6, 1, 8, [[0, 0, 0, 5, 0, 7, [120, 96, 64]], [1, 1, 1, 4, 1, 7, [232, 228, 214]], [2, 1, 6, 3, 1, 7, H_CHR], [1, 1, 4, 3, 1, 4, [60, 60, 70]], [1, 1, 2, 4, 1, 2, [60, 60, 70]]], { rust: 0 });
     case 'deskphone': return bm(5, 3, 5, [[0, 0, 0, 4, 1, 4, [40, 40, 42]], [0, 2, 0, 4, 2, 1, [40, 40, 42]], [1, 1, 2, 3, 1, 4, [70, 70, 72]], [4, 0, 2, 4, 0, 2, [30, 30, 30]]], { rust: 0 });
   } }
+
+// ---- hospital signs: a voxel plate with a painted canvas face. Text can be changed per sign (o.text), else the look's text ----
+const SIGN_TEX = new Map();
+function signTex(key, w, h, seed, cond, draw) { const k = key + '|' + seed % 7 + '|' + cond; if (SIGN_TEX.has(k)) return SIGN_TEX.get(k);
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d'); draw(c, w, h); const R2 = i => h3(seed, i, 53);
+  // wear: grime from the top edge, scratches, flecks of missing paint, rust runs from the screws
+  const gr = c.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, `rgba(60,50,36,${.12 + cond * .05})`); gr.addColorStop(.5, 'rgba(60,50,36,0)'); gr.addColorStop(1, `rgba(40,34,26,${.08 + cond * .04})`); c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40 + cond * 50; i++) { c.fillStyle = R2(i) < .5 ? `rgba(30,26,22,${.15 + R2(i + 500) * .3})` : `rgba(230,226,214,${.1 + R2(i + 900) * .25})`; c.fillRect(R2(i + 100) * w, R2(i + 200) * h, 1 + R2(i + 300) * 3, 1 + R2(i + 400) * 2); }
+  c.strokeStyle = 'rgba(220,214,200,.25)'; c.lineWidth = 1; for (let i = 0; i < 3 + cond; i++) { const x = R2(i + 600) * w, y = R2(i + 700) * h; c.beginPath(); c.moveTo(x, y); c.lineTo(x + (R2(i + 800) - .5) * 60, y + (R2(i + 850) - .5) * 14); c.stroke(); }
+  for (const [sx, sy] of [[6, 6], [w - 6, 6]]) { const g2 = c.createLinearGradient(0, sy, 0, sy + h * .5); g2.addColorStop(0, `rgba(130,62,24,${.2 + cond * .12})`); g2.addColorStop(1, 'rgba(130,62,24,0)'); c.fillStyle = g2; c.fillRect(sx - 1.5, sy, 3, h * .5); c.fillStyle = '#6a6a66'; c.beginPath(); c.arc(sx, sy, 2.5, 0, 6.28); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; SIGN_TEX.set(k, t); return t; }
+const fitText = (c, txt, max, px, weight = 700) => { let s = px; do { c.font = `${weight} ${s}px Oswald, Impact, sans-serif`; s -= 2; } while (c.measureText(txt).width > max && s > 8); };
+const arrow = (c, x, y, s, dir) => { c.beginPath(); c.moveTo(x - dir * s * .6, y - s * .18); c.lineTo(x, y - s * .18); c.lineTo(x, y - s * .5); c.lineTo(x + dir * s * .6, y); c.lineTo(x, y + s * .5); c.lineTo(x, y + s * .18); c.lineTo(x - dir * s * .6, y + s * .18); c.closePath(); c.fill(); };
+function hospSign(type, seed, cond, v, tx) { const M = HOSP_PROPS[type], n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
+  let pw, ph, tex, plate = [40, 66, 104];
+  if (type === 'deptsign') { pw = 24; ph = 6; tex = signTex('d' + text, 384, 96, seed, cond, (c, w, h) => { c.fillStyle = '#284a76'; c.fillRect(0, 0, w, h); c.strokeStyle = '#e8ecef'; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12);
+      let t = text.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); }
+      c.fillStyle = '#eef0f0'; c.textAlign = 'center'; c.textBaseline = 'middle'; fitText(c, t, w - 40 - (L + Rr) * 60, 50); c.fillText(t, w / 2 + (L - Rr) * 28, h / 2 + 2); if (L) arrow(c, 40, h / 2, 40, -1); if (Rr) arrow(c, w - 40, h / 2, 40, 1); }); }
+  else if (type === 'hazsign') { pw = 10; ph = 13; plate = [150, 150, 146]; tex = signTex('h' + li, 160, 208, seed, cond, (c, w, h) => { const K = M.looks[li]; c.textAlign = 'center'; c.textBaseline = 'middle';
+      const tre = (x, y, s, col) => { c.fillStyle = col; for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.571; c.beginPath(); c.arc(x + Math.cos(a) * s * .42, y + Math.sin(a) * s * .42, s * .32, 0, 6.28); c.fill(); } c.fillStyle = '#e6c22c'; c.beginPath(); c.arc(x, y, s * .2, 0, 6.28); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(x, y, s * .1, 0, 6.28); c.fill(); };
+      if (K === 'Biohazard' || K === 'Radiation') { c.fillStyle = '#e6c22c'; c.fillRect(0, 0, w, h); c.fillStyle = '#161412'; c.fillRect(0, 0, w, 10); c.fillRect(0, h - 10, w, 10);
+        if (K === 'Radiation') { c.beginPath(); c.arc(w / 2, 84, 10, 0, 6.28); c.fill(); for (let i = 0; i < 3; i++) { const a = i * 2.094 - 1.571; c.beginPath(); c.moveTo(w / 2, 84); c.arc(w / 2, 84, 52, a - .5, a + .5); c.closePath(); c.fill(); } c.fillStyle = '#e6c22c'; c.beginPath(); c.arc(w / 2, 84, 16, 0, 6.28); c.fill(); c.fillStyle = '#161412'; c.beginPath(); c.arc(w / 2, 84, 10, 0, 6.28); c.fill(); }
+        else tre(w / 2, 82, 92, '#161412'); c.fillStyle = '#161412'; fitText(c, K.toUpperCase(), w - 20, 30); c.fillText(K.toUpperCase(), w / 2, 160); c.font = '600 13px Oswald, sans-serif'; c.fillText(K === 'Radiation' ? 'X-RAY IN USE' : 'INFECTIOUS WASTE', w / 2, 186); }
+      else if (K === 'Do not enter') { c.fillStyle = '#ece8de'; c.fillRect(0, 0, w, h); c.fillStyle = '#b4261e'; c.beginPath(); c.arc(w / 2, 82, 62, 0, 6.28); c.fill(); c.fillStyle = '#ece8de'; c.fillRect(w / 2 - 46, 72, 92, 20); c.fillStyle = '#161412'; fitText(c, 'DO NOT ENTER', w - 20, 28); c.fillText('DO NOT ENTER', w / 2, 172); }
+      else { const red = K !== 'Oxygen in use'; c.fillStyle = '#ece8de'; c.fillRect(0, 0, w, h); c.fillStyle = red ? '#b4261e' : '#2a5a9a'; c.fillRect(0, 0, w, 56); c.fillStyle = '#f4f0e6'; const head = K === 'Quarantine' ? 'QUARANTINE' : K === 'Staff only' ? 'NOTICE' : 'CAUTION'; fitText(c, head, w - 16, 34); c.fillText(head, w / 2, 30);
+        c.fillStyle = '#1c1a18'; const lines = K === 'Quarantine' ? ['DO NOT ENTER', 'INFECTED', 'PATIENTS', 'ORDER 7-12'] : K === 'Staff only' ? ['AUTHORISED', 'STAFF', 'ONLY'] : ['OXYGEN', 'IN USE', 'NO SMOKING', 'NO OPEN FLAME']; lines.forEach((l, i) => { fitText(c, l, w - 20, 26); c.fillText(l, w / 2, 82 + i * 32); }); } }); }
+  else { pw = 16; ph = 20; plate = [92, 70, 48]; tex = signTex('r' + text, 256, 320, seed, cond, (c, w, h) => { c.fillStyle = '#1c1c1e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#6a5038'; c.lineWidth = 10; c.strokeRect(5, 5, w - 10, h - 10);
+      c.fillStyle = '#e8e4da'; c.textAlign = 'center'; fitText(c, 'FLOOR DIRECTORY', w - 40, 26); c.fillText('FLOOR DIRECTORY', w / 2, 40); c.fillRect(24, 50, w - 48, 2);
+      const lines = text.split(/\||\n/).slice(0, 14); c.textAlign = 'left'; lines.forEach((l, i) => { const head = l === l.toUpperCase() && !/\d/.test(l); c.fillStyle = head ? '#e0b84c' : '#e8e4da'; c.font = `${head ? 700 : 500} ${head ? 17 : 16}px Oswald, sans-serif`;
+        const parts = l.split(/\s{2,}/); c.fillText(parts[0], head ? 24 : 34, 76 + i * 17.5); if (parts[1]) { c.textAlign = 'right'; c.fillText(parts[1], w - 26, 76 + i * 17.5); c.textAlign = 'left'; } });
+      c.fillStyle = '#c8322a'; c.beginPath(); c.arc(40, h - 26, 7, 0, 6.28); c.fill(); c.fillStyle = '#e8e4da'; c.font = '600 14px Oswald, sans-serif'; c.fillText('YOU ARE HERE', 54, h - 21); }); }
+  const g = new THREE.Group(); const back = boxModel(pw + 2, ph + 2, 1, [[0, 0, 0, pw + 1, ph + 1, 0, plate]], seed, { rust: .4, cond }); g.add(back);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7, metalness: .1 })); face.position.set(0, (ph + 2) / 32, 1 / 32 + .003); face.receiveShadow = true; g.add(face);
+  if (cond >= 3) face.rotation.z = (h3(seed, 60, 37) - .5) * .12; return g; }
