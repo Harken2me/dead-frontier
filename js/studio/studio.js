@@ -339,7 +339,7 @@ const doorIcons = new Map();
 function doorIcon(st) { if (!doorIcons.has(st)) { let u = ''; try { const m = doorModel(st, 7, 1, 0, false); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} doorIcons.set(st, u); } return doorIcons.get(st); }
 export const HOSP = { furniture: Wd.HOSP_FURN, decor: [], lights: [], decals: [], items: [] };
 HOSP.items = ['painkillers', 'antibiotics', 'syringe', 'saline', 'splint', 'gloves', 'scalpel', 'bandage', 'medkit'].map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); // filled by the hospital pack files as pieces are added
-const HOSP_LIGHTS = ['panel', 'tube', 'surgical', 'pendant', 'sconce', 'emergency', 'exit', 'beacon', 'bulb', 'worklight'], lightIcons = new Map();
+const HOSP_LIGHTS = ['panel', 'tube', 'downlight', 'surgical', 'pendant', 'sconce', 'emergency', 'exit', 'beacon', 'flood', 'parklamp', 'bulb', 'worklight'], lightIcons = new Map();
 const lightIcon = k => { if (!lightIcons.has(k)) { let u = ''; try { const g = lightModel(k, 11, 1); u = renderIcon(g, 64).toDataURL(); } catch (_) {} lightIcons.set(k, u); } return lightIcons.get(k); };
 // preset documents for the hospital: each starts with its own text, which can be changed when placed
 const DOCS = [{ label: 'Blank note', model: 'letter', title: 'Note', text: '' },

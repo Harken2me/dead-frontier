@@ -159,7 +159,7 @@ export function carModel(kind, seed) {
 const DPAINT = [[84, 102, 84], [126, 58, 46], [170, 164, 148], [68, 82, 100], [96, 72, 52], [64, 92, 96]];
 // hospital doors: ward (veneer, narrow vision panel, kick plate, lever), fire (steel, wired glass, push bar, closer arm),
 // swing (one leaf of a pair of ward double doors: tall kick plates, push plates, big vision panel), stall (restroom partition door)
-export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door', slide: 'Sliding glass doors' };
+export const HOSP_DOORS = { ward: 'Ward door', fire: 'Fire door', swing: 'Double swing doors', stall: 'Restroom stall door', slide: 'Sliding glass doors', steel: 'Rusty steel service door' };
 function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k => h3(seed, k, 3), outX = outSign > 0 ? 5 : 0, inX = outSign > 0 ? 0 : 5, outLeaf = outSign > 0 ? 4 : 1, inLeaf = outSign > 0 ? 1 : 4;
   const VENEER = [[172, 132, 88], [150, 112, 74], [184, 160, 120]][Math.floor(r(1) * 3)], FIRE = [[118, 52, 42], [112, 120, 112], [84, 98, 112]][Math.floor(r(1) * 3)], LAM = [190, 180, 158], SS = [176, 178, 176];
   const bloody = r(6) < .35, hx = 3 + r(7) * 8, hy = 12 + r(8) * 8;
@@ -174,6 +174,8 @@ function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k 
       if (style === 'swing' && y >= 14 && y <= 18 && z >= 10 && z <= 12) return SS; if (style === 'stall' && inn && y === 16 && z >= 11 && z <= 13) return [150, 150, 150];
       if (style === 'ward' && out && num && y >= 27 && y <= 28 && z >= 6 && z <= 9) return [40, 70, 110];
       if (style === 'fire' && out && y === 27 && z >= 5 && z <= 10) return [214, 210, 200];
+      if (style === 'steel' && y === 15 && z >= 11 && z <= 13) return [60, 58, 54]; if (style === 'steel' && y >= 14 && y <= 16 && z === 13) return [60, 58, 54];
+      if (style === 'steel' && out && y >= 23 && y <= 26 && z >= 4 && z <= 11) return y === 23 || y === 26 || z === 4 || z === 11 ? [150, 30, 26] : (h3(x, y, z, seed + 3) < .3 ? [150, 30, 26] : [214, 206, 186]); // faded warning plate
       return null; }
     if (style === 'stall' && (x === 1 || x === 4)) return null; // thin laminate partition door
     if (style === 'slide') { // automatic entrance leaf: anodised frame, full glass, push rail, red EMERGENCY band; power's out, so it is pushed open by hand
@@ -190,6 +192,7 @@ function hospDoor(style, seed, outSign, num, boarded) { const S = 1 / 16, r = k 
     if (winF && (x === outLeaf || x === inLeaf)) return [150, 152, 148];
     const kick = (style === 'ward' && y <= 6) || (style === 'swing' && y <= 10); if (kick && (x === outLeaf || x === inLeaf)) return weather(SS, x, y, z, seed, { rust: .1, dirtY: 5 });
     if (style === 'swing' && y >= 13 && y <= 19 && z >= 9 && z <= 13 && (x === outLeaf || x === inLeaf)) return [184, 186, 184];
+    if (style === 'steel') { const P0 = [96, 108, 100], rib = y % 8 === 0 && !edge; let c = weather(edge || rib ? mul(P0, .8) : P0, x, y, z, seed, { rust: 1.6, dirtY: 8 }); const f = h3(Math.floor(z / 2), Math.floor(y / 2), x, seed + 5); if (f < .28) c = mix([112, 64, 36], [84, 48, 30], f * 3); return c; } // flaking paint over rust
     const base = style === 'fire' ? FIRE : style === 'stall' ? LAM : VENEER; let c = weather(edge ? mul(base, .82) : base, x, y, z, seed, { rust: style === 'fire' ? .4 : 0, dirtY: 6 });
     if (style !== 'fire' && style !== 'stall' && (x === outLeaf || x === inLeaf) && !edge) c = mul(c, .96 + Math.sin(y * 1.7 + z * .3) * .04); // veneer grain
     if (bloody && x === outLeaf && Math.abs(z - hx) < 2.2 && Math.abs(y - hy) < 2.8 && h3(x, y, z, seed + 8) < .65) return [86, 24, 20];
@@ -600,7 +603,10 @@ export const LIGHT_KINDS = {
   worklight: { name: 'Work light', mount: 'floor', color: 0xffe2a8, lamp: [255, 240, 200], power: 8, range: 10 },
   surgical: { name: 'Surgical lamp', mount: 'ceil', color: 0xf2f6ff, lamp: [246, 250, 255], power: 9, range: 7 },
   sconce: { name: 'Wall sconce', mount: 'wall', color: 0xffcf8a, lamp: [255, 226, 176], power: 3.5, range: 6 },
-  pendant: { name: 'Hanging lantern', mount: 'ceil', color: 0xffd08e, lamp: [255, 228, 180], power: 6, range: 9 } };
+  pendant: { name: 'Hanging lantern', mount: 'ceil', color: 0xffd08e, lamp: [255, 228, 180], power: 6, range: 9 },
+  downlight: { name: 'Recessed downlight', mount: 'ceil', color: 0xffe4b8, lamp: [255, 238, 206], power: 3.5, range: 6 },
+  flood: { name: 'Wall floodlight', mount: 'wall', color: 0xfff0d0, lamp: [255, 246, 222], power: 9, range: 14 },
+  parklamp: { name: 'Car park lamp post', mount: 'floor', color: 0xffd9a0, lamp: [255, 232, 190], power: 10, range: 16, top: 4.4 } };
 export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41), K = LIGHT_KINDS[kind] || LIGHT_KINDS.panel, L = K.lamp;
   // condition 0-1 clean (repaired), 2 worn, 3 damaged (cracked lenses, missing pieces, still works), 4 wrecked (dead: no glow, no light)
   const dead = cond >= 4, HOLE = [52, 50, 46], dmg = b => { if (cond < 3) return b; const out = []; let k = 300;
@@ -663,6 +669,17 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
     for (const [x, z] of [[0, 0], [7, 0], [0, 7], [7, 7]]) b.push([x, 0, z, x, 7, z, BZ]); for (const y of [3]) b.push([0, y, 0, 7, y, 0, BZ], [0, y, 7, 7, y, 7, BZ], [0, y, 0, 0, y, 7, BZ], [7, y, 0, 7, y, 7, BZ]);
     if (cond >= 3 && r(3) < .5) b.push([1, 1, 0, 3, 3, 0, null]); if (dead) { b.push([1, 1, 0, 6, 6, 0, null], [0, 1, 1, 0, 6, 6, null], [5, 8, 3, 5, drop + 7, 3, null], [5, 8, 3, 5, 10, 3, CH]); }
     m = bm(8, drop + 9, 8, b); m.position.y = -(drop + 9) / 16; if (dead) { const piv = new THREE.Group(); m.position.set(1.5 / 16, -(drop + 9) / 16, .5 / 16); piv.position.set(-1.5 / 16, 0, -.5 / 16); piv.add(m); piv.rotation.z = .28 + r(8) * .14; g.add(piv); m = null; } else if (cond >= 3 && r(2) < .4) { m.rotation.z = .12; } if (m) g.add(m); }
+  else if (kind === 'downlight') { // recessed can: a trim ring flush with the ceiling, a frosted lens; wrecked = lens and can gone, a black hole with a wire
+    const b = [[0, 0, 0, 5, 0, 5, WS], [1, 0, 1, 4, 0, 4, L, 2], [0, 0, 0, 0, 0, 0, null], [5, 0, 0, 5, 0, 0, null], [0, 0, 5, 0, 0, 5, null], [5, 0, 5, 5, 0, 5, null]];
+    if (dead) b.push([1, 0, 1, 4, 0, 4, [22, 20, 18]]); m = bm(6, 1, 6, b); m.position.y = -1 / 16 + .004; g.add(m); if (dead && r(3) < .6) g.add(wires(0, 0, 4 + Math.floor(r(4) * 5), 440)); }
+  else if (kind === 'flood') { // halogen floodlight on a wall bracket, tilted down: a finned black housing with a wide lens
+    const b = [[2, 0, 0, 5, 3, 0, DK], [3, 1, 1, 4, 2, 4, DK], [0, 0, 4, 7, 5, 7, [44, 44, 46]], [1, 1, 8, 6, 4, 8, L, 2], [0, 0, 8, 7, 0, 8, [44, 44, 46]], [0, 5, 8, 7, 5, 8, [44, 44, 46]], [0, 1, 8, 0, 4, 8, [44, 44, 46]], [7, 1, 8, 7, 4, 8, [44, 44, 46]]];
+    for (let y = 0; y <= 5; y += 2) b.push([0, y, 3, 7, y, 3, [36, 36, 38]]); if (dead) b.push([1, 1, 8, 6, 4, 8, null], [2, 2, 7, 5, 3, 7, [190, 186, 170]]);
+    m = bm(8, 6, 9, b); const piv = new THREE.Group(); piv.position.z = 4 / 16; m.position.y = -3 / 16; piv.add(m); piv.rotation.x = dead ? .9 : .45; piv.position.y = 0; g.add(piv); }
+  else if (kind === 'parklamp') { // car park lamp post: concrete footing, tall steel pole, a shoebox head on an arm; wrecked = head hanging, glass gone
+    const H2 = 72, POLE = [104, 106, 104], b = [[1, 0, 1, 6, 4, 6, [150, 146, 138]], [3, 5, 3, 4, H2, 4, POLE], [2, 5, 2, 5, 7, 5, POLE], [3, H2 - 1, 4, 4, H2, 14, POLE], [1, H2 - 2, 12, 6, H2 + 1, 20, [62, 64, 64]], [2, H2 - 2, 13, 5, H2 - 2, 19, L, 2], [3, 18, 4, 4, 23, 4, [76, 78, 78]]];
+    if (dead) b.push([2, H2 - 2, 13, 5, H2 - 2, 19, null]); m = bm(8, H2 + 2, 21, b); m.position.z = 6.5 / 16; if (dead) { const hd = boxModel(6, 4, 9, [[0, 0, 0, 5, 3, 8, [62, 64, 64]], [1, 0, 1, 4, 0, 7, [30, 30, 30]]], seed, { cond }); hd.position.set(0, (H2 - 8) / 16, 1.1); hd.rotation.x = 1.2; g.add(hd); b.splice(4, 2); m = bm(8, H2 + 2, 21, b); m.position.z = 6.5 / 16; }
+    g.add(m); }
   else { // worklight: tripod, mast and a caged halogen head
     const b = [[3, 0, 3, 4, 22, 4, [50, 50, 52]], [0, 0, 0, 1, 1, 1, DK], [7, 0, 0, 7, 1, 1, DK], [3, 0, 7, 4, 1, 7, DK], [1, 2, 1, 2, 4, 2, DK], [6, 2, 1, 6, 4, 2, DK], [3, 2, 5, 4, 4, 6, DK],
       [1, 22, 2, 6, 26, 5, [214, 170, 40]], [2, 23, 6, 5, 25, 6, L, 2], [1, 22, 6, 1, 26, 6, DK], [6, 22, 6, 6, 26, 6, DK], [1, 26, 6, 6, 26, 6, DK], [1, 22, 6, 6, 22, 6, DK]];

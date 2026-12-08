@@ -183,6 +183,20 @@ H.spandrel = () => { const n = vnoise(8); return img((x, y) => { if (x < 3 || x 
   const band = x - y * .55; let c = blend([58, 66, 74], [30, 36, 42], y / 64 * .8 + n[y * S + x] * .3); if (band > 6 && band < 9) c = shade(c, 1.35); return noisy(c, 5, r()); }); };
 // steel ladder: safety-yellow paint worn through to rust where hands and boots go
 H.ladder = () => img((x, y) => { const c = noisy([206, 164, 46], 14, r()); if (r() < .12 + (y > 40 ? .1 : 0)) return noisy([126, 70, 36], 18, r()); return (x + y) % 9 === 0 ? shade(c, .85) : c; });
+// rusty railing paint: old dark-red primer flaking to brown rust
+H.oldRail = () => { const n = vnoise(16); return img((x, y) => { const v = n[y * S + x]; if (v > .62) return noisy([112, 62, 36], 20, r()); if (v > .55) return noisy([84, 46, 28], 14, r()); return noisy([132, 44, 34], 14, v); }); };
+// steel bar grating: a square mesh with open holes (alpha), rust at the edges
+H.grate = () => { const n = vnoise(8); return img((x, y) => { const bar = x % 8 < 2 || y % 8 < 2, edge = x < 3 || y < 3 || x > 60 || y > 60; if (!bar && !edge) return [0, 0, 0, 0];
+  const c = noisy([92, 94, 92], 14, n[y * S + x]); return n[y * S + x] > .66 ? noisy([112, 66, 38], 16, r()) : (x % 8 === 0 || y % 8 === 0) ? shade(c, 1.2) : c; }); };
+// trench drain: floor tiles either side of a long slotted cast-iron grate (along x, or along z when turned)
+H.trench = (alongZ, base) => img((x, y) => { const u = alongZ ? x : y, v = alongZ ? y : x; if (u > 23 && u < 40) { if (u === 24 || u === 39) return [40, 38, 36]; const slot = v % 6 < 3 && u > 26 && u < 37; return slot ? [10, 10, 10] : noisy(r() < .2 ? [96, 62, 38] : [58, 56, 54], 10, r()); }
+  const c = base[y * S + x] !== undefined ? null : null; const i = (y * S + x) * 4; return [base[i], base[i + 1], base[i + 2]]; });
+// boarded-up window: weathered planks nailed across, gaps showing through
+H.boarded = () => { const n = vnoise(8); return img((x, y) => { const row = Math.floor(y / 13), gap = y % 13 > 10; if (gap && row % 2 === 0) return [0, 0, 0, 0]; const off = (row * 17) % 9, lean = Math.round((x - 32) * (row % 3 === 1 ? .06 : 0));
+  if (y % 13 + lean < 0 || x < 2 + off % 3 || x > 61 - off % 4) return [0, 0, 0, 0]; const grain = Math.sin(x * .35 + row * 7 + n[y * S + x] * 6); let c = blend([138, 116, 86], [96, 80, 60], (grain + 1) / 2 * .6 + n[y * S + x] * .4);
+  if ((x === 6 || x === 57) && y % 13 === 5) return [40, 38, 36]; if (y % 13 === 0 || y % 13 === 10) c = shade(c, .78); return noisy(c, 10, r()); }); };
+// yellow and black hazard stripes on concrete (helipad and loading edges)
+H.hazardYB = () => { const n = vnoise(8); return img((x, y) => { const yel = Math.floor((x + y) / 11) % 2 === 0, v = n[y * S + x]; if (v > .7) return noisy([120, 116, 108], 16, r()); return noisy(yel ? [206, 166, 40] : [34, 32, 30], 16, v); }); };
 // glass balcony railing: steel posts at the ends, a steel handrail, a shoe channel and clear glass with edge glints
 H.glassRail = () => img((x, y) => { if (y < 5) return noisy(y === 4 ? [104, 106, 106] : [150, 152, 150], 8, r()); if (x < 6 || x > 57) return noisy(x === 5 || x === 58 ? [104, 106, 106] : [146, 148, 146], 8, r()); if (y > 59) return noisy([86, 88, 90], 6, r());
   if (x < 8 || x > 55 || y < 7 || y > 57) return r() < .7 ? [176, 196, 200] : [0, 0, 0, 0]; const band = x - y * .7; if (band > 10 && band < 12.5) return r() < .4 ? [200, 214, 218] : [0, 0, 0, 0]; if (y > 50 && r() < .12) return [150, 142, 124]; return [0, 0, 0, 0]; });
@@ -213,7 +227,7 @@ export async function buildTextures(load) {
   add('dryGreen', H.drywall([164, 186, 166])); add('dryCream', H.drywall([204, 194, 166])); add('dryWhite', H.drywall([206, 204, 196])); add('wallTile', H.wallTile()); add('wainscot', H.wainscot([164, 186, 166]));
   add('extPanel', H.extPanel()); add('glassBlock', H.glassBlock()); add('column', H.column()); add('primer', H.primer()); add('duct', H.duct()); add('tbar', H.tbar());
   add('ceilBroken', H.ceilBroken(layers[names.ceilTile])); add('roofGravel', H.roofGravel()); add('metalWindow', H.metalWindow()); add('wiredGlass', H.wiredGlass()); add('wiredBroken', H.wiredGlass(true));
-  add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true));
+  add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('oldRail', H.oldRail()); add('grate', H.grate()); add('trenchX', H.trench(false, layers[names.smallTile])); add('trenchZ', H.trench(true, layers[names.smallTile])); add('boarded', H.boarded()); add('hazardYB', H.hazardYB()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true));
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;

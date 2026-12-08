@@ -4,12 +4,13 @@
 import * as Wd from '../world.js';
 const { DEF, B } = Wd;
 const full = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && DEF[v].solid && !DEF[v].shape; };
-const blocks = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && DEF[v].solid && DEF[v].shape !== 'slab' && DEF[v].shape !== 'stair' && DEF[v].shape !== 'ceil'; };
-const shapedFloor = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && (DEF[v].shape === 'slab' || DEF[v].shape === 'stair'); };
+const STAIRS = new Set(['stair']);
+const blocks = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && DEF[v].solid && DEF[v].shape !== 'slab' && !STAIRS.has(DEF[v].shape) && DEF[v].shape !== 'ceil'; };
+const shapedFloor = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && (DEF[v].shape === 'slab' || STAIRS.has(DEF[v].shape)); };
 const head = (x, y, z) => { const v = Wd.get(x, y, z); return v !== 0 && DEF[v].solid && DEF[v].shape !== 'ceil'; }; // a stair or slab at head height still blocks
 export const standable = (x, y, z) => Wd.inb(x, y, z) && !blocks(x, y, z) && !head(x, y + 1, z) && Wd.get(x, y, z) !== B.collide && (full(x, y - 1, z) || shapedFloor(x, y, z) || shapedFloor(x, y - 1, z));
 // a stair can only be walked along its run: returns the run axis or null for anything else
-const stairAxis = (x, y, z) => { const v = Wd.get(x, y, z); if (!v || DEF[v].shape !== 'stair') return null; const t = Wd.getState(x, y, z) & 3; return t % 2 ? 'x' : 'z'; };
+const stairAxis = (x, y, z) => { const v = Wd.get(x, y, z); if (!v || !STAIRS.has(DEF[v].shape)) return null; const t = Wd.getState(x, y, z) & 3; return t % 2 ? 'x' : 'z'; };
 const alongRun = (ax, dx) => ax === null || (ax === 'x' ? dx !== 0 : dx === 0);
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]], DYS = [0, 1, -1, -2, -3];
 // returns the cells to walk through (start excluded), or null when there is no way within reach

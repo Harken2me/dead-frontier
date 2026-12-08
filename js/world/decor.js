@@ -194,7 +194,7 @@ function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
   if (lightT <= 0) { lightT = .25; const on = LIT.filter(o => o.g && o.g.parent && !o.dead && (o.mode || 'on') !== 'off').map(o => [o, (o.x - cp.x) ** 2 + (o.y - cp.y) ** 2 + (o.z - cp.z) ** 2]).filter(a => a[1] < 900).sort((a, b) => a[1] - b[1]);
     POOL.forEach((l, i) => { l.userData.o = on[i] ? on[i][0] : null; }); }
   for (const l of POOL) { const o = l.userData.o; if (!o || !o.g) { l.intensity = 0; continue; } const K = LIGHT_KINDS[o.kind] || LIGHT_KINDS.panel;
-    const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? 1.5 : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
+    const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? (K.top || 1.5) : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
     l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
 
 export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
