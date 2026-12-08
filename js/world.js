@@ -103,11 +103,27 @@ DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
-export const vox = new Uint8Array(W * H * D);
-const ix = (x, y, z) => (y * D + z) * W + x;
+// Blocks live in sparse 16 x 16 x 16 sections (Phase A2): a section exists only once something non-air is put in it, so open sky and
+// empty plot space cost nothing. Sections are found by their integer section coordinates, which may be negative, so storage has no
+// edge of its own; the world box (W, H, D) is only enforced by inb() until worlds stop having one. get/set keep their names.
+export const SEC = 16; const SEC3 = 4096;
+export const sections = new Map(); // key secKey(sx, sy, sz) -> Uint8Array(4096), index ((y & 15) * 16 + (z & 15)) * 16 + (x & 15)
+export const secKey = (sx, sy, sz) => ((sy + 512) * 8192 + (sz + 4096)) * 8192 + (sx + 4096); // +-65 km across, +-8 km up and down
+let lastK = -1, lastS = null; // one-entry cache: neighbouring lookups nearly always hit the same section
+const secAt = k => { if (k === lastK) return lastS; lastK = k; return (lastS = sections.get(k) || null); };
+const ix = (x, y, z) => (y * D + z) * W + x; // flat cell number: still what saves and wear/state maps use for a cell
 export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
-export const get = (x, y, z) => inb(x, y, z) ? vox[ix(x, y, z)] : (y < 0 ? B.bedrock : 0);
-export const set = (x, y, z, v) => { if (inb(x, y, z)) vox[ix(x, y, z)] = v; };
+export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); return s ? s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0; };
+export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
+export function clearBlocks() { sections.clear(); lastK = -1; lastS = null; }
+// saves: a copy of every section, and the changed cells between two sets of sections as [flat cell, block] pairs (same format as before A2)
+export function copyBlocks() { const m = new Map(); for (const [k, s] of sections) m.set(k, s.slice()); return m; }
+const unKey = k => { const sx = k % 8192 - 4096, r = Math.floor(k / 8192), sz = r % 8192 - 4096, sy = Math.floor(r / 8192) - 512; return [sx, sy, sz]; };
+export function diffBlocks(base) { const out = [], seen = new Set();
+  const cmp = (k, a, b) => { const [sx, sy, sz] = unKey(k); for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va === vb) continue; const x = sx * 16 + (i & 15), z = sz * 16 + ((i >> 4) & 15), y = sy * 16 + (i >> 8); if (inb(x, y, z)) out.push(ix(x, y, z), va); } };
+  for (const [k, s] of sections) { seen.add(k); cmp(k, s, base.get(k)); } for (const [k, b] of base) if (!seen.has(k)) cmp(k, null, b); return out; }
+export const setCell = (i, v) => { const x = i % W, r = (i - x) / W, z = r % D, y = (r - z) / D; set(x, y, z, v); };
+export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
 export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);
@@ -369,12 +385,12 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
 export function generateFlat(top = 'grass') {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;
