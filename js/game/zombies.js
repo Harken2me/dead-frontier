@@ -38,7 +38,9 @@ const ZLOOT = { civilian: [['lighter', 1, .3], ['beans', 1, 1], ['soda', 1, 1], 
   flannel: [['cloth', 1, 1.5], ['beans', 1, 1], ['water', 1, 1], ['@work', 0, .6], ['hatchet', 1, .12], ['shells', 2, .4], ['r308', 2, .2]],
   hoodie: [['soda', 1, 1.2], ['cloth', 1, 1], ['bandage', 1, .8], ['ammo', 4, .4], ['@clothes', 0, .6], ['knife', 1, .2]],
   worker: [['flashlight', 1, .15], ['hammer', 1, .3], ['wrench', 1, .2], ['scrap', 2, 2], ['@work', 0, 1.2], ['paint', 1, .4], ['cloth', 1, 1], ['crowbar', 1, .15], ['water', 1, .8]],
-  doctor: [['bandage', 2, 2.5], ['medkit', 1, .8], ['cloth', 2, 1], ['resp', 1, .3], ['water', 1, .6]],
+  doctor: [['bandage', 2, 2.5], ['medkit', 1, .8], ['painkillers', 1, 1], ['syringe', 1, .4], ['scalpel', 1, .2], ['cloth', 2, 1], ['resp', 1, .3], ['water', 1, .6]],
+  patient: [['painkillers', 1, .6], ['cloth', 1, 1], [null, 0, 3]], nurse: [['bandage', 2, 2], ['painkillers', 1, 1.2], ['gloves', 1, 1.2], ['syringe', 1, .3], ['soda', 1, .6]],
+  surgeon: [['gloves', 1, 2], ['scalpel', 1, .6], ['syringe', 1, .4], ['bandage', 1, 1]], security: [['flashlight', 1, .8], ['ammo', 6, 1], ['bat', 1, .15], ['soda', 1, 1], ['bandage', 1, .6]],
   firefighter: [['fireaxe', 1, .2], ['water', 1, 1.5], ['bandage', 1, 1], ['resp', 1, .5], ['gasmask', 1, .2], ['cloth', 1, 1]],
   soldier: [['r556', 12, 2], ['ammo', 8, 1], ['@gear', 0, 1], ['medkit', 1, .5], ['beans', 1, 1], ['water', 1, 1], ['pistol', 1, .2], ['bandage', 1, 1]],
   prisoner: [['cloth', 1, 2], ['knife', 1, .5], ['scrap', 1, 1], ['soda', 1, .6]],
@@ -47,17 +49,17 @@ const ZLOOT = { civilian: [['lighter', 1, .3], ['beans', 1, 1], ['soda', 1, 1], 
 function zLootKind(z) { if (z.type === 'armored') return 'police'; if (z.type === 'hazmat') return 'hazmat'; return ZLOOT[z.L?.outfit] ? z.L.outfit : 'civilian'; }
 function rollBody(z) { const key = 'z' + z.zid; if (CONT.has(key)) return; if (!LOOT.z_civilian) for (const k in ZLOOT) LOOT['z_' + k] = ZLOOT[k]; let n = rnd() < .3 ? 0 : 1 + (rnd() < .35 ? 1 : 0) + (z.T.hp >= 200 ? 1 : 0); if (z.type === 'bloater' || z.L?.skel) n = rnd() < .5 ? 0 : 1;
   const items = n ? rollLoot('z_' + zLootKind(z), n) : []; CONT.set(key, { items, body: true }); }
-const zLabel = z => { const k = zLootKind(z), o = { police: 'police officer', hazmat: 'hazmat worker', soldier: 'soldier', doctor: 'doctor', firefighter: 'firefighter', worker: 'worker', prisoner: 'prisoner' }[k]; return o ? 'Infected ' + o : z.T.label; };
+const zLabel = z => { const k = zLootKind(z), o = { police: 'police officer', hazmat: 'hazmat worker', soldier: 'soldier', doctor: 'doctor', patient: 'patient', nurse: 'nurse', surgeon: 'surgeon', security: 'security guard', firefighter: 'firefighter', worker: 'worker', prisoner: 'prisoner' }[k]; return o ? 'Infected ' + o : z.T.label; };
 const zv = new THREE.Vector3();
 function lookBody() { let best = null, bd = .9; for (const z of zombies) { if (!z.dead || z.dead < .6) continue; zv.set(z.pos.x - eyeV.x, z.pos.y + .2 - eyeV.y, z.pos.z - eyeV.z); const d = zv.length(); if (d > 2.6) continue; const dot = zv.normalize().dot(dirV); if (dot > bd) { bd = dot; best = z; } } return best; }
 function searchBody(z) { rollBody(z); z.searched = true; openLoot('z' + z.zid, zLabel(z)); }
 function makeZombie(x, z, type, o = {}) { if (type === true) type = 'runner'; else if (!type || !ZTYPES[type]) type = pickZType(x, z);
-  const seed = o.seed ?? Math.floor(rnd() * 1e6), T = ZTYPES[type], L = zLook(type, seed), D = zParts(L), g = new THREE.Group(), rig = new THREE.Group(), parts = {}; g.add(rig);
+  const seed = o.seed ?? Math.floor(rnd() * 1e6), T = ZTYPES[type], L = zLook(type, seed, o.outfit ? { outfit: o.outfit } : {}), D = zParts(L), g = new THREE.Group(), rig = new THREE.Group(), parts = {}; g.add(rig);
   for (const k of ['lL', 'lR', 'body', 'aL', 'aR', 'head']) { const piv = new THREE.Group(), up = k === 'head' || k[0] === 'a'; const a = D[k].at, b = D.body.at; if (up) piv.position.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]); else piv.position.set(...a);
     const m = new THREE.Mesh(D[k].geo, ZMATS); m.castShadow = m.receiveShadow = true; piv.add(m); (up ? parts.body : rig).add(piv); parts[k] = piv; }
   const PO = ZPOSE[type] || ZPOSE.walker; parts.aL.rotation.x = parts.aR.rotation.x = PO[1]; g.scale.setScalar(T.sc); g.position.set(x, GY + 1, z); scene.add(g);
   const k = Math.sqrt(T.hp / 70);
-  const zz = { g, rig, m: { blood: zBlood }, parts, T, type, L, seed, zid: o.zid ?? ++zidN, J: D.J, D, sc: T.sc, php: { head: 60 * k, aL: 30 * k, aR: 30 * k, lL: 45 * k, lR: 45 * k }, lost: {}, pos: g.position, vel: new THREE.Vector3(), ground: false, hp: T.hp, lean: PO[0] * (.8 + rnd() * .4), armA: PO[1], speed: T.speed * (.9 + rnd() * .2), state: type === 'dormant' ? 'dormant' : 'wander', t: rnd() * 5, atk: 0, dir: rnd() * 6.28, dead: 0, alert: 0, groan: 2 + rnd() * 8, scr: 0 };
+  const zz = { g, rig, m: { blood: zBlood }, parts, T, type, L, seed, of: o.outfit, zid: o.zid ?? ++zidN, J: D.J, D, sc: T.sc, php: { head: 60 * k, aL: 30 * k, aR: 30 * k, lL: 45 * k, lR: 45 * k }, lost: {}, pos: g.position, vel: new THREE.Vector3(), ground: false, hp: T.hp, lean: PO[0] * (.8 + rnd() * .4), armA: PO[1], speed: T.speed * (.9 + rnd() * .2), state: type === 'dormant' ? 'dormant' : 'wander', t: rnd() * 5, atk: 0, dir: rnd() * 6.28, dead: 0, alert: 0, groan: 2 + rnd() * 8, scr: 0 };
   zombies.push(zz);
   if (type === 'crawler') { zz.crawl = true; zz.speed = 1.05; rig.rotation.x = -1.32; rig.position.y = .22; }
   else if (o.puppet) { zz.remote = true; for (const pt of o.lost || []) loseLimb(zz, pt); }
@@ -136,7 +138,7 @@ function zPuppets(dt) { for (let i = zombies.length - 1; i >= 0; i--) { const z 
 const LIMBS = ['head', 'aL', 'aR', 'lL', 'lR'];
 function zState(z) { let f = (z.dead ? 1 : 0) | (z.crawl ? 2 : 0) | (z.stun > 0 ? 4 : 0) | (z.scrT > 0 ? 8 : 0); LIMBS.forEach((p, i) => { if (z.lost[p]) f |= 1 << (4 + i); });
   return [z.zid, Math.round(z.pos.x * 100), Math.round(z.pos.y * 100), Math.round(z.pos.z * 100), Math.round(z.g.rotation.y * 100), f, Math.round(z.rig.rotation.x * 100), Math.round(z.rig.position.y * 100)]; }
-function zSpawnInfo(z) { return { zid: z.zid, type: z.type, seed: z.seed, x: z.pos.x, z: z.pos.z, lost: LIMBS.filter(p => z.lost[p]), arm: [z.armL, z.armR, z.tilt, z.lean] }; }
+function zSpawnInfo(z) { return { zid: z.zid, type: z.type, seed: z.seed, of: z.of, x: z.pos.x, z: z.pos.z, lost: LIMBS.filter(p => z.lost[p]), arm: [z.armL, z.armR, z.tilt, z.lean] }; }
 function zApply(r) { const z = zombies.find(q => q.zid === r[0]); if (!z) return false;
   z.netP.set(r[1] / 100, r[2] / 100, r[3] / 100); z.netYaw = r[4] / 100; const f = r[5]; z.netRig = [r[6] / 100, r[7] / 100];
   if (f & 4) z.stun = Math.max(z.stun || 0, .2); if (f & 8) z.scrT = .3; if (f & 2) z.crawl = true;

@@ -55,9 +55,28 @@ shaped('tileSlab', 'slab', { top: 'tile', side: 'concrete', bottom: 'concrete' }
 shaped('plasterPanel', 'pane', 'plaster', { hard: 1, label: 'Plaster partition' }); shaped('plasterFacing', 'panel', 'plaster', { hard: 1, label: 'Plaster wall facing' });
 shaped('steelRail', 'rail', 'steel', { hard: 2.5, label: 'Steel railing' }); shaped('steelStair', 'stair', 'steel', { hard: 3, label: 'Steel stairs' });
 shaped('ceilTile', 'ceil', 'ceilTile', { hard: .3, label: 'Ceiling tile' });
+// ---- hospital pack blocks: spawn "abandoned" (wl 2) unless painted otherwise; wear 0 is the repaired look ----
+const HB = (name, tex, label, o = {}) => def(name, { ...(typeof tex === 'string' ? { all: tex } : tex), label, wl: 2, hosp: true, ...o });
+const floorTex = t => ({ top: t, side: 'concrete', bottom: 'concrete' });
+HB('vinylWhite', floorTex('vinylWhite'), 'Hospital vinyl tile', { hard: 2 }); HB('vinylFleck', floorTex('vinylFleck'), 'Green fleck vinyl tile', { hard: 2 });
+HB('terrazzo', floorTex('terrazzo'), 'Terrazzo floor', { hard: 3 }); HB('sealedConcrete', floorTex('sealed'), 'Sealed concrete floor', { hard: 3 });
+HB('rubberFloor', floorTex('rubber'), 'ER rubber floor', { hard: 2 }); HB('morgueTile', floorTex('smallTile'), 'Morgue floor tile', { hard: 2 }); HB('floorDrain', floorTex('drainTile'), 'Floor drain', { hard: 2 });
+HB('drywallGreen', { all: 'dryGreen', top: 'plaster', bottom: 'plaster' }, 'Drywall, pale green', { hard: 1.2 }); HB('drywallCream', { all: 'dryCream', top: 'plaster', bottom: 'plaster' }, 'Drywall, cream', { hard: 1.2 });
+HB('drywallWhite', { all: 'dryWhite', top: 'plaster', bottom: 'plaster' }, 'Drywall, white', { hard: 1.2 }); HB('wallTile', 'wallTile', 'Ceramic wall tile', { hard: 2 });
+HB('wainscot', { all: 'wainscot', top: 'dryGreen', bottom: 'dryGreen' }, 'Corridor wall with handrail', { hard: 1.4 }); HB('extPanel', 'extPanel', 'Exterior concrete panel', { hard: 3 });
+HB('glassBlock', 'glassBlock', 'Glass block', { hard: 1.5 }); HB('column', { all: 'column', top: 'concrete', bottom: 'concrete' }, 'Concrete column', { hard: 4 });
+HB('roofGravel', { top: 'roofGravel', side: 'concrete', bottom: 'concrete' }, 'Gravel roof', { hard: 1.5 }); HB('metalWindow', 'metalWindow', 'Hospital window', { hard: .5 });
+HB('elevator', { all: 'elevLow' }, 'Lift doors (lower)', { hard: 4 }); HB('elevatorTop', { all: 'elevHigh' }, 'Lift doors (upper)', { hard: 4 });
+HB('elevatorJam', { all: 'elevOpenLow' }, 'Lift doors jammed open (lower)', { hard: 4 }); HB('elevatorJamTop', { all: 'elevOpenHigh' }, 'Lift doors jammed open (upper)', { hard: 4 });
+shaped('steelBeam', 'beam', 'primer', { hard: 4, label: 'Steel beam', wl: 2, hosp: true }); shaped('duct', 'duct', 'duct', { hard: 1.5, label: 'Exposed duct', wl: 2, hosp: true });
+shaped('ceilGrid', 'grid', 'tbar', { hard: .3, label: 'Ceiling gap (missing tile)', wl: 2, hosp: true }); shaped('ceilBroken', 'ceil', 'ceilBroken', { hard: .2, label: 'Broken ceiling tile', cutout: true, wl: 2, hosp: true });
+shaped('wiredGlass', 'pane', 'wiredGlass', { hard: .6, label: 'Wired glass', cutout: true, wl: 1, hosp: true }); shaped('wiredGlassBroken', 'pane', 'wiredBroken', { hard: .4, label: 'Wired glass, smashed', cutout: true, wl: 2, hosp: true });
+shaped('obsWindow', 'pane', 'obsWindow', { hard: .6, label: 'Observation window', cutout: true, wl: 1, hosp: true }); shaped('obsWindowBroken', 'pane', 'obsBroken', { hard: .4, label: 'Observation window, smashed', cutout: true, wl: 2, hosp: true });
+shaped('vinylSlab', 'slab', floorTex('vinylWhite'), { hard: 2, label: 'Vinyl tile slab', wl: 2, hosp: true }); shaped('terrazzoStair', 'stair', floorTex('terrazzo'), { hard: 3, label: 'Terrazzo stairs', wl: 2, hosp: true });
+shaped('drywallPanel', 'pane', { all: 'dryGreen' }, { hard: 1, label: 'Drywall partition, pale green', wl: 2, hosp: true }); shaped('tilePanel', 'panel', 'wallTile', { hard: 1, label: 'Wall tile facing', wl: 2, hosp: true });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
-for (const n of ['wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
+for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
 export const vox = new Uint8Array(W * H * D);
@@ -85,7 +104,9 @@ export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
-  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]] };
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]],
+  beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
+  grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
 export const SHAPE_VIS = { rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
 const FULL = [[0, 0, 0, 1, 1, 1]];
 function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, y1] = [1 - y1, 1 - y0];
@@ -154,9 +175,14 @@ const deco = (type, x, y, z, ry = 0, o = {}) => decor.push({ type, x, y, z, ry, 
 
 export const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
   wardrobe: ['Wardrobe', 1], nightstand: ['Nightstand', 1], vanity: ['Bathroom vanity', 1], toilet: ['Toilet', 0], tub: ['Bathtub', 0], armchair: ['Armchair', 0], coffeetable: ['Coffee table', 0], pump: ['Fuel pump', 0], dumpster: ['Dumpster', 1],
-  desk: ['Office desk', 1], cardbox: ['Cardboard boxes', 1], crate2: ['Wooden crate', 1], shower: ['Shower', 0], dryer: ['Clothes dryer', 1], tote: ['Plastic storage bin', 1], mlocker: ['Metal locker', 1], safe: ['Small safe', 1], chest: ['Storage chest', 1], freezer: ['Chest freezer', 1], dishwasher: ['Dishwasher', 1], bookshelf: ['Bookshelf', 1], waterheater: ['Water heater', 0], mcrate: ['Military supply crate', 1], medcrate: ['Medical supply crate', 1], filing: ['Filing cabinet', 1], locker: ['Gun locker', 1], booth: ['Diner booth', 0], stool: ['Bar stool', 0], workbench: ['Workbench', 1] };
-export const TALL = new Set(['fridge', 'shelfunit', 'wardrobe', 'pump', 'locker', 'mlocker', 'bookshelf', 'waterheater', 'shower']);
-export const LONG = new Set(['couch', 'tub', 'dumpster', 'workbench', 'freezer']), SQUARE = new Set(['booth']);
+  desk: ['Office desk', 1], cardbox: ['Cardboard boxes', 1], crate2: ['Wooden crate', 1], shower: ['Shower', 0], dryer: ['Clothes dryer', 1], tote: ['Plastic storage bin', 1], mlocker: ['Metal locker', 1], safe: ['Small safe', 1], chest: ['Storage chest', 1], freezer: ['Chest freezer', 1], dishwasher: ['Dishwasher', 1], bookshelf: ['Bookshelf', 1], waterheater: ['Water heater', 0], mcrate: ['Military supply crate', 1], medcrate: ['Medical supply crate', 1], filing: ['Filing cabinet', 1], locker: ['Gun locker', 1], booth: ['Diner booth', 0], stool: ['Bar stool', 0], workbench: ['Workbench', 1],
+  hospbed: ['Hospital bed', 0], bedcab: ['Bedside cabinet', 1], otable: ['Over-bed table', 0], vchair: ['Visitor chair', 0], ivstand: ['IV stand', 0], nstation: ['Nurse station counter', 1], nscorner: ['Nurse station corner', 1],
+  ochair: ['Office chair', 0], chartrack: ['Chart rack', 0], medcart: ['Medicine cart', 1], crashcart: ['Crash cart', 1], linencart: ['Linen cart', 1], wheelchair: ['Wheelchair', 0], gurney: ['Gurney', 0], barricade: ['Barricade', 0],
+  recdesk: ['Reception desk', 1], waitrow: ['Waiting chairs', 0], vending: ['Vending machine', 1], examtable: ['Exam table', 1], cot: ['Folding cot', 0], optable: ['Operating table', 0],
+  pharmcounter: ['Pharmacy counter', 1], medshelf: ['Medicine shelves', 1], drugcab: ['Drug cabinet', 1], supplyshelf: ['Supply shelving', 1], morguefr: ['Morgue fridge', 1], autopsy: ['Autopsy table', 0] };
+export const HOSP_FURN = ['hospbed', 'bedcab', 'otable', 'vchair', 'ivstand', 'nstation', 'nscorner', 'ochair', 'chartrack', 'medcart', 'crashcart', 'linencart', 'wheelchair', 'gurney', 'barricade', 'recdesk', 'waitrow', 'vending', 'examtable', 'cot', 'optable', 'pharmcounter', 'medshelf', 'drugcab', 'supplyshelf', 'morguefr', 'autopsy', 'filing', 'medcrate', 'desk', 'mlocker'];
+export const TALL = new Set(['vending', 'medshelf', 'drugcab', 'supplyshelf', 'morguefr', 'ivstand', 'fridge', 'shelfunit', 'wardrobe', 'pump', 'locker', 'mlocker', 'bookshelf', 'waterheater', 'shower']);
+export const LONG = new Set(['recdesk', 'waitrow', 'examtable', 'cot', 'optable', 'pharmcounter', 'autopsy', 'hospbed', 'gurney', 'barricade', 'couch', 'tub', 'dumpster', 'workbench', 'freezer']), SQUARE = new Set(['booth']);
 // condition 0 pristine .. 4 destroyed; most of Riverside sits around abandoned
 export const COND_NAMES = ['Pristine', 'Worn', 'Abandoned', 'Severely damaged', 'Destroyed'];
 const rollCond = (x, z) => { const r = hash(x, z, 91); return r < .04 ? 0 : r < .22 ? 1 : r < .62 ? 2 : r < .9 ? 3 : 4; };
@@ -506,11 +532,13 @@ function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return 
 export function setLayers(names) { L = names; }
 
 // ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.
+// studio floor view: blocks at or above cutY are hidden and can't be aimed at
+export let cutY = Infinity; export const setCut = v => { cutY = v; };
 export function raycast(o, d, max, pred = id => id !== 0 && id !== B.collide) {
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z); const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
   const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z);
   let tx = (sx > 0 ? x + 1 - o.x : o.x - x) * tdx, ty = (sy > 0 ? y + 1 - o.y : o.y - y) * tdy, tz = (sz > 0 ? z + 1 - o.z : o.z - z) * tdz; let nx = 0, ny = 0, nz = 0, t = 0;
-  while (t <= max) { const id = get(x, y, z); if (pred(id)) return { x, y, z, nx, ny, nz, dist: t, id };
+  while (t <= max) { const id = y >= cutY ? 0 : get(x, y, z); if (pred(id)) return { x, y, z, nx, ny, nz, dist: t, id };
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = nz = 0; } else if (ty < tz) { y += sy; t = ty; ty += tdy; ny = -sy; nx = nz = 0; } else { z += sz; t = tz; tz += tdz; nz = -sz; nx = ny = 0; } }
   return null;
 }

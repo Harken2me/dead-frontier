@@ -17,13 +17,13 @@ import { ARMOR, cur, equip, give, lookOf, slots, unequip } from './inventory.js'
 import { drawAtkIcon, drawHotbar, iconFor, promptIcon } from '../ui/icons.js';
 import { EYE, P, PH, PW, keys, moveBody, stick } from './player.js';
 import { CORPSE_MAX, CORPSE_T, gibs, hurtZombie, lookBody, makeZombie, rayZombie, scream, searchBody, spit, spits, spores, updateGibs, updateSpit, 
-  zSpawnSpot, zombies, zPuppets } from './zombies.js';
+  zSpawnSpot, zombies, zPuppets, zLabel } from './zombies.js';
 import { arm, holder, vm } from '../core/viewmodel.js';
 import { applyTime, checkQuest, stats, updateWeather } from './survival.js';
 import { PXD, att, cs, drawBars, drawMap } from '../ui/hud.js';
 import { sfx } from '../core/audio.js';
 import { aim, dirV, eyeV, interact, placeBlock, promptText, sel3 } from './interact.js';
-import { CONT, nearTrunk, openTrunk, rollLoot } from './containers.js';
+import { CONT, nearTrunk, openTrunk, rollLoot, useItem } from './containers.js';
 import { WITEMS, dropItem, lookWItem, pickWItem, placeSpot, settleWItems } from './worlditems.js';
 import { adoptMenu, animals, dogMenu, harvestCarcass, hurtAnimal, interactAnimal, lookAnimal, lookCarcass, spawnAnimal, updateAnimals } from './creatures.js';
 import { attack, explode, fire, flareAt, flareT, parts, shots, updateBurn, updateShots } from './combat.js';
@@ -136,7 +136,7 @@ function update(dt) {
 }
 function questTarget() { if (state.studio) return null; if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
   for (const k of Wd.loot) { const [x, , z] = k.split(',').map(Number); const d = Math.hypot(x - P.pos.x, z - P.pos.z); if (d < bd) { bd = d; best = [x + .5, z + .5]; } } return best; } return null; }
-window.__dbg = { worlds: () => state.worldList, cur: () => state.curWorld, saveGame, openSettings, startHudEdit, SET, openInv, openCraft, tapSlot, drawBag, give, startTask, endTask, getTask: () => task && { label: task.label, t: task.t, dur: task.dur }, animals, spawnAnimal, harvestCarcass, lookCarcass, interactAnimal, lookAnimal, adoptMenu, dogMenu, hurtAnimal, WITEMS, dropItem, lookWItem, placeSpot, pickWItem, iconFor, lookBody, searchBody, CONT, shots, explode, spits, ZTYPES, GUNS, fire: () => { const k = cur()?.k; if (GUNS[k]) fire(k, GUNS[k]); }, reload, setAim(v) { state.aiming = v; }, rollLoot, equip, unequip, lookOf, ARMOR, openInv, setTab(t) { state.invTab = t; }, zombies, hurtZombie, rayZombie, makeZombie, gibs, act: id => doAction(id), carry: () => P.carry && P.carry.name, P, CONT, openTrunk, nearTrunk, cars: Wd.cars, furniture: Wd.furniture, prompt: () => promptText(), save: () => saveGame(true), snap: () => snapshot(), rain(v) { state.rain = state.rainTgt = v; }, give, craft: () => drawCraft(), doors: Wd.doors, toggleDoor, tp(x, y, z, yaw, pitch = 0) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; }, set t(v) { state.clock = v; }, zombies, get target() { return state.target; }, stats, slots, set mouse(v) { state.mouseL = v; }, place: () => placeBlock(), shoot: () => attack(0, true), sel: i => { state.sel = i; drawHotbar(); }, ix: () => interact(), makeZombie };
+window.__dbg = { useItem, zLabel, worlds: () => state.worldList, cur: () => state.curWorld, saveGame, openSettings, startHudEdit, SET, openInv, openCraft, tapSlot, drawBag, give, startTask, endTask, getTask: () => task && { label: task.label, t: task.t, dur: task.dur }, animals, spawnAnimal, harvestCarcass, lookCarcass, interactAnimal, lookAnimal, adoptMenu, dogMenu, hurtAnimal, WITEMS, dropItem, lookWItem, placeSpot, pickWItem, iconFor, lookBody, searchBody, CONT, shots, explode, spits, ZTYPES, GUNS, fire: () => { const k = cur()?.k; if (GUNS[k]) fire(k, GUNS[k]); }, reload, setAim(v) { state.aiming = v; }, rollLoot, equip, unequip, lookOf, ARMOR, openInv, setTab(t) { state.invTab = t; }, zombies, hurtZombie, rayZombie, makeZombie, gibs, act: id => doAction(id), carry: () => P.carry && P.carry.name, P, CONT, openTrunk, nearTrunk, cars: Wd.cars, furniture: Wd.furniture, prompt: () => promptText(), save: () => saveGame(true), snap: () => snapshot(), rain(v) { state.rain = state.rainTgt = v; }, give, craft: () => drawCraft(), doors: Wd.doors, toggleDoor, tp(x, y, z, yaw, pitch = 0) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; }, set t(v) { state.clock = v; }, zombies, get target() { return state.target; }, stats, slots, set mouse(v) { state.mouseL = v; }, place: () => placeBlock(), shoot: () => attack(0, true), sel: i => { state.sel = i; drawHotbar(); }, ix: () => interact(), makeZombie };
 
 export { clk, update };
 window.__wd = { get: Wd.get, Wd, state, hooks };

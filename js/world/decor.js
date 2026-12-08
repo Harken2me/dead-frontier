@@ -6,6 +6,7 @@ import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
   barrel } from '../props.js';
 import { rnd } from '../core/util.js';
+import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
@@ -14,8 +15,34 @@ import { SMALL, candleL, frameTex, furn, tagTex } from './furniture.js';
 // decals: flat canvas planes for blood, puddles, soot, mold, water stains, cracked mirrors
 const DECAL = {};
 const blob = (g, x, y, r, n = 9) => { g.beginPath(); for (let i = 0; i <= n; i++) { const a = i / n * Math.PI * 2, rr = r * (.7 + rnd() * .5); g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.fill(); };
+// ---- blood decal set: shapes drawn white with alpha; the age setting tints them (fresh, dark, dried, weathered, diluted, infected) ----
+export const BLOOD_AGES = [['Fresh', 0x922326], ['Dark', 0x59191d], ['Dried', 0x482a23], ['Weathered', 0x6b4b3d], ['Diluted', 0x986461], ['Infected', 0x393027]];
+export const BLOOD_SET = { bdrops: 'Blood drops', bsplat: 'Blood splatter', bsplatL: 'Large splatter', bpool: 'Blood pool, large', bsmear: 'Blood smear', bstreak: 'Wall streaks, running', bspray: 'Arterial spray',
+  bhand: 'Handprint', bhands: 'Handprints, sliding', bfinger: 'Finger drags', bfoot: 'Bare footprints', bboot: 'Boot prints', bdrag: 'Drag trail', bcrawl: 'Crawl trail', bsoak: 'Soaked patch', bdrip: 'Ceiling drip spots', bmist: 'Fine spatter', bwipe: 'Wiped-up stain', bpuddleS: 'Small puddle', btrailL: 'Trail of drops' };
+function bloodDraw(kind, g, w, h) { const W2 = a => `rgba(255,255,255,${a})`; const drop = (x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill(); };
+  const hand = (x, y, sc, rot, a = .85) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc); g.fillStyle = W2(a); g.beginPath(); g.ellipse(0, 6, 9, 11, 0, 0, 6.28); g.fill();
+    for (const [fx, fl, fa] of [[-8, 12, -.5], [-4, 16, -.12], [1, 17, 0], [6, 15, .12], [10, 10, .5]]) { g.save(); g.translate(fx, -2); g.rotate(fa); g.fillRect(-1.8, -fl, 3.6, fl); drop(0, -fl, 1.8); g.restore(); } g.restore(); };
+  const foot = (x, y, sc, rot, boot) => { g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc); g.fillStyle = W2(.7); if (boot) { g.fillRect(-5, -12, 10, 14); g.fillRect(-5, 5, 10, 8); g.fillStyle = 'rgba(0,0,0,0)'; } else { g.beginPath(); g.ellipse(0, -2, 5, 9, 0, 0, 6.28); g.fill(); g.beginPath(); g.ellipse(0, 9, 4, 4, 0, 0, 6.28); g.fill(); for (let i = 0; i < 5; i++) drop(-4 + i * 2, -13 + Math.abs(i - 1) * .8, 1.3); } g.restore(); };
+  if (kind === 'bdrops' || kind === 'btrailL') { g.fillStyle = W2(.85); const n = kind === 'btrailL' ? 26 : 14; for (let i = 0; i < n; i++) { const x = kind === 'btrailL' ? 8 + i * 4.4 + (rnd() - .5) * 6 : w / 2 + (rnd() - .5) * 70, y = kind === 'btrailL' ? h / 2 + Math.sin(i * .4) * 14 + (rnd() - .5) * 6 : h / 2 + (rnd() - .5) * 70; drop(x, y, 1.5 + rnd() * 3); if (rnd() < .4) drop(x + (rnd() - .5) * 8, y + (rnd() - .5) * 8, .8); } }
+  else if (kind === 'bsplat' || kind === 'bsplatL' || kind === 'bmist') { const big = kind === 'bsplatL', mist = kind === 'bmist'; g.fillStyle = W2(.88); if (!mist) blob(g, w / 2, h / 2, big ? 26 : 16, 12);
+    for (let i = 0; i < (mist ? 260 : big ? 70 : 40); i++) { const a = rnd() * 6.28, r = (mist ? 6 : big ? 24 : 14) + Math.pow(rnd(), 1.6) * (mist ? 54 : big ? 36 : 30); const x = w / 2 + Math.cos(a) * r, y = h / 2 + Math.sin(a) * r; g.fillStyle = W2(.5 + rnd() * .4); drop(x, y, mist ? .5 + rnd() * 1 : .8 + rnd() * 3);
+      if (!mist && rnd() < .25) { g.save(); g.translate(x, y); g.rotate(a); g.fillRect(0, -1, 6 + rnd() * 10, 2); g.restore(); } } }
+  else if (kind === 'bpool' || kind === 'bpuddleS') { const k = kind === 'bpool' ? 1 : .55; g.fillStyle = W2(.95); blob(g, w * .5, h * .52, 44 * k, 16); blob(g, w * .36, h * .62, 26 * k, 12); blob(g, w * .64, h * .4, 22 * k, 12); g.fillStyle = W2(.6); for (let i = 0; i < 12; i++) drop(w / 2 + (rnd() - .5) * 110 * k, h / 2 + (rnd() - .5) * 110 * k, 1 + rnd() * 2.4); }
+  else if (kind === 'bsmear' || kind === 'bwipe') { for (let i = 0; i < 26; i++) { g.fillStyle = W2((kind === 'bwipe' ? .25 : .45) + rnd() * .3); const y = 30 + i * 2.6; g.beginPath(); g.ellipse(w / 2 + Math.sin(i * .3) * 10, y, 34 + rnd() * 8, 5, -.25, 0, 6.28); g.fill(); }
+    if (kind === 'bwipe') { g.strokeStyle = W2(.4); g.lineWidth = 2; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(w / 2, h / 2, 20 + i * 7, .3, 2.6); g.stroke(); } } }
+  else if (kind === 'bstreak' || kind === 'bdrip') { if (kind === 'bdrip') { for (let i = 0; i < 22; i++) { g.fillStyle = W2(.5 + rnd() * .4); drop(w / 2 + (rnd() - .5) * 80, h / 2 + (rnd() - .5) * 80, 1.5 + rnd() * 4); } }
+    else { g.fillStyle = W2(.9); blob(g, w / 2, 20, 22, 10); for (let i = 0; i < 9; i++) { const x = w / 2 - 22 + i * 5.5 + (rnd() - .5) * 3, len = 30 + rnd() * 80, wd = 1.5 + rnd() * 2.5; g.fillStyle = W2(.7 + rnd() * .25); g.fillRect(x - wd / 2, 20, wd, len); drop(x, 20 + len, wd * .9); } } }
+  else if (kind === 'bspray') { for (let i = 0; i < 160; i++) { const t = rnd(), x = 8 + t * 112, y = 92 - Math.sin(t * 2.6) * 60 + (rnd() - .5) * (6 + t * 18); g.fillStyle = W2(.4 + rnd() * .5); drop(x, y, .6 + (1 - t) * 2.6 * rnd()); if (rnd() < .08) { g.fillRect(x - .7, y, 1.4, 6 + rnd() * 14); } } }
+  else if (kind === 'bhand') { hand(w / 2, h / 2 + 6, 2, (rnd() - .5) * .5); }
+  else if (kind === 'bhands') { for (let i = 0; i < 3; i++) { const x = 30 + i * 30 + (rnd() - .5) * 10, y = 40 + i * 14; hand(x, y, 1.2, (rnd() - .5) * .8, .8); g.fillStyle = W2(.4); g.fillRect(x - 9, y + 16, 18, 26 + rnd() * 20); } }
+  else if (kind === 'bfinger') { g.fillStyle = W2(.75); for (let i = 0; i < 4; i++) { const x = 40 + i * 12; g.beginPath(); g.moveTo(x, 20); g.lineTo(x + 4, 20); g.lineTo(x + 8 + rnd() * 6, 112); g.lineTo(x + 5, 112); g.fill(); } }
+  else if (kind === 'bfoot' || kind === 'bboot') { for (let i = 0; i < 5; i++) foot(30 + (i % 2) * 22, 112 - i * 24, 1.1, (rnd() - .5) * .2, kind === 'bboot'); }
+  else if (kind === 'bdrag' || kind === 'bcrawl') { for (let y = 0; y < h; y += 2) { g.fillStyle = W2(.25 + rnd() * .5); const x = w / 2 + Math.sin(y * .03) * 10; g.fillRect(x - 14 + rnd() * 4, y, 26 - rnd() * 8, 2); }
+    if (kind === 'bcrawl') for (let i = 0; i < 4; i++) hand(w / 2 + (i % 2 ? 22 : -22), 20 + i * 28, .9, (i % 2 ? .4 : -.4), .7); }
+  else if (kind === 'bsoak') { const gr = g.createRadialGradient(w / 2, h / 2, 8, w / 2, h / 2, w / 2); gr.addColorStop(0, W2(.85)); gr.addColorStop(.55, W2(.6)); gr.addColorStop(1, W2(0)); g.fillStyle = gr; blob(g, w / 2, h / 2, 56, 18); g.strokeStyle = W2(.8); g.lineWidth = 2.5; g.beginPath(); g.ellipse(w / 2, h / 2, 50, 44, .2, 0, 6.28); g.stroke(); } }
 function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; const t = pxTex(S2, S2, (g, w, h) => { g.clearRect(0, 0, w, h);
-  if (kind === 'blood') { g.fillStyle = 'rgba(78,10,8,.85)'; blob(g, w * .5, h * .78, 18, 12); g.fillStyle = 'rgba(70,12,8,.55)'; for (let y = h * .75; y > h * .08; y -= 2) { const x = w * .5 + Math.sin(y * .05) * 6; g.fillRect(x - 7 + rnd() * 3, y, 12 - (h * .75 - y) * .05 + rnd() * 3, 3); }
+  if (BLOOD_SET[kind]) bloodDraw(kind, g, w, h);
+  else if (kind === 'blood') { g.fillStyle = 'rgba(78,10,8,.85)'; blob(g, w * .5, h * .78, 18, 12); g.fillStyle = 'rgba(70,12,8,.55)'; for (let y = h * .75; y > h * .08; y -= 2) { const x = w * .5 + Math.sin(y * .05) * 6; g.fillRect(x - 7 + rnd() * 3, y, 12 - (h * .75 - y) * .05 + rnd() * 3, 3); }
     g.fillStyle = 'rgba(90,14,10,.8)'; for (let i = 0; i < 30; i++) blob(g, w * .5 + (rnd() - .5) * 70, h * .78 + (rnd() - .5) * 40, 1 + rnd() * 3, 6); }
   else if (kind === 'puddle') { g.fillStyle = 'rgba(22,26,30,.78)'; blob(g, w * .45, h * .5, 42, 14); blob(g, w * .62, h * .55, 34, 12); g.fillStyle = 'rgba(40,46,52,.5)'; blob(g, w * .6, h * .45, 18, 10); }
   else if (kind === 'soot') { const gr = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w / 2); gr.addColorStop(0, 'rgba(8,7,6,.92)'); gr.addColorStop(.6, 'rgba(14,12,10,.6)'); gr.addColorStop(1, 'rgba(20,18,16,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -85,15 +112,18 @@ function decalTex(kind) { if (DECAL[kind]) return DECAL[kind]; const S2 = 128; c
     g.fillStyle = 'rgba(60,50,40,.35)'; for (let i = 0; i < 300; i++) g.fillRect(8 + rnd() * (w - 16), 8 + rnd() * (h - 16), 1, 1); } });
   return DECAL[kind] = t; }
 function decalMesh(o) { const mir = o.kind === 'mirror' || o.kind === 'board' || o.kind === 'menu'; const mat = new THREE.MeshStandardMaterial({ map: decalTex(o.kind), transparent: !mir, depthWrite: false, roughness: o.kind === 'puddle' || o.kind === 'oil' ? .08 : o.kind === 'mirror' ? .2 : 1, metalness: o.kind === 'mirror' ? .5 : 0, polygonOffset: true, polygonOffsetFactor: -3 });
+  if (BLOOD_SET[o.kind]) { const age = o.age ?? 1; mat.color.setHex(BLOOD_AGES[age][1]).multiplyScalar(1.15); mat.roughness = age === 0 ? .22 : age === 4 ? .5 : .9; }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), mat); m.receiveShadow = true; m.castShadow = false; m.renderOrder = 1; if (o.floor || o.ceil) { const g = new THREE.Group(); m.rotation.x = o.ceil ? Math.PI / 2 : -Math.PI / 2; g.add(m); return g; } if (o.rz) m.rotation.z = o.rz; return m; }
 // blood decals follow the Blood & Gore setting (state.gore: 0 off, 1 low, 2 medium, 3 full)
-const GORE_DECALS = new Set(['blood', 'trail']);
-const isGore = o => o.type === 'decal' && GORE_DECALS.has(o.kind);
+const GORE_DECALS = new Set(['blood', 'trail', ...Object.keys(BLOOD_SET)]);
+const isGore = o => (o.type === 'decal' && GORE_DECALS.has(o.kind)) || (o.type === 'remains' && o.kind === 'fresh');
 function applyGore() { for (const o of Wd.decor) if (o.g && isGore(o)) o.g.visible = (state.gore ?? 3) > 0; }
 // every decal kind the studio can place, with a canvas preview for the library
-const DECAL_KINDS = ['blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
+const DECAL_KINDS = [...Object.keys(BLOOD_SET), 'blood', 'trail', 'puddle', 'oil', 'soot', 'burn', 'mold', 'moss', 'stain', 'water', 'rustst', 'dirt', 'leaves', 'papers', 'crack', 'peel', 'torn', 'cobweb', 'vines',
   'tally', 'warn', 'drawing', 'missing', 'calendar', 'banner', 'evacmap', 'photos', 'board', 'menu', 'mirror', 'manhole', 'drain'];
-const decalPreview = kind => { const t = decalTex(kind); return t.image && t.image.toDataURL ? t.image.toDataURL() : ''; };
+const decalPreview = (kind, age) => { const t = decalTex(kind), im = t.image; if (!im || !im.toDataURL) return ''; if (!BLOOD_SET[kind]) return im.toDataURL();
+  // blood is drawn white and tinted by age when shown, so tint the preview the same way
+  const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#' + BLOOD_AGES[age ?? 1][1].toString(16).padStart(6, '0'); g.fillRect(0, 0, c.width, c.height); return c.toDataURL(); };
 // street signs: post(s) + painted plate
 function signPlate(kind) { return pxTex(128, kind === 'stop' ? 128 : 64, (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle';
   if (kind === 'stop') { g.fillStyle = '#e8e2d4'; const oct = r => { g.beginPath(); for (let i = 0; i < 8; i++) { const a = (i + .5) / 8 * 6.28; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.fill(); }; oct(62); g.fillStyle = '#9c2a22'; oct(56); g.fillStyle = '#e8e2d4'; g.font = '700 34px Oswald, Impact, sans-serif'; g.fillText('STOP', 64, 66); }
@@ -120,7 +150,9 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'veh') { m = vehModel(o.kind, sd); if (o.tip) { const g2 = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = o.kind === 'moto' ? .42 : o.kind === 'bike' ? .1 : 0; g2.add(m); m = g2; } }
   else if (o.type === 'sign') { m = streetSign(o, sd); }
   else if (o.type === 'light') { m = lightVisual(o, sd); }
-  else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
+  else if (o.type === 'remains') { m = remainsModel(o, sd); }
+  else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
+  else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
@@ -156,4 +188,4 @@ function updateLights(dt, t) { lightT -= dt; const cp = camera.position;
     const off = K.mount === 'ceil' ? -.35 : K.mount === 'floor' ? 1.5 : .3; l.position.set(o.x + (K.mount === 'wall' ? Math.sin(o.ry) * off : 0), o.y + (K.mount === 'wall' ? .2 : off), o.z + (K.mount === 'wall' ? Math.cos(o.ry) * off : 0));
     l.color.setHex(K.color); l.distance = K.range; l.intensity = K.power * (o.mode === 'dim' ? .4 : o.mode === 'flicker' || o.kind === 'beacon' ? o.flk : 1); } }
 
-export { buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
+export { BLOOD_SET as BLOOD_DECALS, buildDecor, decorVisual, removeDecorVisual, updateLights, LIGHT_MODES, applyGore, DECAL_KINDS, decalPreview, buildPoles, noteMesh, buildNote };
