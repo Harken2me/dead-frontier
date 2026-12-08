@@ -4,7 +4,7 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel } from '../props.js';
+  barrel, lettersModel } from '../props.js';
 import { rnd } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { state } from '../core/state.js';
@@ -158,6 +158,7 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'veh') { m = vehModel(o.kind, sd); if (o.tip) { const g2 = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = o.kind === 'moto' ? .42 : o.kind === 'bike' ? .1 : 0; g2.add(m); m = g2; } }
   else if (o.type === 'sign') { m = streetSign(o, sd); }
   else if (o.type === 'light') { m = lightVisual(o, sd); }
+  else if (o.type === 'letters') { m = lettersModel(o, sd, o.cond ?? 2); }
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }

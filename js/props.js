@@ -963,6 +963,7 @@ function signTex(key, w, h, seed, cond, draw) { const k = key + '|' + seed % 7 +
 const fitText = (c, txt, max, px, weight = 700) => { let s = px; do { c.font = `${weight} ${s}px Oswald, Impact, sans-serif`; s -= 2; } while (c.measureText(txt).width > max && s > 8); };
 const arrow = (c, x, y, s, dir) => { c.beginPath(); c.moveTo(x - dir * s * .6, y - s * .18); c.lineTo(x, y - s * .18); c.lineTo(x, y - s * .5); c.lineTo(x + dir * s * .6, y); c.lineTo(x, y + s * .5); c.lineTo(x, y + s * .18); c.lineTo(x - dir * s * .6, y + s * .18); c.closePath(); c.fill(); };
 function hospSign(type, seed, cond, v, tx) { const M = HOSP_PROPS[type], n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
+  if (type === 'hangsign') return hangSign(type, seed, cond, v, tx); if (type === 'letters') return lettersModel({ text: tx || M.looks[0], lh: 1, style: 'metal' }, seed, cond);
   let pw, ph, tex, plate = [40, 66, 104];
   if (type === 'deptsign') { pw = 24; ph = 6; tex = signTex('d' + text, 384, 96, seed, cond, (c, w, h) => { c.fillStyle = '#284a76'; c.fillRect(0, 0, w, h); c.strokeStyle = '#e8ecef'; c.lineWidth = 3; c.strokeRect(6, 6, w - 12, h - 12);
       let t = text.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); }
@@ -999,7 +1000,7 @@ Object.assign(HOSP_PROPS, {
   mast: { name: 'Radio mast', mount: 'floor', set: 'outside' }, dish: { name: 'Satellite dish', mount: 'floor', set: 'outside' }, antenna: { name: 'Cell antenna', mount: 'floor', set: 'outside' },
   jugs: { name: 'Water jugs', mount: 'floor', set: 'outside' }, tarp: { name: 'Tarp-covered pile', mount: 'floor', set: 'outside', looks: ['Blue', 'Green', 'Brown'] },
   cases: { name: 'Supply cases', mount: 'floor', set: 'outside', looks: ['Olive', 'Yellow', 'Mixed, medical'] } });
-const SCENE_PROPS = new Set(['blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases']);
+const SCENE_PROPS = new Set(['ceilcables', 'blinds', 'poster', 'hclock', 'towelpaper', 'switchplate', 'donorwall', 'hangvines', 'scrubsink', 'pscreen', 'cplanter', 'vent', 'desklamp', 'mug', 'deskset', 'barrier', 'mast', 'dish', 'antenna', 'jugs', 'tarp', 'cases']);
 function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const n = HOSP_PROPS[type].looks?.length || 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   const ST = [176, 178, 176], BRASS = [176, 146, 76], IVORY = [222, 216, 198], GRN = [[70, 98, 46], [88, 116, 52], [56, 80, 40], [104, 126, 60]];
@@ -1055,6 +1056,9 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
       for (let i = 0; i < 4; i++) { const x = 2 + Math.floor(r(i + 120) * 28); b.push([x, 4 + i, i % 2 ? 11 : 0, x, 9, i % 2 ? 11 : 0, C[i % C.length]]); } return bm(32, 24, 12, b, { rust: 0, dirtY: 3 }); }
     case 'vent': { const W0 = [206, 204, 198], b = [[0, 1, 0, 9, 1, 9, W0], [1, 1, 1, 8, 1, 8, [30, 30, 32]]]; if (lk === 0) for (let x = 1; x < 9; x += 2) b.push([x, 0, 1, x, 0, 8, mul(W0, .9)]);
       const m = bm(10, 2, 10, b, { rust: .3, dirtY: 0 }); if (lk === 0) return m; const g = new THREE.Group(); g.add(m); const gr = bm(10, 1, 10, [[0, 0, 0, 9, 0, 9, mul(W0, .9)], [1, 0, 1, 8, 0, 8, null], ...[1, 3, 5, 7].map(x => [x, 0, 1, x, 0, 8, mul(W0, .85)])], { rust: .4 }); const piv = new THREE.Group(); piv.position.set(0, 0, -5 / 16); gr.position.z = 5 / 16; piv.add(gr); piv.rotation.x = 1.2; g.add(piv); return g; }
+    case 'ceilcables': { const b = [], drop = 10 + Math.floor(r(1) * 14), C = [[24, 24, 26], [30, 30, 32], [150, 40, 30], [200, 196, 186]];
+      for (let s2 = 0; s2 < 3; s2++) { const x0 = 1 + s2 * 2, x1 = x0 + 3 + Math.floor(r(s2 + 4) * 3), d2 = drop - s2 * 3; for (let y = 0; y <= d2; y++) { b.push([x0, 24 - y, s2, x0, 24 - y, s2, C[s2]]); if (y > d2 - 3) continue; b.push([x1, 24 - y, s2, x1, 24 - y, s2, C[s2]]); } for (let x = x0; x <= x1; x++) b.push([x, 24 - d2 - (x > x0 && x < x1 ? 1 : 0), s2, x, 24 - d2, s2, C[s2]]); }
+      b.push([0, 24, 0, 12, 24, 3, [190, 180, 150]], [1, 23, 1, 4, 23, 2, [214, 196, 120]]); return bm(13, 25, 4, b, { rust: 0, dirtY: 0 }); }
     case 'desklamp': { const SH = [[40, 70, 50], [30, 30, 32], [150, 40, 34]][Math.floor(r(1) * 3)]; return bm(7, 9, 5, [[1, 0, 1, 5, 0, 4, [30, 30, 32]], [3, 1, 2, 3, 5, 2, ST], [3, 5, 2, 3, 6, 2, [60, 60, 62]], [3, 6, 2, 5, 7, 2, ST], [3, 6, 1, 6, 8, 3, SH], [4, 6, 2, 5, 6, 2, [255, 226, 170], 2]], { rust: .1 }); }
     case 'mug': { const C = [[226, 222, 210], [170, 50, 40], [60, 90, 130], [70, 110, 70]][Math.floor(r(1) * 4)]; return bm(4, 4, 3, [[0, 0, 0, 2, 3, 2, C], [1, 1, 1, 1, 3, 1, [60, 40, 26]], [3, 1, 1, 3, 2, 1, C]], { rust: 0 }); }
     case 'deskset': { const b = [[0, 0, 0, 4, 0, 6, [226, 222, 206]], [0, 1, 0, 4, 1, 6, [214, 208, 190]], [1, 2, 1, 4, 2, 5, [230, 226, 212]], [7, 0, 1, 9, 3, 3, [60, 62, 66]], [8, 4, 2, 8, 6, 2, [40, 60, 140]], [7, 4, 1, 7, 5, 1, [180, 40, 30]], [9, 4, 3, 9, 5, 3, [30, 30, 32]],
@@ -1088,3 +1092,34 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
         if (med) b.push([x0 + 5, y0, z0 + 9, x0 + 8, y0 + 2, z0 + 9, [230, 226, 216]], [x0 + 6, y0, z0 + 9, x0 + 7, y0 + 2, z0 + 9, [190, 30, 26]], [x0 + 5, y0 + 1, z0 + 9, x0 + 8, y0 + 1, z0 + 9, [190, 30, 26]]); else b.push([x0 + 4, y0 + 1, z0 + 9, x0 + 9, y0 + 2, z0 + 9, [214, 208, 186]]); };
       box(0, 0, 0, cs[0], lk === 2 && false); box(14, 0, 0, cs[1], false); box(6, 6, 0, cs[2], lk === 2); return bm(28, 13, 10, b, { rust: .3, dirtY: 3 }); } }
   return bm(4, 4, 4, [[0, 0, 0, 3, 3, 3, [200, 0, 200]]]); }
+
+// ---- big building lettering: any text, any size, built as real voxels from the letter shapes (RIVERSIDE GENERAL HOSPITAL, EMERGENCY DEPARTMENT...) ----
+// o.text ('|' starts a new line, a leading '+' adds a red cross emblem), o.lh letter height in metres, o.style. Back face at local z = 0.
+export const LETTER_STYLES = { metal: ['Raised metal', [216, 212, 200], 2], white: ['White, on red bands', [236, 232, 222], 2], red: ['Red letters', [176, 40, 34], 2], bronze: ['Dark bronze', [92, 70, 46], 2], painted: ['Painted on the wall', [226, 220, 204], 1] };
+Object.assign(HOSP_PROPS, { letters: { name: 'Building lettering', mount: 'wall', back0: true, set: 'sign', looks: ['RIVERSIDE|GENERAL HOSPITAL'] },
+  hangsign: { name: 'Hanging corridor sign', mount: 'ceil', set: 'sign', text: true, looks: ['PATIENT ROOMS|201 - 214 >', '< EMERGENCY', 'MORGUE SERVICE|AUTHORIZED STAFF ONLY', '< ELEVATORS', 'RADIOLOGY >', '2F - PATIENT WARD'] },
+  ceilcables: { name: 'Dangling cables', mount: 'ceil', set: 'clutter' } });
+const LETTER_PX = new Map();
+function letterPixels(text) { if (LETTER_PX.has(text)) return LETTER_PX.get(text); const lines = text.split('|').map(s => s.trim()).filter(Boolean).slice(0, 4), RH = 16, cv = document.createElement('canvas'), c = cv.getContext('2d');
+  c.font = '700 15px Oswald, Impact, sans-serif'; const cross = lines[0]?.startsWith('+'); if (cross) lines[0] = lines[0].slice(1).trim(); const lw = lines.map(l => Math.ceil(c.measureText(l).width)), W = Math.max(8, ...lw) + (cross ? 22 : 0) + 2, H = lines.length * RH + 1;
+  cv.width = W; cv.height = H; c.font = '700 15px Oswald, Impact, sans-serif'; c.textBaseline = 'alphabetic'; c.fillStyle = '#fff'; lines.forEach((l, i) => c.fillText(l, (cross ? 22 : 0) + 1 + (lw[0] > lw[i] && i ? 0 : 0), (i + 1) * RH - 3));
+  const d = c.getImageData(0, 0, W, H).data, px = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) px[i] = d[i * 4 + 3] > 120 ? 1 : 0;
+  if (cross) { const ch = Math.min(H - 1, 18), y0 = Math.max(0, Math.floor((Math.min(H, RH * 2) - ch) / 2)); for (let y = 0; y < ch; y++) for (let x = 0; x < ch; x++) { const inBar = (x >= ch * .35 && x < ch * .65) || (y >= ch * .35 && y < ch * .65); px[(y0 + y) * W + x] = inBar ? 3 : 2; } }
+  const r = { W, H, px }; LETTER_PX.set(text, r); return r; }
+export function lettersModel(o, seed, cond = 2) { const text = (o.text || 'HOSPITAL').toUpperCase(), { W, H, px } = letterPixels(text), S = LETTER_STYLES[o.style] || LETTER_STYLES.metal, col = S[1], depth = S[2];
+  const s = Math.max(.02, (o.lh || 1) / 16), miss = cond >= 3 ? (cond === 3 ? .04 : .12) : 0, h = (x, y, k) => h3(x, y, k, seed + 5);
+  const g = voxMesh(W, H, depth, s, (x, y, z) => { const v = px[(H - 1 - y) * W + x]; if (!v) return null; if (miss && h(x >> 2, y >> 2, 1) < miss) return null; // whole letters chunks fall off on wrecked signs
+    if (v === 2) return h(x, y, 3) < .05 * cond ? [120, 30, 24] : [196, 40, 32]; if (v === 3) return [236, 232, 222];
+    const n = (h(x, y, z) - .5) * 18, rust = cond >= 2 && h(x, y, 7) < .02 * cond ? [120, 70, 40] : null, grime = y < 2 ? .85 : 1;
+    return rust || [Math.max(0, (col[0] + n) * grime), Math.max(0, (col[1] + n) * grime), Math.max(0, (col[2] + n) * grime)]; }, 0, 0, 0);
+  g.position.set(-W * s / 2, 0, 0); const grp = new THREE.Group(); grp.add(g); grp.userData.size = new THREE.Vector3(W * s, H * s, depth * s); return grp; }
+// ceiling-hung corridor sign: two rods, a double-sided dark plate with white letters
+function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
+  const lines = text.split('|').slice(0, 2), pw = 22, ph = lines.length > 1 ? 7 : 5;
+  const tex = signTex('hs' + text, 352, ph * 16, seed, cond, (c, w, h) => { c.fillStyle = '#34322e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#cfcac0'; c.lineWidth = 2; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#e8e4da'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    lines.forEach((l0, i) => { let t = l0.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); } const y = lines.length > 1 ? h * (.3 + i * .42) : h / 2, sz = lines.length > 1 ? 30 : 40;
+      fitText(c, t, w - 40 - (L + Rr) * 50, sz); c.fillText(t, w / 2 + (L - Rr) * 24, y + 2); if (L) arrow(c, 34, y, 30, -1); if (Rr) arrow(c, w - 34, y, 30, 1); }); });
+  const drop = 6 + Math.floor(h3(seed, 3, 37) * 6), g = new THREE.Group(), b = [[0, 0, 0, pw - 1, ph - 1, 0, [70, 68, 64]]]; for (const x of [2, pw - 3]) b.push([x, ph, 0, x, ph + drop - 1, 0, [60, 60, 62]], [x - 1, ph + drop, 0, x + 1, ph + drop, 0, [90, 90, 92]]);
+  const m = boxModel(pw, ph + drop + 1, 1, b, seed, { rust: .3, cond }); g.add(m);
+  for (const sd of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7 })); f.position.set(0, ph / 32, sd * (1 / 32 + .003)); if (sd < 0) f.rotation.y = Math.PI; g.add(f); }
+  const tilt = cond >= 3 && h3(seed, 9, 37) < .5; g.children.forEach(q => q.position.y -= (ph + drop + 1) / 16); if (tilt) { g.rotation.z = .18; } const outer = new THREE.Group(); outer.add(g); return outer; }
