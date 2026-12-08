@@ -6,17 +6,24 @@
 //   systems are shared without extra code. A brand-new kind of world object needs adding to collect()/applyDiff().
 // - Messages are numbered per sender; a gap is asked for again, and messages are applied in order.
 // - The host keeps each guest's character and gear in the world's save, so they get them back next time they join.
-// - Not shared yet: infected, animals, combat between players (each device runs its own for now).
+// - Infected and animals run only on the host; joined players see puppets moved by the host's stream (zs/as) and send their hits to the host.
+// - PvP: hits on other players go straight to them; the host decides whether PvP is on.
 import './transport.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { state, hooks } from '../core/state.js';
 import { $, isTouch } from '../core/util.js';
-import { scene, markDirty } from '../core/render.js';
+import { scene, markDirty, flash } from '../core/render.js';
 import { characterModel, CHAR_DEFAULT } from '../character.js';
 import { openTransport, netAvailable } from './transport.js';
 import { P } from '../game/player.js';
-import { cur, lookOf } from '../game/inventory.js';
+import { cur, lookOf, ARMOR } from '../game/inventory.js';
+import { zombies, makeZombie, zState, zSpawnInfo, zApply, zRemove, zClear, spawnSpit, spores, hurtZombie, hitMark, rayBox } from '../game/zombies.js';
+import { animals, aState, aApply, aLook, hurtAnimal, carcassVisual } from '../game/creatures.js';
+import { explode, blood } from '../game/combat.js';
+import { addXP, stats } from '../game/survival.js';
+import { sfx } from '../core/audio.js';
+import { att } from '../ui/hud.js';
 import { itemObj } from '../ui/icons.js';
 import { toast, colorAt, topCols, computeTops } from '../ui/hud.js';
 import { CONT, unlocked, drawLoot, openContKey } from '../game/containers.js';
@@ -40,7 +47,7 @@ const N = {
   t: null, role: null, code: '', hostPeer: null, hostName: '', synced: false, auto: false,
   players: new Map(), // peer -> { peer, key, name, ok, pending, av }
   rec: {}, // host: saved guests, key -> their character/gear record
-  banned: new Set(), welcome: null, queue: [], joinTimer: 0, helloT: 0, meT: 0, tmT: 0, presT: 0, diffT: 0,
+  banned: new Set(), welcome: null, queue: [], pvp: false, zsT: 0, asT: 0, zqT: 0, lastHit: null, wasDead: false, joinTimer: 0, helloT: 0, meT: 0, tmT: 0, presT: 0, diffT: 0,
 };
 const inSession = () => !!N.t;
 
@@ -85,6 +92,12 @@ function handle(peer, by, o) {
     if (!pl || !pl.ok) return;
     if (o.t === 'd') applyDiff(o);
     else if (o.t === 'me') { N.rec[pl.key] = o.rec; }
+    else if (o.t === 'zh') { const z = zombies.find(q => q.zid === o.zid && !q.dead); if (z) { if (o.burn) z.burn = Math.max(z.burn || 0, o.burn); hurtZombie(z, o.dmg, new THREE.Vector3(o.d[0], 0, o.d[1]), o.part, o.sharp, peer); } }
+    else if (o.t === 'ah') { const a = animals[o.i]; if (a) hurtAnimal(a, o.dmg, o.d ? new THREE.Vector3(o.d[0], 0, o.d[1]) : null, peer); }
+    else if (o.t === 'ahv') { const a = animals[o.i]; if (a && (o.hv | (a.hv || 0)) !== (a.hv || 0)) { a.hv = (a.hv || 0) | o.hv; a.netApplying = true; try { carcassVisual(a); } finally { a.netApplying = false; } if (o.rem) a.remainsT = o.rem; } }
+    else if (o.t === 'zq') { for (const id of o.ids || []) { const z = zombies.find(q => q.zid === id); if (z) rsend({ t: 'zn', ...zSpawnInfo(z), dead: z.dead ? 1 : 0 }); } }
+    else if (o.t === 'nz') { const p = new THREE.Vector3(...o.p); for (const z of zombies) if (!z.dead && z.pos.distanceTo(p) < o.r) { z.state = 'chase'; z.alert = 10; } }
+    else if (shared(peer, o)) {}
     else if (o.t === 'bye') dropPlayer(peer, `${pl.name} left`);
     return;
   }
@@ -94,9 +107,12 @@ function handle(peer, by, o) {
     if (peer !== N.hostPeer && !(pl && pl.ok)) return;
     if (o.t === 'kick') { leave('The host removed you from the game.'); return; }
     if (o.t === 'end') { leave('The host ended the session.'); return; }
-    if (o.t === 'roster' && peer === N.hostPeer) { setRoster(o.list); return; }
+    if (o.t === 'roster' && peer === N.hostPeer) { if (N.synced && !!o.pvp !== N.pvp) toast(o.pvp ? 'The host turned PvP on: players can hurt each other' : 'The host turned PvP off'); N.pvp = !!o.pvp; setRoster(o.list); return; }
     if (o.t === 'tm' && peer === N.hostPeer) { if (!N.synced) return; state.clock = o.c; state.day = o.d; state.rainTgt = o.r; return; }
-    if (o.t === 'd') { if (N.synced) applyDiff(o); else N.queue.push(o); }
+    if (!N.synced) { if (['d', 'zn', 'zr', 'av'].includes(o.t)) N.queue.push([peer, o]); return; }
+    if (o.t === 'd') applyDiff(o);
+    else if (peer === N.hostPeer && guestFromHost(o)) {}
+    else shared(peer, o);
   }
 }
 
@@ -122,11 +138,12 @@ function onHello(peer, by, o) {
 function accept(peer) { const p = N.players.get(peer); if (!p) return; p.ok = true; p.pending = false; drawReq();
   const snap = snapshot(); delete snap.mp; snap.wiu = WITEMS.map(w => w.uid);
   sendBig({ t: 'welcome', host: myName(), hp: [P.pos.x, P.pos.y, P.pos.z], snap, rec: N.rec[p.key] || null }, peer);
+  for (const z of zombies) rsend({ t: 'zn', ...zSpawnInfo(z), dead: z.dead ? 1 : 0 }); for (const a of animals) if (a.gear && Object.keys(a.gear).length || a.name || a.hv) rsend({ t: 'av', i: a.id, V: a.V, gear: a.gear, name: a.name });
   sendRoster(); if (presMap.has(peer)) onPresence(peer, {}); toast(`${p.name} is joining`); drawMp(); updateBadge(); }
 function decline(peer) { const p = N.players.get(peer); if (!p) return; rawSend({ t: 'deny', to: peer, why: 'The host said no this time.' }); N.players.delete(peer); drawReq(); drawMp(); }
 function kick(peer) { const p = N.players.get(peer); if (!p) return; N.banned.add(p.key); rsend({ t: 'kick', to: peer }); dropPlayer(peer, `Removed ${p.name}`); }
 function dropPlayer(peer, msg) { presMap.delete(peer); const p = N.players.get(peer); if (!p) return; if (p.av) scene.remove(p.av.g); N.players.delete(peer); rx.delete(peer); if (p.ok && msg) toast(msg); if (N.role === 'host') sendRoster(); drawReq(); drawMp(); updateBadge(); }
-function sendRoster() { rsend({ t: 'roster', list: [[N.t.me, myName()], ...[...N.players.values()].filter(p => p.ok).map(p => [p.peer, p.name])] }); }
+function sendRoster() { rsend({ t: 'roster', pvp: N.pvp ? 1 : 0, list: [[N.t.me, myName()], ...[...N.players.values()].filter(p => p.ok).map(p => [p.peer, p.name])] }); }
 async function endSession(msg) { if (!N.t) return; if (N.role === 'host') { rawSend({ t: 'end' }); await new Promise(r => setTimeout(r, 400)); }
   for (const p of N.players.values()) if (p.av) scene.remove(p.av.g); N.players.clear(); const t = N.t; N.t = null; N.role = null; rx.clear(); outQ.length = 0; await t.close(); if (msg) toast(msg); drawMp(); drawReq(); updateBadge(); }
 
@@ -147,11 +164,12 @@ function finishJoin() {
   if (r) Object.assign(s, { p: r.p, slots: r.slots, eq: r.eq, ch: r.ch, sel: r.sel || 0, stats: r.stats || mine.stats, qd: r.qd || mine.qd, light: false });
   else { const [hx, hy, hz] = o.hp; Object.assign(s, { p: { ...mine.p, x: hx + .8, y: hy, z: hz + .8, yaw: P.yaw }, slots: mine.slots, eq: mine.eq, ch: P.char, sel: mine.sel, stats: mine.stats, qd: mine.qd, light: false }); }
   const clock = s.clock, day = s.day;
-  N.applying = true; try { applySave(s); } finally { N.applying = false; }
+  state.netGuest = true; zClear(); N.applying = true; try { applySave(s); } finally { N.applying = false; }
+  for (const a of animals) { a.remote = true; a.netP = a.pos.clone(); a.netYaw = a.R.root.rotation.y; }
   if (o.snap.wiu) WITEMS.forEach((w, i) => { if (o.snap.wiu[i]) w.uid = o.snap.wiu[i]; });
   if (!r && get(Math.floor(P.pos.x), Math.floor(P.pos.y), Math.floor(P.pos.z)) && Wd.solid(Math.floor(P.pos.x), Math.floor(P.pos.y), Math.floor(P.pos.z))) P.pos.set(o.hp[0], o.hp[1], o.hp[2]);
   state.clock = clock; state.day = day; state.curWorld = null; N.synced = true; N.welcome = null;
-  baseline(); for (const d of N.queue) applyDiff(d); N.queue.length = 0;
+  baseline(); for (const [qp, d] of N.queue) handle(qp, null, d); N.queue.length = 0;
   closeOv('worldsOv', true); hooks.startGame(); sendMe(); if (presMap.has(N.hostPeer)) onPresence(N.hostPeer, {}); drawMp(); updateBadge();
   $('pQuit').textContent = 'Leave game'; $('pQuit').onclick = () => leave();
   toast(`Joined ${N.hostName}'s world`);
@@ -195,14 +213,14 @@ function onPresence(peer, pr) { if (!pr) return; presMap.set(peer, { ...(presMap
   if (pr.n && pr.n !== av.tagName) { av.g.remove(av.tag); av.tag = nameTag(pr.n); av.tagName = pr.n; av.g.add(av.tag); p.name = pr.n; }
   if (pr.lk) setLook(av, pr.lk); setHeld(av, pr.h ?? '');
   if (Array.isArray(pr.p)) { av.tgt.set(pr.p[0], pr.p[1], pr.p[2]); av.tyaw = pr.p[3]; if (!av.have) { av.g.position.copy(av.tgt); av.yaw = av.tyaw; av.have = true; } }
-  av.crouch = !!pr.c; av.g.visible = !pr.dead; }
+  av.crouch = !!pr.c; av.light = !!pr.l; av.dead = !!pr.dead; av.g.visible = !pr.dead; }
 function updateAvatars(dt) { for (const p of N.players.values()) { const av = p.av; if (!av || !av.have) continue; const before = av.g.position.clone();
   av.g.position.lerp(av.tgt, Math.min(1, dt * 10)); let d = av.tyaw - av.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); av.yaw += d * Math.min(1, dt * 10); av.g.rotation.y = av.yaw;
   const sp = before.distanceTo(av.g.position) / Math.max(dt, 1e-3); av.walk += dt * Math.min(sp, 6) * 2.2; av.body.position.y = sp > .3 ? Math.abs(Math.sin(av.walk)) * .05 : 0; av.body.rotation.z = sp > .3 ? Math.sin(av.walk) * .04 : 0;
   av.body.scale.y = av.crouch ? .8 : 1; } }
 let lastPres = {}, lastLook = '';
 function sendPresence() { if (!N.t || (N.role === 'guest' && !N.synced)) return; const k = cur()?.k;
-  const pr = { n: myName(), p: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2), +P.yaw.toFixed(3)], h: k ?? '', c: state.crouch ? 1 : 0, dead: P.dead ? 1 : 0 };
+  const pr = { n: myName(), p: [+P.pos.x.toFixed(2), +P.pos.y.toFixed(2), +P.pos.z.toFixed(2), +P.yaw.toFixed(3)], h: k ?? '', c: state.crouch ? 1 : 0, l: flash.intensity ? 1 : 0, dead: P.dead ? 1 : 0 };
   let lk = ''; try { lk = JSON.stringify(lookOf()); } catch (_) { lk = JSON.stringify(P.char || {}); } if (lk !== lastLook) { pr.lk = lk; lastLook = lk; }
   const patch = {}; for (const key in pr) if (JSON.stringify(pr[key]) !== JSON.stringify(lastPres[key])) patch[key] = pr[key]; if (!Object.keys(patch).length) return; Object.assign(lastPres, patch); N.t.presence(patch); }
 
@@ -246,6 +264,63 @@ function applyDiff(o) { N.applying = true; try {
   if (o.un) { for (const k of o.un) unlocked.add(k); BL.unl = setSig(unlocked); }
 } finally { N.applying = false; } }
 
+
+// ---- infected, animals, combat ----
+const isHost = () => N.role === 'host' && !!N.t;
+const guestsIn = () => isHost() && [...N.players.values()].some(p => p.ok);
+// messages only the host sends to joined players
+function guestFromHost(o) {
+  if (o.t === 'zs') { const miss = []; const a = o.a; for (let i = 0; i < a.length; i += 8) if (!zApply(a.slice(i, i + 8))) miss.push(a[i]);
+    if (miss.length && performance.now() - N.zqT > 1000) { N.zqT = performance.now(); rawSend({ t: 'zq', to: N.hostPeer, ids: miss.slice(0, 40) }); } return true; }
+  if (o.t === 'zn') { if (!zombies.some(q => q.zid === o.zid)) { const z = makeZombie(o.x, o.z, o.type, { puppet: true, seed: o.seed, zid: o.zid, lost: o.lost, arm: o.arm }); if (o.dead) z.dead = 5; } return true; }
+  if (o.t === 'zr') { zRemove(o.zid); return true; }
+  if (o.t === 'as') { for (const r of o.a) aApply(r); return true; }
+  if (o.t === 'av') { const a = animals[o.i]; if (a) aLook(a, o.V, o.gear, o.name); return true; }
+  if (o.t === 'zk' || o.t === 'ak') { addXP(o.xp); if (o.t === 'zk') stats.kills++; hitMark(true); return true; }
+  if (o.t === 'hu') { if (P.dead) return true; P.hp -= o.dmg * (1 - .05 * att('vitality')) * (1 - ARMOR()); P.hurtT = Math.max(P.hurtT, o.h || .3); P.vel.x += o.kx || 0; P.vel.z += o.kz || 0; sfx.hurt(); return true; }
+  return false; }
+// messages any player may send: effects, PvP hits, the kill feed
+function shared(peer, o) {
+  if (o.t === 'fx') { const d = k => new THREE.Vector3(...k);
+    if (o.k === 'boom') explode(d(o.c), o.r, o.dmg, peer);
+    else if (o.k === 'spit') spawnSpit(d(o.o), d(o.v));
+    else if (o.k === 'spores') { const c = d(o.c); spores(c, c.distanceTo(P.pos), o.r, o.dmg); }
+    else if (o.k === 'scream') { const dist = Math.hypot(o.x - P.pos.x, o.z - P.pos.z); o.al ? sfx.roar(Math.max(.2, 1 - dist / 60)) : sfx.scream(Math.max(.15, 1 - dist / 60)); if (dist < 45) toast(o.al ? 'An alpha roars. The horde rallies to it' : 'A screamer shrieks. More are coming'); }
+    return true; }
+  if (o.t === 'pv') { if (!N.pvp || P.dead) return true; P.hp -= o.dmg * (1 - .05 * att('vitality')) * (1 - ARMOR()); P.hurtT = .35; P.vel.x += (o.d?.[0] || 0) * 3; P.vel.z += (o.d?.[1] || 0) * 3; sfx.hurt(); N.lastHit = { name: o.by || 'Someone', t: performance.now() }; return true; }
+  if (o.t === 'feed') { toast(String(o.text || '').slice(0, 80)); return true; }
+  return false; }
+function remoteTargets() { const out = []; for (const p of N.players.values()) { const av = p.av; if (!p.ok || !av || !av.have || av.dead) continue; out.push({ p: av.tgt, peer: p.peer, crouch: av.crouch, light: av.light }); } return out; }
+const _rmn = new THREE.Vector3(), _rmx = new THREE.Vector3();
+function rayPlayer(o, d, maxD) { let best = null; for (const p of N.players.values()) { const av = p.av; if (!p.ok || !av || !av.have || av.dead) continue; const q = av.g.position, h = av.crouch ? 1.5 : 1.85;
+  _rmn.set(q.x - .35, q.y, q.z - .35); _rmx.set(q.x + .35, q.y + h, q.z + .35); const t = rayBox(o, d, _rmn, _rmx); if (t !== null && t < maxD && (!best || t < best.t)) best = { peer: p.peer, t, head: o.y + d.y * t > q.y + h - .35 }; } return best; }
+let pvpWarnT = 0;
+function hitPlayer(peer, dmg, dir, head) { const p = N.players.get(peer); if (!p) return;
+  if (!N.pvp) { if (performance.now() - pvpWarnT > 4000) { pvpWarnT = performance.now(); toast('PvP is off. The host can turn it on in Multiplayer'); } return; }
+  rsend({ t: 'pv', to: peer, dmg, d: [dir.x, dir.z], by: myName(), head: head ? 1 : 0 }); hitMark(false); if (p.av) blood(p.av.g.position.clone().setY(p.av.g.position.y + 1.3)); sfx.hit(); }
+hooks.remoteTargets = () => isHost() ? remoteTargets() : [];
+hooks.hurtRemote = (peer, dmg, kx, kz, h) => { if (isHost()) rsend({ t: 'hu', to: peer, dmg, kx, kz, h }); };
+hooks.zNew = z => { if (guestsIn()) rsend({ t: 'zn', ...zSpawnInfo(z) }); };
+hooks.zGone = z => { if (guestsIn()) rsend({ t: 'zr', zid: z.zid }); };
+hooks.zHit = (z, dmg, dir, part, sharp) => { if (N.role === 'guest' && N.synced) rsend({ t: 'zh', to: N.hostPeer, zid: z.zid, dmg, d: [dir?.x || 0, dir?.z || 0], part, sharp, burn: z.burn || 0 }); };
+hooks.zKill = (by, xp) => rsend({ t: 'zk', to: by, xp });
+hooks.aHit = (a, dmg, dir) => { if (N.role === 'guest' && N.synced) rsend({ t: 'ah', to: N.hostPeer, i: a.id, dmg, d: dir ? [dir.x, dir.z] : null }); };
+hooks.aKill = (by, xp) => rsend({ t: 'ak', to: by, xp });
+hooks.aHarv = a => { if (N.role === 'guest' && N.synced) rsend({ t: 'ahv', to: N.hostPeer, i: a.id, hv: a.hv || 0, rem: a.remainsT || 0 }); };
+hooks.aVis = a => { if (guestsIn() && !a.netApplying) rsend({ t: 'av', i: a.id, V: a.V, gear: a.gear, name: a.name }); };
+hooks.noise = (p, r) => { if (N.role === 'guest' && N.synced) rawSend({ t: 'nz', to: N.hostPeer, p: [p.x, p.y, p.z], r }); };
+hooks.fx = o => { if (N.t && (N.role === 'host' || N.synced)) rsend({ t: 'fx', ...o }); };
+hooks.pvpOn = () => !!N.t && N.pvp;
+hooks.lastHitBy = peer => { const p = N.players.get(peer); N.lastHit = { name: p ? p.name : 'Someone', t: performance.now() }; };
+hooks.rayPlayer = (o, d, maxD) => N.t && (N.role === 'host' || N.synced) ? rayPlayer(o, d, maxD) : null;
+hooks.hitPlayer = hitPlayer;
+hooks.simAlways = () => !!N.t && (N.role === 'host' || N.synced);
+function streams(dt) {
+  if (guestsIn()) {
+    if ((N.zsT += dt) > .15) { N.zsT = 0; const a = []; for (const z of zombies) a.push(...zState(z)); rawSend({ t: 'zs', a }); }
+    if ((N.asT += dt) > .2) { N.asT = 0; rawSend({ t: 'as', a: animals.map((x, i) => aState(x, i)) }); } }
+  if (P.dead && !N.wasDead) { N.wasDead = true; const lh = N.lastHit && performance.now() - N.lastHit.t < 8000 ? N.lastHit : null; const text = lh ? `${lh.name} killed ${myName()}` : `${myName()} died`; rsend({ t: 'feed', text }); }
+  if (!P.dead) N.wasDead = false; }
 // ---- per frame ----
 hooks.tick = dt => { if (N.t) updateAvatars(Math.min(dt, .25)); };
 // network work runs on a real-time timer, not the frame loop, so a slow or hidden page still keeps everyone in step
@@ -257,6 +332,7 @@ function netTick(dt) { if (!N.t) return;
   if (N.synced) { if ((N.diffT += dt) > .25) { N.diffT = 0; collect(); } if ((N.presT += dt) > .1) { N.presT = 0; sendPresence(); } }
   if (N.role === 'host' && (N.tmT += dt) > 2) { N.tmT = 0; rawSend({ t: 'tm', c: state.clock, d: state.day, r: state.rainTgt ?? 0 }); }
   if (N.role === 'guest' && N.synced && (N.meT += dt) > 15) { N.meT = 0; sendMe(); }
+  if (N.role === 'host' || N.synced) streams(dt);
   checkGaps(dt); pumpOut(dt); }
 hooks.netSave = () => Object.keys(N.rec).length ? N.rec : undefined;
 hooks.netLoad = mp => { if (N.role !== 'guest') N.rec = mp && typeof mp === 'object' ? mp : {}; };
@@ -275,22 +351,25 @@ async function drawMp() { const el = $('mpBody'); if (!el) return; const kind = 
   if (!N.t) {
     if (!kind) h = `<p>Multiplayer doesn't work on this page. Play the copy hosted on GitHub to play with friends.</p>`;
     else h = `<p>Let up to 3 friends into <b>${esc(state.curWorld?.name || 'this world')}</b>. You get a 6-character code to send them; they open the game, press Play, and enter it under "Join a friend".</p>
-      <p class="mpNote">Your world stays yours: it saves on your device, including what your friends build. Infected and animals aren't shared yet, so each player sees their own.</p>
+      <p class="mpNote">Your world stays yours: it saves on your device, including what your friends build. Infected and animals run on your device and everyone sees the same ones, so keep the game open while friends play.</p>
       <label class="mpTog"><input type="checkbox" id="mpAuto" ${N.auto ? 'checked' : ''}> Let people in without asking me</label>
+      <label class="mpTog"><input type="checkbox" id="mpPvp" ${N.pvp ? 'checked' : ''}> PvP: players can hurt each other</label>
       <button class="btn" id="mpHost">Host this world</button>`;
   } else if (N.role === 'host') {
     h = `<div class="mpCode"><span>Invite code</span><b id="mpCodeT">${esc(N.code)}</b><button class="btn alt" id="mpCopy">Copy</button></div>
       <label class="mpTog"><input type="checkbox" id="mpAuto" ${N.auto ? 'checked' : ''}> Let people in without asking me</label>
+      <label class="mpTog"><input type="checkbox" id="mpPvp" ${N.pvp ? 'checked' : ''}> PvP: players can hurt each other</label>
       <div class="mpList"><div class="mpRow"><span>${esc(myName())} <i>you, host</i></span></div>${[...N.players.values()].map(p => `<div class="mpRow"><span>${esc(p.name)} <i>${p.ok ? 'playing' : 'wants to join'}</i></span>${p.ok ? `<button class="btn alt" data-kick="${esc(p.peer)}">Remove</button>` : `<button class="btn" data-acc="${esc(p.peer)}">Let in</button><button class="btn alt" data-dec="${esc(p.peer)}">Not now</button>`}</div>`).join('')}</div>
       <button class="btn alt" id="mpEnd">Stop hosting</button>`;
   } else {
-    h = `<p>${N.synced ? `You're in <b>${esc(N.hostName)}</b>'s world. Your survivor and gear are kept in their save for next time.` : 'Joining…'}</p>
+    h = `<p>${N.synced ? `You're in <b>${esc(N.hostName)}</b>'s world. Your survivor and gear are kept in their save for next time. PvP is <b>${N.pvp ? 'on' : 'off'}</b>.` : 'Joining…'}</p>
       <div class="mpList"><div class="mpRow"><span>${esc(N.hostName)} <i>host</i></span></div><div class="mpRow"><span>${esc(myName())} <i>you</i></span></div>${[...N.players.values()].filter(p => p.peer !== N.hostPeer && p.ok).map(p => `<div class="mpRow"><span>${esc(p.name)}</span></div>`).join('')}</div>
       <button class="btn alt" id="mpLeave">Leave game</button>`;
   }
   el.innerHTML = h + '<p class="mpNote" id="mpStatus"></p>';
   const q = id => $(id); if (q('mpHost')) q('mpHost').onclick = () => { q('mpHost').disabled = true; startHost(); };
   if (q('mpAuto')) q('mpAuto').onchange = e => { N.auto = e.target.checked; if (N.auto) for (const p of [...N.players.values()]) if (p.pending) accept(p.peer); };
+  if (q('mpPvp')) q('mpPvp').onchange = e => { N.pvp = e.target.checked; if (isHost()) { sendRoster(); toast(N.pvp ? 'PvP on' : 'PvP off'); } };
   if (q('mpCopy')) q('mpCopy').onclick = () => { navigator.clipboard?.writeText(N.code).then(() => toast('Code copied'), () => toast('Code: ' + N.code)); };
   if (q('mpEnd')) q('mpEnd').onclick = () => endSession('Stopped hosting');
   if (q('mpLeave')) q('mpLeave').onclick = () => leave();
@@ -305,7 +384,7 @@ function netBoot() {
   netAvailable().then(k => { if (!k) { $('wJoin').style.display = 'none'; $('pMp').style.display = 'none'; } });
   let m = null; try { m = sessionStorage.getItem('df_netmsg'); sessionStorage.removeItem('df_netmsg'); } catch (_) {} if (m) setTimeout(() => toast(m), 1500);
   window.addEventListener('beforeunload', () => { if (N.role === 'host' && N.t) rawSend({ t: 'end' }); if (N.role === 'guest' && N.synced) { sendMe(); pumpOut(1); } });
-  window.__net = { N, startHost, joinGame, accept, kick, endSession, leave, collect, get code() { return N.code; } };
+  window.__net = { N, startHost, hitPlayer, rayPlayer, rsendForTest: o => rsend(o), joinGame, accept, kick, endSession, leave, collect, get code() { return N.code; } };
 }
 
 export { netBoot, startHost, joinGame, inSession };

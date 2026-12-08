@@ -1,6 +1,7 @@
 // Timed actions with tools (progress bar, tool animation, cancel rules).
 // Part of the split of the old single main.js. Load order matters: this file runs right after the one imported first.
 import '../world/doors.js';
+import { hooks } from '../core/state.js';
 import { $, rnd } from '../core/util.js';
 import { itemLabel } from '../data/items.js';
 import { countOf } from './inventory.js';
@@ -15,7 +16,7 @@ import { burst } from './combat.js';
 let task = null;
 const TOOLN = { knife: 'knife', saw: 'saw', crowbar: 'crowbar', hammer: 'hammer', wrench: 'wrench', lighter: 'lighter', sewkit: 'sewing kit', hatchet: 'hatchet', machete: 'machete', fireaxe: 'fire axe', cloth: 'rag', paint: 'paint' };
 const haveAny = list => list.find(k => countOf(k)), orList = list => list.map(k => TOOLN[k] || itemLabel(k).toLowerCase()).join(' or ');
-const noiseAt = (r, t = 5) => { for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < r) { z.state = 'chase'; z.alert = t; } };
+const noiseAt = (r, t = 5) => { if (hooks.noise) hooks.noise(P.pos, r); for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < r) { z.state = 'chase'; z.alert = t; } };
 function startTask(o) { if (task || P.dead) return false; if (P.carry) { toast('Put down what you are carrying first'); return false; }
   task = { t: 0, snd: .15, from: P.pos.clone(), hp: P.hp, ...o }; task.dur *= o.skill === 'str' ? 1 / STR() : o.skill === 'agi' ? 1 - .04 * att('agility') : 1;
   $('task').classList.add('show'); $('taskL').textContent = o.label; $('taskF').style.width = '0%'; updateVM(); return true; }

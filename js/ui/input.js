@@ -1,7 +1,7 @@
 // Keyboard, mouse and touch controls.
 // Part of the split of the old single main.js. Load order matters: this file runs right after the one imported first.
 import '../game/combat.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch } from '../core/util.js';
 import { canvas, flash } from '../core/render.js';
 import { task } from '../game/tasks.js';
@@ -50,7 +50,7 @@ function setCrouch(v) { state.crouch = v; $('tCrouch').classList.toggle('lit', v
 function swapWeapon() { const k = cur()?.k, gun = isGun(k); let i = slots.findIndex((s, j) => j < 9 && j !== state.sel && s && ITEMS[s.k]?.tool && isGun(s.k) !== gun);
   if (i < 0) i = slots.findIndex((s, j) => j < 9 && ITEMS[s?.k]?.tool && j !== state.sel); if (i < 0) { toast('No other weapon on the hotbar'); return; } state.sel = i; drawHotbar(); sfx.click(); }
 function quickMelee() { if (state.atkCD > 0 || task) return; aim(); const hz = rayZombie(eyeV, dirV, 2.4); state.swing = 1; state.atkCD = .5; sfx.chop();
-  const M = MELEE[cur()?.k] || { dmg: 14, sh: .5 }; const ha = rayAnimal(eyeV, dirV, 2.4); if (ha && (!hz || ha.t < hz.t)) hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); else if (hz) hurtZombie(hz.z, Math.round(STR() * M.dmg), dirV, hz.part, M.sh); }
+  const M = MELEE[cur()?.k] || { dmg: 14, sh: .5 }; const ha = rayAnimal(eyeV, dirV, 2.4), hpl = hooks.rayPlayer ? hooks.rayPlayer(eyeV, dirV, 2.4) : null; if (hpl && (!hz || hpl.t < hz.t) && (!ha || hpl.t < ha.t)) hooks.hitPlayer(hpl.peer, Math.round(STR() * M.dmg * .6), dirV, false); else if (ha && (!hz || ha.t < hz.t)) hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); else if (hz) hurtZombie(hz.z, Math.round(STR() * M.dmg), dirV, hz.part, M.sh); }
 function openJournal() { openQuests(); }
 function toggleLight() { if (!flash.intensity && !countOf('flashlight')) { toast('You need a flashlight'); sfx.click(); return; } flash.intensity = flash.intensity ? 0 : 38; $('tLight').classList.toggle('lit', !!flash.intensity); sfx.click(); }
 // touch: joystick, look-drag, buttons

@@ -4,7 +4,7 @@ import './player.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { zLook, zParts, ZMATS, ZTYPES } from '../infected.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, rnd } from '../core/util.js';
 import { scene } from '../core/render.js';
 import { boxM, paintMat } from '../world/scenery.js';
@@ -51,28 +51,31 @@ const zLabel = z => { const k = zLootKind(z), o = { police: 'police officer', ha
 const zv = new THREE.Vector3();
 function lookBody() { let best = null, bd = .9; for (const z of zombies) { if (!z.dead || z.dead < .6) continue; zv.set(z.pos.x - eyeV.x, z.pos.y + .2 - eyeV.y, z.pos.z - eyeV.z); const d = zv.length(); if (d > 2.6) continue; const dot = zv.normalize().dot(dirV); if (dot > bd) { bd = dot; best = z; } } return best; }
 function searchBody(z) { rollBody(z); z.searched = true; openLoot('z' + z.zid, zLabel(z)); }
-function makeZombie(x, z, type) { if (type === true) type = 'runner'; else if (!type || !ZTYPES[type]) type = pickZType(x, z);
-  const T = ZTYPES[type], L = zLook(type, Math.floor(rnd() * 1e6)), D = zParts(L), g = new THREE.Group(), rig = new THREE.Group(), parts = {}; g.add(rig);
+function makeZombie(x, z, type, o = {}) { if (type === true) type = 'runner'; else if (!type || !ZTYPES[type]) type = pickZType(x, z);
+  const seed = o.seed ?? Math.floor(rnd() * 1e6), T = ZTYPES[type], L = zLook(type, seed), D = zParts(L), g = new THREE.Group(), rig = new THREE.Group(), parts = {}; g.add(rig);
   for (const k of ['lL', 'lR', 'body', 'aL', 'aR', 'head']) { const piv = new THREE.Group(), up = k === 'head' || k[0] === 'a'; const a = D[k].at, b = D.body.at; if (up) piv.position.set(a[0] - b[0], a[1] - b[1], a[2] - b[2]); else piv.position.set(...a);
     const m = new THREE.Mesh(D[k].geo, ZMATS); m.castShadow = m.receiveShadow = true; piv.add(m); (up ? parts.body : rig).add(piv); parts[k] = piv; }
   const PO = ZPOSE[type] || ZPOSE.walker; parts.aL.rotation.x = parts.aR.rotation.x = PO[1]; g.scale.setScalar(T.sc); g.position.set(x, GY + 1, z); scene.add(g);
   const k = Math.sqrt(T.hp / 70);
-  const zz = { g, rig, m: { blood: zBlood }, parts, T, type, L, zid: ++zidN, J: D.J, D, sc: T.sc, php: { head: 60 * k, aL: 30 * k, aR: 30 * k, lL: 45 * k, lR: 45 * k }, lost: {}, pos: g.position, vel: new THREE.Vector3(), ground: false, hp: T.hp, lean: PO[0] * (.8 + rnd() * .4), armA: PO[1], speed: T.speed * (.9 + rnd() * .2), state: type === 'dormant' ? 'dormant' : 'wander', t: rnd() * 5, atk: 0, dir: rnd() * 6.28, dead: 0, alert: 0, groan: 2 + rnd() * 8, scr: 0 };
+  const zz = { g, rig, m: { blood: zBlood }, parts, T, type, L, seed, zid: o.zid ?? ++zidN, J: D.J, D, sc: T.sc, php: { head: 60 * k, aL: 30 * k, aR: 30 * k, lL: 45 * k, lR: 45 * k }, lost: {}, pos: g.position, vel: new THREE.Vector3(), ground: false, hp: T.hp, lean: PO[0] * (.8 + rnd() * .4), armA: PO[1], speed: T.speed * (.9 + rnd() * .2), state: type === 'dormant' ? 'dormant' : 'wander', t: rnd() * 5, atk: 0, dir: rnd() * 6.28, dead: 0, alert: 0, groan: 2 + rnd() * 8, scr: 0 };
   zombies.push(zz);
   if (type === 'crawler') { zz.crawl = true; zz.speed = 1.05; rig.rotation.x = -1.32; rig.position.y = .22; }
+  else if (o.puppet) { zz.remote = true; for (const pt of o.lost || []) loseLimb(zz, pt); }
   else if ((type === 'walker' || type === 'runner') && rnd() < .14) { const v = rnd(); for (const pt of v < .28 ? ['aL'] : v < .56 ? ['aR'] : v < .74 ? ['aL', 'aR'] : v < .92 ? ['lL'] : ['lL', 'lR', 'aL']) loseLimb(zz, pt); }
   if (rnd() < .3 && !['brute', 'tank', 'alpha', 'crawler'].includes(type)) { zz.armL = rnd() < .5 ? .25 : PO[1]; zz.armR = zz.armL < .5 ? PO[1] + .2 : .3; } else { zz.armL = PO[1] + (rnd() - .5) * .5; zz.armR = PO[1] + (rnd() - .5) * .5; } zz.tilt = (rnd() - .5) * .5;
   if (type === 'stalker') { const kn = new THREE.Group(); boxM(.04, .1, .05, zBlood, 0, -.02, 0, kn); boxM(.015, .26, .06, new THREE.MeshStandardMaterial({ color: 0x9aa0a6, metalness: .7, roughness: .3 }), 0, -.2, -.01, kn); kn.position.set(0, -D.B.ah * .04 + .04, 0); parts.aR.add(kn); }
   if (type === 'dormant') { rig.rotation.x = -1.5; rig.position.y = .18; g.rotation.y = rnd() * 6.28; }
+  if (o.puppet) { if (o.arm) [zz.armL, zz.armR, zz.tilt, zz.lean] = o.arm; zz.netP = zz.pos.clone(); zz.netYaw = g.rotation.y; } else if (hooks.zNew) hooks.zNew(zz);
   return zz; }
 function loseLimb(z, part) { const piv = z.parts[part]; if (!piv || z.lost[part]) return; z.lost[part] = 1; const par = piv.parent, pp = piv.position; par.remove(piv); z.parts[part] = new THREE.Group(); boxM(.2, .05, .2, zBlood, pp.x, pp.y - .03, pp.z, par);
   if (part[0] === 'l' && !z.crawl) { z.crawl = true; z.speed *= .32; z.rig.rotation.x = -1.32; z.rig.position.y = .22; } }
-function scream(z, dist) { const al = z.type === 'alpha'; z.scr = al ? 40 : 25; z.stun = 1.4; z.scrT = 1.4; al ? sfx.roar(Math.max(.2, 1 - dist / 60)) : sfx.scream(Math.max(.15, 1 - dist / 60)); if (dist < 45) toast(al ? 'An alpha roars. The horde rallies to it' : 'A screamer shrieks. More are coming');
+function scream(z, dist) { const al = z.type === 'alpha'; if (hooks.fx) hooks.fx({ k: 'scream', x: z.pos.x, z: z.pos.z, al: al ? 1 : 0 }); z.scr = al ? 40 : 25; z.stun = 1.4; z.scrT = 1.4; al ? sfx.roar(Math.max(.2, 1 - dist / 60)) : sfx.scream(Math.max(.15, 1 - dist / 60)); if (dist < 45) toast(al ? 'An alpha roars. The horde rallies to it' : 'A screamer shrieks. More are coming');
   for (const o of zombies) if (!o.dead && o.pos.distanceTo(z.pos) < (al ? 35 : 55)) { if (o.state === 'dormant') { o.alert = 3; continue; } o.state = 'chase'; o.alert = 14; }
   for (let i = 0; i < (al ? 1 : 2); i++) { const s = zSpawnSpot(24); if (s) { const n = makeZombie(s[0], s[1]); n.state = 'chase'; n.alert = 20; } } }
 const spits = [], spitM = new THREE.MeshStandardMaterial({ color: 0x9ab030, emissive: 0x4a6010, emissiveIntensity: .8 });
-function spit(z) { const o = z.pos.clone().add(new THREE.Vector3(0, 1.6 * z.sc, 0)), tgt = P.pos.clone().add(new THREE.Vector3(0, 1.3, 0)), d = tgt.clone().sub(o), t = Math.max(.4, d.length() / 13);
-  const m = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .14), spitM); m.position.copy(o); scene.add(m); spits.push({ m, v: new THREE.Vector3(d.x / t, d.y / t + 4.5 * t, d.z / t), life: 3 }); sfx.spit(); }
+function spit(z, tp = P.pos) { const o = z.pos.clone().add(new THREE.Vector3(0, 1.6 * z.sc, 0)), tgt = tp.clone().add(new THREE.Vector3(0, 1.3, 0)), d = tgt.clone().sub(o), t = Math.max(.4, d.length() / 13);
+  const v = new THREE.Vector3(d.x / t, d.y / t + 4.5 * t, d.z / t); spawnSpit(o, v); if (hooks.fx) hooks.fx({ k: 'spit', o: o.toArray(), v: v.toArray() }); }
+function spawnSpit(o, v) { const m = new THREE.Mesh(new THREE.BoxGeometry(.14, .14, .14), spitM); m.position.copy(o); scene.add(m); spits.push({ m, v: v.clone(), life: 3 }); if (o.distanceTo(P.pos) < 30) sfx.spit(); }
 function updateSpit(dt) { for (let i = spits.length - 1; i >= 0; i--) { const s = spits[i]; s.life -= dt; s.v.y -= 9 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += dt * 9;
   const p = s.m.position, hitP = p.distanceTo(P.pos.clone().setY(P.pos.y + 1)) < .75, hitB = solid(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
   if (hitP || hitB || s.life <= 0) { burst(p.clone(), 0x9ab030, 12, 2.5); scene.remove(s.m); spits.splice(i, 1); if (hitP && !P.dead) { P.hp -= 11 * (1 - ARMOR() * .5); P.hurtT = .3; sfx.hurt(); toast('Acid! It burns'); } } } }
@@ -94,13 +97,13 @@ function rayZombie(o, d, maxD) { let best = null; for (const z of zombies) { if 
   if (t !== null && t < maxD && (!best || t < best.t)) { _hp.copy(d).multiplyScalar(t + .02).add(o); const part = zPart(z, _hp); best = { z, t, part, head: part === 'head' }; } } return best; }
 const gibs = [];
 const JOINT = { head: [0, 1.5, 0], aL: [-.4, 1.42, 0], aR: [.4, 1.42, 0], lL: [-.14, .78, 0], lR: [.14, .78, 0] };
-function sever(z, part, dirv) { const piv = z.parts[part]; if (!piv || z.lost[part]) return; z.lost[part] = 1; const par = piv.parent, pp = piv.position.clone(); scene.attach(piv); z.parts[part] = new THREE.Group();
+function sever(z, part, dirv, quiet) { const piv = z.parts[part]; if (!piv || z.lost[part]) return; z.lost[part] = 1; const par = piv.parent, pp = piv.position.clone(); scene.attach(piv); z.parts[part] = new THREE.Group();
   gibs.push({ m: piv, v: new THREE.Vector3(dirv.x * 3 + (rnd() - .5) * 2, 2.5 + rnd() * 2, dirv.z * 3 + (rnd() - .5) * 2), r: new THREE.Vector3((rnd() - .5) * 9, (rnd() - .5) * 6, (rnd() - .5) * 9), life: 30, rest: false });
   boxM(part[0] === 'h' ? .3 : .22, .06, part[0] === 'h' ? .3 : .22, z.m.blood, pp.x, pp.y + (part[0] === 'l' ? -.03 : 0), pp.z, par);
   const wp = pp.clone(); par.localToWorld(wp); burst(wp, 0x5a0f0c, 22, 4); burst(wp, 0x3a0807, 10, 2);
   if (gibs.length > 40) { const o = gibs.shift(); scene.remove(o.m); }
   const legs = (z.lost.lL ? 1 : 0) + (z.lost.lR ? 1 : 0); if (legs && !z.crawl) { z.crawl = true; z.speed *= .32; z.rig.rotation.x = -1.32; z.rig.position.y = .22; }
-  toast(part === 'head' ? 'Decapitated' : part[0] === 'a' ? 'Arm severed' : 'Leg severed'); }
+  if (!quiet) toast(part === 'head' ? 'Decapitated' : part[0] === 'a' ? 'Arm severed' : 'Leg severed'); }
 function updateGibs(dt) { for (let i = gibs.length - 1; i >= 0; i--) { const g = gibs[i]; g.life -= dt; if (g.life <= 0) { scene.remove(g.m); gibs.splice(i, 1); continue; } if (g.rest) continue;
   g.v.y -= 22 * dt; g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += g.r.x * dt; g.m.rotation.y += g.r.y * dt; g.m.rotation.z += g.r.z * dt;
   const fx = Math.floor(g.m.position.x), fz = Math.floor(g.m.position.z); let gy = GY + 1; for (let y = Math.floor(g.m.position.y); y >= 0; y--) if (solid(fx, y, fz)) { gy = y + 1; break; }
@@ -108,12 +111,38 @@ function updateGibs(dt) { for (let i = gibs.length - 1; i >= 0; i--) { const g =
 state.hitT = 0;
 function hitMark(kill) { const h = $('hitm'); h.classList.toggle('k', kill); h.style.opacity = 1; state.hitT = kill ? .35 : .18; }
 function zDeath(z) { const c = z.pos.clone().add(new THREE.Vector3(0, 1.1 * z.sc, 0)), d = z.pos.distanceTo(P.pos);
-  if (z.type === 'bloater') { burst(c, 0x8a8a3a, 30, 6); burst(c, 0x5a0f0c, 20, 5); sfx.pop(); if (d < 3.6) { P.hp -= 32 * (1 - d / 3.6) * (1 - ARMOR()); P.hurtT = .4; toast('The bloater burst'); } for (const o of zombies) if (o !== z && !o.dead && o.pos.distanceTo(z.pos) < 3) hurtZombie(o, 45, dirV, 'body'); z.g.scale.multiplyScalar(.75); }
+  if (z.type === 'bloater') { burst(c, 0x8a8a3a, 30, 6); burst(c, 0x5a0f0c, 20, 5); sfx.pop(); if (d < 3.6) { P.hp -= 32 * (1 - d / 3.6) * (1 - ARMOR()); P.hurtT = .4; toast('The bloater burst'); } if (!state.netGuest) for (const o of zombies) if (o !== z && !o.dead && o.pos.distanceTo(z.pos) < 3) hurtZombie(o, 45, dirV, 'body'); z.g.scale.multiplyScalar(.75); }
   if (z.type === 'overgrown' || z.type === 'nested') spores(c, d, 3.4, z.type === 'nested' ? 14 : 10);
-  if (z.type === 'nested' && rnd() < .5) { const n = makeZombie(z.pos.x + .8, z.pos.z + .4, 'overgrown'); n.state = 'chase'; n.alert = 8; toast('Something crawls out of the nest'); }
+  if (z.type === 'nested' && !state.netGuest && rnd() < .5) { const n = makeZombie(z.pos.x + .8, z.pos.z + .4, 'overgrown'); n.state = 'chase'; n.alert = 8; toast('Something crawls out of the nest'); }
   if (z.type === 'tank') { burst(c, 0x5a0f0c, 40, 5); burst(c, 0x6a6a66, 14, 4); } }
-function hurtZombie(z, dmg, dirv, part = 'body', sharp = 1) { dmg *= 1 - (part === 'head' ? z.T.headArmor || 0 : z.T.armor || 0); if (part !== 'body' && z.php[part] !== undefined && !z.lost[part]) { z.php[part] -= dmg * sharp; if (z.php[part] <= 0) { sever(z, part, dirv); if (part === 'head') dmg = 999; } } z.hp -= part === 'body' || part === 'head' ? dmg : dmg * .6; z.stun = .35; hitMark(z.hp <= 0); z.state = 'chase'; z.alert = 8; z.vel.x += dirv.x * 3; z.vel.z += dirv.z * 3; blood(z.pos.clone().add(new THREE.Vector3(0, 1.3, 0)));
-  sfx.hit(); if (z.hp <= 0 && !z.dead) { z.dead = .001; addXP(Math.round(25 * Math.sqrt(z.T.hp / 70))); stats.kills++; zDeath(z); } }
+function hurtZombie(z, dmg, dirv, part = 'body', sharp = 1, by = null) {
+  if (z.remote) { if (hooks.zHit) hooks.zHit(z, dmg, dirv, part, sharp); z.stun = .35; hitMark(false); blood(z.pos.clone().add(new THREE.Vector3(0, 1.3, 0))); sfx.hit(); return; }
+  dmg *= 1 - (part === 'head' ? z.T.headArmor || 0 : z.T.armor || 0); if (part !== 'body' && z.php[part] !== undefined && !z.lost[part]) { z.php[part] -= dmg * sharp; if (z.php[part] <= 0) { sever(z, part, dirv); if (part === 'head') dmg = 999; } } z.hp -= part === 'body' || part === 'head' ? dmg : dmg * .6; z.stun = .35; if (!by) hitMark(z.hp <= 0); z.state = 'chase'; z.alert = 8; z.vel.x += dirv.x * 3; z.vel.z += dirv.z * 3; blood(z.pos.clone().add(new THREE.Vector3(0, 1.3, 0)));
+  sfx.hit(); if (z.hp <= 0 && !z.dead) { z.dead = .001; const xp = Math.round(25 * Math.sqrt(z.T.hp / 70)); if (by && hooks.zKill) hooks.zKill(by, xp); else { addXP(xp); stats.kills++; } zDeath(z); } }
 
-export { zombies, CORPSE_T, CORPSE_MAX, zLabel, lookBody, searchBody, makeZombie, scream, spits, spit, updateSpit, spores, zSpawnSpot, rayBox, _mn, 
+// ---- multiplayer: on a joined player's game the infected are puppets of the host's (zPuppets moves them, zApply takes the host's state) ----
+function zPuppets(dt) { for (let i = zombies.length - 1; i >= 0; i--) { const z = zombies[i];
+  if (z.netP) { if (z.netP.distanceTo(z.pos) > 6) z.pos.copy(z.netP); else z.pos.lerp(z.netP, Math.min(1, dt * 8)); let d = z.netYaw - z.g.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); z.g.rotation.y += d * Math.min(1, dt * 8); }
+  if (z.dead) { z.dead += dt; z.g.rotation.x = Math.max(-Math.PI / 2, -z.dead * 4); z.g.position.y = GY + 1 + .15; continue; }
+  if (z.netRig) { z.rig.rotation.x = z.netRig[0]; z.rig.position.y = z.netRig[1]; }
+  const sp = z.lastP ? Math.min(8, z.lastP.distanceTo(z.pos) / Math.max(dt, 1e-3)) : 0; (z.lastP || (z.lastP = new THREE.Vector3())).copy(z.pos); z.t2 = (z.t2 || 0) + dt * sp * 3.2;
+  if (z.stun > 0) z.stun -= dt; z.scrT = (z.scrT || 0) - dt;
+  z.parts.body.rotation.x = z.crawl ? 0 : z.lean + (z.stun > 0 ? z.stun : 0) * .55 + (z.scrT > 0 ? .35 : 0); z.parts.head.rotation.x = z.crawl ? -.6 : -z.lean * .6 - (z.scrT > 0 ? .4 : 0);
+  if (z.crawl) { z.parts.aL.rotation.x = 1.9 + Math.sin(z.t2 * 1.4) * .45; z.parts.aR.rotation.x = 1.9 - Math.sin(z.t2 * 1.4) * .45; z.parts.lL.rotation.x = .15; z.parts.lR.rotation.x = -.1; }
+  else { z.parts.lL.rotation.x = Math.sin(z.t2) * .55; z.parts.lR.rotation.x = -Math.sin(z.t2) * .55; const scr = z.scrT > 0, sw = z.armA < .9 ? .5 : .12, f = sw > .2 ? 1 : .5; z.parts.aL.rotation.x = (scr ? 2.6 : z.armL) + Math.sin(z.t2 * f) * sw; z.parts.aR.rotation.x = (scr ? 2.6 : z.type === 'mutated' ? z.armR * .4 : z.armR) - Math.sin(z.t2 * f) * sw; }
+  z.parts.head.rotation.z = z.type === 'mutated' ? .35 : z.tilt || 0;
+  const dist = z.pos.distanceTo(P.pos); z.groan -= dt; if (z.groan <= 0) { z.groan = 5 + rnd() * 9; if (dist < 22 && z.type !== 'stalker') sfx.groan(1 - dist / 22); } } }
+const LIMBS = ['head', 'aL', 'aR', 'lL', 'lR'];
+function zState(z) { let f = (z.dead ? 1 : 0) | (z.crawl ? 2 : 0) | (z.stun > 0 ? 4 : 0) | (z.scrT > 0 ? 8 : 0); LIMBS.forEach((p, i) => { if (z.lost[p]) f |= 1 << (4 + i); });
+  return [z.zid, Math.round(z.pos.x * 100), Math.round(z.pos.y * 100), Math.round(z.pos.z * 100), Math.round(z.g.rotation.y * 100), f, Math.round(z.rig.rotation.x * 100), Math.round(z.rig.position.y * 100)]; }
+function zSpawnInfo(z) { return { zid: z.zid, type: z.type, seed: z.seed, x: z.pos.x, z: z.pos.z, lost: LIMBS.filter(p => z.lost[p]), arm: [z.armL, z.armR, z.tilt, z.lean] }; }
+function zApply(r) { const z = zombies.find(q => q.zid === r[0]); if (!z) return false;
+  z.netP.set(r[1] / 100, r[2] / 100, r[3] / 100); z.netYaw = r[4] / 100; const f = r[5]; z.netRig = [r[6] / 100, r[7] / 100];
+  if (f & 4) z.stun = Math.max(z.stun || 0, .2); if (f & 8) z.scrT = .3; if (f & 2) z.crawl = true;
+  LIMBS.forEach((p, i) => { if ((f >> (4 + i)) & 1 && !z.lost[p]) sever(z, p, new THREE.Vector3(), true); });
+  if ((f & 1) && !z.dead) { z.dead = .001; zDeath(z); } return true; }
+function zRemove(zid) { const i = zombies.findIndex(q => q.zid === zid); if (i < 0) return; scene.remove(zombies[i].g); CONT.delete('z' + zid); zombies.splice(i, 1); }
+function zClear() { for (const z of zombies) scene.remove(z.g); zombies.length = 0; for (const s of spits) scene.remove(s.m); spits.length = 0; }
+
+export { zPuppets, zState, zSpawnInfo, zApply, zRemove, zClear, spawnSpit, sever, hitMark, zombies, CORPSE_T, CORPSE_MAX, zLabel, lookBody, searchBody, makeZombie, scream, spits, spit, updateSpit, spores, zSpawnSpot, rayBox, _mn, 
   _mx, rayZombie, gibs, updateGibs, zDeath, hurtZombie };

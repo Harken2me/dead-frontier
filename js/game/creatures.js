@@ -4,7 +4,7 @@ import './worlditems.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { makeAnimalRig, poseAnimal, SPECIES } from '../animals.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, clamp, lerp, rnd } from '../core/util.js';
 import { scene } from '../core/render.js';
 import { haveAny, startTask } from './tasks.js';
@@ -28,7 +28,7 @@ const animals = [];
 const bName = a => a.D.kind === 'cat' ? a.D.name.toLowerCase() : a.D.name;
 const ANIM_FOOD = { dogfood: 35, treats: 18, beans: 22, venison: 30, gamemeat: 26, cookedmeat: 34 }, CAT_FOOD = { catfood: 35, beans: 18, treats: 10, gamemeat: 30, cookedmeat: 30 };
 const aName = a => a.D.wild ? (a.V.inf ? 'Infected ' + a.D.name.toLowerCase() : a.D.name) : a.name || (a.V.inf ? 'Infected ' + (a.V.harness === 'police' ? 'police dog' : a.D.kind === 'cat' ? 'cat' : a.sp === 'gshep' ? 'German Shepherd' : 'dog') : (a.owned ? '' : a.D.kind === 'cat' ? 'Stray ' : 'Stray ') + a.D.name.toLowerCase());
-function animalVisual(a) { const old = a.R; const R = makeAnimalRig(a.sp, { ...a.V, ...a.gear }, a.seed); if (old) { R.root.position.copy(old.root.position); R.root.rotation.y = old.root.rotation.y; scene.remove(old.root); R.cur = old.cur; } a.R = R; a.pos = R.root.position; scene.add(R.root); }
+function animalVisual(a) { const old = a.R; const R = makeAnimalRig(a.sp, { ...a.V, ...a.gear }, a.seed); if (old) { R.root.position.copy(old.root.position); R.root.rotation.y = old.root.rotation.y; scene.remove(old.root); R.cur = old.cur; } a.R = R; a.pos = R.root.position; scene.add(R.root); if (hooks.aVis) hooks.aVis(a); }
 function spawnAnimal(sp, x, z, V = {}, o = {}) { const D = SPECIES[sp]; const a = { id: animals.length, sp, D, V, seed: animals.length * 13 + 5, gear: {}, vel: new THREE.Vector3(), hp: D.hp * (V.inf ? (V.skel ? .55 : .8) : 1), maxHp: D.hp, hostile: !!V.inf, trust: o.trust || 0, owned: false, name: null, cmd: 'follow', home: new THREE.Vector3(x, 0, z),
     mode: 'idle', mood: 'calm', t: rnd() * 3, atk: 0, bark: 0, warned: new Set(), found: new Set(), fed: 0, dead: 0, downed: false, petT: 0, eatT: 0, showT: 0, scan: 5 + rnd() * 10, crawl: !!V.crawl, goal: [x + .5, z + .5] };
   a.R = null; animalVisual(a); a.pos.set(x + .5, GY + 1, z + .5); a.R.root.rotation.y = rnd() * 6.28; animals.push(a); return a; }
@@ -55,6 +55,7 @@ const WNOTICE = { deer: 24, small: 9, fox: 17 };
 function wildTick(a, dt, dp, dxp, dzp, night) { const D = a.D, deer = D.kind === 'deer', small = D.kind === 'small'; let mode = 'idle', mood = 'calm';
   const run = Math.hypot(P.vel.x, P.vel.z) > 5, nr = (WNOTICE[D.kind] || 12) * (state.crouch ? .45 : run ? 1.3 : 1) * (night ? .75 : 1) * (a.sp === 'raccoon' || a.sp === 'opossum' ? .7 : 1);
   let th = !P.dead && dp < nr ? { p: P.pos, d: dp } : null;
+  if (hooks.remoteTargets) for (const r of hooks.remoteTargets()) { const d = r.p.distanceTo(a.pos); if (d < nr && (!th || d < th.d)) th = { p: r.p, d }; }
   for (const t of threats(a.pos, nr * .8)) if (!th || t.d < th.d) th = t; for (const b of animals) if (b !== a && b.owned && !b.dead && b.D.kind === 'dog') { const d = b.pos.distanceTo(a.pos); if (d < nr * .8 && (!th || d < th.d)) th = { p: b.pos, d }; }
   if (a.sp === 'fox' || deer) for (const b of animals) if (b.sp === 'fox' && b !== a && false) th = th; // placeholder for predator/prey later
   if (th) { a.fleeFrom = th.p.clone(); a.calmT = deer ? 8 : 6; } else a.calmT = (a.calmT || 0) - dt;
@@ -85,7 +86,7 @@ function lookCarcass() { aim(); let best = null; for (const a of animals) { if (
 const blade = () => haveAny(['knife']), HV = { skin: 1, meat: 2, ant: 4 };
 const smallGame = a => a.D.kind === 'small' || a.D.kind === 'fox';
 function carcassDrop(a, list) { const got = []; for (const [k, n] of list) { if (!give(k, n, true)) addWItem(k, n, a.pos.x, a.pos.y + .05, a.pos.z, rnd() * 6); got.push(n + ' ' + itemLabel(k).toLowerCase()); } drawHotbar(); return got.join(', '); }
-function carcassVisual(a) { a.V = { ...a.V, skinned: (a.hv & HV.skin) ? 1 : 0, noAntler: (a.hv & HV.ant) ? 1 : 0, skel: (a.hv & HV.meat) ? 1 : a.V.skel, inf: (a.hv & HV.meat) ? 2 : a.V.inf }; animalVisual(a); a.R.root.rotation.order = 'XYZ'; a.R.root.rotation.x = 0; }
+function carcassVisual(a) { a.V = { ...a.V, skinned: (a.hv & HV.skin) ? 1 : 0, noAntler: (a.hv & HV.ant) ? 1 : 0, skel: (a.hv & HV.meat) ? 1 : a.V.skel, inf: (a.hv & HV.meat) ? 2 : a.V.inf }; animalVisual(a); a.R.root.rotation.order = 'XYZ'; a.R.root.rotation.x = 0; if (hooks.aHarv && !a.netApplying) hooks.aHarv(a); }
 function harvestCarcass(a) { a.hv = a.hv || 0; const D = a.D, deer = D.kind === 'deer', kn = blade(), sw = haveAny(['saw']), at = a.pos.clone().setY(a.pos.y + .25), hide = D.meat.filter(([k]) => k === 'hide' || k === 'pelt'), meat = D.meat.filter(([k]) => k === 'venison' || k === 'gamemeat'), ant = D.meat.filter(([k]) => k === 'antler'), acts = [];
   const go = (label, dur, anim, tool, fn) => () => startTask({ label, dur, anim, tool, at, col: 0x6a0f0c, skill: 'agi', done: fn });
   if (smallGame(a) && !(a.hv & HV.meat)) acts.push({ label: 'Skin and clean', hint: kn ? `Knife · about ${a.sp === 'rabbit' || a.sp === 'squirrel' ? 4 : 6} s · ${D.meat.map(([k, n]) => n + ' ' + itemLabel(k).toLowerCase()).join(', ')}` : 'Needs a knife', ok: !!kn,
@@ -106,16 +107,17 @@ function steer(a, tx, tz, speed, dt) { const dx = tx - a.pos.x, dz = tz - a.pos.
   a.vel.x = lerp(a.vel.x, vx, clamp(dt * 6, 0, 1)); a.vel.z = lerp(a.vel.z, vz, clamp(dt * 6, 0, 1)); return d; }
 function biteThreat(a, th, dt) { a.atk -= dt; if (a.atk > 0) return; a.atk = 1; a.mode = 'attack'; sfx.growl(.8); const dir = new THREE.Vector3(th.p.x - a.pos.x, 0, th.p.z - a.pos.z).normalize();
   if (th.z) { hurtZombie(th.z, 17 * (a.sp === 'rott' ? 1.3 : 1), dir, rnd() < .5 ? 'lL' : 'lR', .7); th.z.stun = Math.max(th.z.stun || 0, .35); } else hurtAnimal(th.a, 15, dir); burst(th.p.clone().setY(th.p.y + .5), 0x6a0f0c, 5, 2); }
-function updateAnimals(dt) { const night = state.clock > 20 * 60 || state.clock < 5.5 * 60;
+function updateAnimals(dt) { if (state.netGuest) { aPuppets(dt); return; } const night = state.clock > 20 * 60 || state.clock < 5.5 * 60; const RT = hooks.remoteTargets ? hooks.remoteTargets() : [];
   for (const a of animals) { a.t -= dt; a.bark -= dt; a.atk -= 0; const dxp = P.pos.x - a.pos.x, dzp = P.pos.z - a.pos.z, dp = Math.hypot(dxp, dzp); let speed = 0, mode = 'idle', mood = 'calm', look = 0; a.vel.y -= 26 * dt;
     if (a.harvested) continue; if (a.remainsT > 0 && dp > 25) { a.remainsT -= dt; if (a.remainsT <= 0) { a.harvested = true; scene.remove(a.R.root); continue; } } if (a.dead) { a.dead += dt; poseAnimal(a.R, 'dead', 0, dt); { const k = Math.pow(.01, dt); a.vel.x *= k; a.vel.z *= k; } moveBody(a, .25, .6, dt); continue; }
-    if (dp > 70 && !a.owned) { a.vel.x = a.vel.z = a.vel.y = 0; continue; } // far away: freeze (cheap)
+    if (dp > 70 && !a.owned && !RT.some(r => r.p.distanceTo(a.pos) < 70)) { a.vel.x = a.vel.z = a.vel.y = 0; continue; } // far away: freeze (cheap)
     if (a.burn > 0) { a.burn -= dt; a.hp -= 9 * dt; if (rnd() < dt * 10) burst(a.pos.clone().setY(a.pos.y + .5), 0xff7a20, 1, 1); if (a.hp <= 0) killAnimal(a); }
     if (a.hostile) { // infected dog: hunts the player and companions
       const tg = []; if (!P.dead && (dp < (night ? 30 : 24) * (state.crouch ? .6 : 1) || a.alert > 0)) tg.push({ p: P.pos, d: dp, pl: true }); for (const b of animals) if (b.owned && !b.dead && !b.downed && b.pos.distanceTo(a.pos) < 14) tg.push({ p: b.pos, d: b.pos.distanceTo(a.pos), b });
+      for (const r of RT) { const d = r.p.distanceTo(a.pos); if (d < (night ? 30 : 24) * (r.crouch ? .6 : 1) || a.alert > 0) tg.push({ p: r.p, d, peer: r.peer }); }
       a.alert = (a.alert || 0) - dt; tg.sort((p, q) => p.d - q.d); const t = tg[0];
       if (t) { mood = 'angry'; const sp = a.D.spd * (a.crawl ? .32 : a.V.skel ? 1.05 : .95) * (a.V.inf === 2 ? .9 : 1) * (a.D.kind === 'deer' ? .68 : 1); const d = steer(a, t.p.x, t.p.z, t.d < 1.2 ? 0 : sp, dt); speed = Math.hypot(a.vel.x, a.vel.z); mode = a.crawl ? 'crawl' : speed > .3 ? 'run' : 'attack';
-        if (d < 1.35 && Math.abs(t.p.y - a.pos.y) < 1.4) { a.atk -= dt; mode = 'attack'; if (a.atk <= 0) { a.atk = .85; sfx.growl(1); if (t.pl) { P.hp -= (6 + rnd() * 4) * (a.sp === 'rott' ? 1.4 : 1) * (1 - ARMOR()); P.hurtT = .3; sfx.hurt(); } else { t.b.hp -= 9; t.b.hurtT = 1; } } }
+        if (d < 1.35 && Math.abs(t.p.y - a.pos.y) < 1.4) { a.atk -= dt; mode = 'attack'; if (a.atk <= 0) { a.atk = .85; sfx.growl(1); if (t.pl) { P.hp -= (6 + rnd() * 4) * (a.sp === 'rott' ? 1.4 : 1) * (1 - ARMOR()); P.hurtT = .3; sfx.hurt(); } else if (t.peer) { if (hooks.hurtRemote) hooks.hurtRemote(t.peer, (6 + rnd() * 4) * (a.sp === 'rott' ? 1.4 : 1), 0, 0, .3); } else { t.b.hp -= 9; t.b.hurtT = 1; } } }
         if (a.bark <= 0 && t.d < 26) { a.bark = 2.5 + rnd() * 3; sfx.snarl(1 - t.d / 30); } }
       else { if (a.t <= 0) { a.t = 2 + rnd() * 5; a.dir = rnd() * 6.28; a.idle = rnd() < .45; } if (!a.idle) steer(a, a.pos.x + Math.cos(a.dir) * 3, a.pos.z + Math.sin(a.dir) * 3, a.crawl ? .5 : 1.1, dt); else steer(a, a.pos.x, a.pos.z, 0, dt); speed = Math.hypot(a.vel.x, a.vel.z); mode = a.crawl ? 'crawl' : speed > .2 ? 'walk' : 'sniff'; }
     } else if (a.downed) { mode = 'lie'; mood = 'scared'; steer(a, a.pos.x, a.pos.z, 0, dt); if (a.bark <= 0) { a.bark = 7; if (dp < 30) sfx.whine(1 - dp / 30); }
@@ -152,12 +154,12 @@ function updateAnimals(dt) { const night = state.clock > 20 * 60 || state.clock 
     const hs = Math.hypot(a.vel.x, a.vel.z); if (hs > .15) { const ty = Math.atan2(a.vel.x, a.vel.z); let dy = ty - a.R.root.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); a.R.root.rotation.y += dy * Math.min(1, dt * 8); }
     else if (dp < 6 && !a.D.wild && (a.owned || a.trust >= 30 || a.hostile)) { look = clamp(Math.atan2(Math.sin(Math.atan2(dxp, dzp) - a.R.root.rotation.y), Math.cos(Math.atan2(dxp, dzp) - a.R.root.rotation.y)), -.9, .9); }
     if (a.mode === 'attack' && a.atk > .6 && mode !== 'attack') mode = 'attack';
-    a.modeNow = mode; poseAnimal(a.R, mode, speed || hs, dt, { mood, look }); } }
-function killAnimal(a) { if (a.dead) return; a.dead = .001; a.hp = 0; a.downed = false; if (a.hostile) { addXP(18); stats.kills++; if (a.V.fungal) spores(a.pos.clone().setY(a.pos.y + .5), a.pos.distanceTo(P.pos), 3.2, 6); } else if (a.D.wild) { addXP(a.D.kind === 'deer' ? 12 : 4); if (a.ws === 'tree') { a.ws = 'calm'; a.R.root.rotation.x = 0; } } else { sfx.whine(.6); if (a.owned) toast(aName(a) + ' died'); } }
-function hurtAnimal(a, dmg, dir) { if (a.dead) return; a.hp -= dmg; a.hurtT = 1.2; burst(a.pos.clone().setY(a.pos.y + .45), 0x6a0f0c, 8, 2.5); sfx.hit(); if (dir) { a.vel.x += dir.x * 3; a.vel.z += dir.z * 3; }
+    a.modeNow = mode; a.moodNow = mood; a.lookNow = look; a.spNow = speed || hs; poseAnimal(a.R, mode, speed || hs, dt, { mood, look }); } }
+function killAnimal(a, by = null) { const xp = n => { if (by && hooks.aKill) hooks.aKill(by, n); else addXP(n); }; if (a.dead) return; a.dead = .001; a.hp = 0; a.downed = false; if (a.hostile) { xp(18); if (!by) stats.kills++; if (a.V.fungal) spores(a.pos.clone().setY(a.pos.y + .5), a.pos.distanceTo(P.pos), 3.2, 6); } else if (a.D.wild) { xp(a.D.kind === 'deer' ? 12 : 4); if (a.ws === 'tree') { a.ws = 'calm'; a.R.root.rotation.x = 0; } } else { sfx.whine(.6); if (a.owned) toast(aName(a) + ' died'); } }
+function hurtAnimal(a, dmg, dir, by = null) { if (a.dead) return; if (a.remote) { if (hooks.aHit) hooks.aHit(a, dmg, dir); a.hurtT = 1.2; burst(a.pos.clone().setY(a.pos.y + .45), 0x6a0f0c, 8, 2.5); sfx.hit(); return; } a.hp -= dmg; a.hurtT = 1.2; burst(a.pos.clone().setY(a.pos.y + .45), 0x6a0f0c, 8, 2.5); sfx.hit(); if (dir) { a.vel.x += dir.x * 3; a.vel.z += dir.z * 3; }
   if (a.D.wild && !a.hostile) { a.ws = a.ws === 'tree' ? 'tree' : 'flee'; a.fleeFrom = P.pos.clone(); a.fleeT = 7; a.calmT = 10; if (a.D.kind === 'deer') sfx.snort(1); else sfx.squeak(1); }
   else if (!a.hostile) { a.trust = Math.max(0, a.trust - 40); sfx.whine(.8); if (a.owned && a.hp <= 0) { a.hp = 0; a.downed = true; toast(aName(a) + ' is down. Treat the wounds before it is too late'); a.downT = 300; return; } }
-  else a.alert = 8; if (a.hp <= 0) killAnimal(a); }
+  else a.alert = 8; if (a.hp <= 0) killAnimal(a, by); }
 function rayAnimal(o, d, maxD) { let best = null; for (const a of animals) { if (a.dead) continue; const s = a.D.sc * (a.D.kind === 'cat' ? .55 : 1) * (a.D.hitS || 1), c = a.pos, fx = Math.sin(a.R.root.rotation.y), fz = Math.cos(a.R.root.rotation.y);
     const cx = c.x + fx * .2 * s, cz = c.z + fz * .2 * s, r = .42 * s; _mn.set(cx - r, c.y, cz - r); _mx.set(cx + r, c.y + (a.crawl ? .45 : .8) * s * (a.D.hitH || 1), cz + r); const t = rayBox(o, d, _mn, _mx); if (t !== null && t < maxD && (!best || t < best.t)) best = { a, t }; } return best; }
 // interaction: feed, pet, adopt, commands
@@ -193,11 +195,24 @@ function catMenu(a) { const fi = foodIn(CAT_FOOD); openMenu(aName(a), `${a.D.nam
 function renameMenu(a) { openMenu('Rename', a.D.name, `<input id="petName" maxlength="16" value="${aName(a)}" style="width:100%;font:inherit;font-size:16px;padding:6px 8px;border-radius:6px;border:1px solid #666;background:#1d1b18;color:#f2ece0">`, [{ label: 'Save name', fn: () => { const v = ($('petName')?.value || '').trim().slice(0, 16); if (v) a.name = v; } }]); setTimeout(() => $('petName')?.focus(), 50); }
 function treatAnimal(a, i) { const k = slots[i].k; startTask({ label: `Treating ${aName(a)}…`, dur: k === 'medkit' ? 5 : 3, anim: 'hands', tool: k, at: a.pos.clone().setY(a.pos.y + .4), col: 0xe0d8c8, done: () => { const j = slots.findIndex(q => q && q.k === k); if (j < 0) return; treatAnimalNow(a, j); } }); }
 function treatAnimalNow(a, i) { const k = slots[i].k; take(i); a.hp = Math.min(a.maxHp, a.hp + (k === 'medkit' ? 70 : 30)); if (a.downed) { a.downed = false; a.hp = Math.max(a.hp, a.maxHp * .35); toast(`${aName(a)} gets back on its feet`); } else toast(`You patch up ${aName(a)}`); sfx.pickup(); }
-function interactAnimal(a) { const tab = a.D.kind === 'cat' ? CAT_FOOD : ANIM_FOOD, s = cur();
+function interactAnimal(a) { if (state.netGuest) { toast('Only the host can tame and command animals for now'); return; } const tab = a.D.kind === 'cat' ? CAT_FOOD : ANIM_FOOD, s = cur();
   if (a.downed) { const bi = slots.findIndex(q => q && (q.k === 'bandage' || q.k === 'medkit')); if (bi < 0) { toast('You need a bandage or first aid kit'); return; } treatAnimal(a, bi); return; }
   if (a.owned) { a.D.kind === 'cat' ? catMenu(a) : dogMenu(a); return; }
   if (s && tab[s.k]) { feedAnimal(a, state.sel); return; } if (a.trust >= 40) { petAnimal(a); if (a.trust >= 70 && a.fed >= 2) adoptMenu(a); return; } toast(a.D.kind === 'cat' ? 'It flattens its ears. Try holding out some food' : 'It backs away. Hold some food in your hand and offer it'); }
 const sv = new THREE.Vector3();
 
-export { animals, animalVisual, spawnAnimal, spawnAnimals, lookCarcass, blade, carcassVisual, harvestCarcass, updateAnimals, hurtAnimal, rayAnimal, 
+// ---- multiplayer: on a joined player's game the animals are puppets of the host's ----
+function aPuppets(dt) { for (const a of animals) { if (a.harvested) { if (a.R.root.parent) scene.remove(a.R.root); continue; }
+  if (a.netP) { if (a.netP.distanceTo(a.pos) > 6) a.pos.copy(a.netP); else a.pos.lerp(a.netP, Math.min(1, dt * 8)); let d = a.netYaw - a.R.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); a.R.root.rotation.y += d * Math.min(1, dt * 8); }
+  if (a.hurtT > 0) a.hurtT -= dt;
+  if (a.dead) { a.dead += dt; poseAnimal(a.R, 'dead', 0, dt); continue; } poseAnimal(a.R, a.netMode || 'idle', a.netSpeed || 0, dt, { mood: a.netMood || 'calm', look: a.netLook || 0 }); } }
+function aState(a, i) { return [i, Math.round(a.pos.x * 100), Math.round(a.pos.y * 100), Math.round(a.pos.z * 100), Math.round(a.R.root.rotation.y * 100), a.dead ? 'dead' : a.modeNow || 'idle', Math.round((a.spNow || 0) * 10), a.moodNow || 'calm', Math.round((a.lookNow || 0) * 100),
+  (a.dead ? 1 : 0) | (a.owned ? 2 : 0) | (a.downed ? 4 : 0) | (a.harvested ? 8 : 0), a.hv || 0]; }
+function aApply(r) { const a = animals[r[0]]; if (!a) return; a.remote = true; (a.netP || (a.netP = new THREE.Vector3())).set(r[1] / 100, r[2] / 100, r[3] / 100); a.netYaw = r[4] / 100; a.netMode = r[5]; a.netSpeed = r[6] / 10; a.netMood = r[7]; a.netLook = r[8] / 100;
+  const f = r[9]; a.owned = !!(f & 2); a.downed = !!(f & 4); if ((f & 1) && !a.dead) { a.dead = .001; a.hp = 0; } if (!(f & 1) && a.dead) { a.dead = 0; }
+  if ((r[10] || 0) !== (a.hv || 0)) { a.hv = r[10]; a.netApplying = true; try { carcassVisual(a); } finally { a.netApplying = false; } }
+  if ((f & 8) && !a.harvested) { a.harvested = true; scene.remove(a.R.root); } }
+function aLook(a, V, gear, name) { a.V = V || a.V; a.gear = gear || {}; a.name = name ?? a.name; a.netApplying = true; try { animalVisual(a); } finally { a.netApplying = false; } }
+
+export { aPuppets, aState, aApply, aLook, killAnimal as killAnimalNet, animals, animalVisual, spawnAnimal, spawnAnimals, lookCarcass, blade, carcassVisual, harvestCarcass, updateAnimals, hurtAnimal, rayAnimal, 
   lookAnimal, animalPrompt, adoptMenu, dogMenu, interactAnimal, sv };

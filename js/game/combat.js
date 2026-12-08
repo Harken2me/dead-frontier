@@ -3,7 +3,7 @@
 import './creatures.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, rnd } from '../core/util.js';
 import { U, muzzle, scene } from '../core/render.js';
 import { task } from './tasks.js';
@@ -47,8 +47,9 @@ function updateShots(dt) { for (let i = shots.length - 1; i >= 0; i--) { const s
       if (s.kind === 'rocket') explode(p.clone().addScaledVector(step, -1), 4.2, 170);
       else { if (hit) { hurtZombie(hit, 20, s.v.clone().normalize(), 'body', 1); hit.burn = 6; } flareAt = p.clone().addScaledVector(step, -1); flareT = 25; burst(flareAt, 0xff6030, 10, 2); } } }
   if (flareT > 0) { flareT -= dt; flareL.position.copy(flareAt).add(new THREE.Vector3(0, .4, 0)); flareL.intensity = (flareT > 2 ? 9 : flareT * 4.5) * (.85 + Math.sin(U.uTime.value * 23) * .15); if (rnd() < dt * 20) burst(flareAt.clone(), rnd() < .5 ? 0xff5030 : 0xffa060, 1, 1.4); } else flareL.intensity = 0; }
-function explode(c, r, dmg) { sfx.blast(); burst(c, 0xffa030, 30, 7); burst(c, 0x3a3634, 30, 5); burst(c, 0xff6020, 14, 4); muzzle.intensity = 12;
-  const pd = c.distanceTo(P.pos.clone().setY(P.pos.y + 1)); if (pd < 16) P.hurtT = Math.max(P.hurtT, .5 * (1 - pd / 16)); if (pd < r) { P.hp -= 70 * (1 - pd / r) * (1 - ARMOR()); toast('Caught in the blast'); }
+function explode(c, r, dmg, remote = false) { if (!remote && hooks.fx) hooks.fx({ k: 'boom', c: c.toArray(), r, dmg }); sfx.blast(); burst(c, 0xffa030, 30, 7); burst(c, 0x3a3634, 30, 5); burst(c, 0xff6020, 14, 4); muzzle.intensity = 12;
+  const pd = c.distanceTo(P.pos.clone().setY(P.pos.y + 1)); if (pd < 16) P.hurtT = Math.max(P.hurtT, .5 * (1 - pd / 16)); if (pd < r && (!remote || (hooks.pvpOn && hooks.pvpOn()))) { P.hp -= 70 * (1 - pd / r) * (1 - ARMOR()); toast('Caught in the blast'); if (remote && hooks.lastHitBy) hooks.lastHitBy(remote); }
+  if (remote) return;
   for (const z of zombies) { if (z.dead) continue; const d = z.pos.clone().add(new THREE.Vector3(0, 1, 0)).distanceTo(c); if (d < 70) { z.state = 'chase'; z.alert = 8; } if (d > r) continue; const f = 1 - d / r, dir = z.pos.clone().sub(c).setY(0).normalize();
     hurtZombie(z, dmg * f * .6, dir, ['aL', 'aR', 'lL', 'lR', 'head'][Math.floor(rnd() * 5)], 2.2); if (!z.dead) hurtZombie(z, dmg * f * .5, dir, 'body', 1); z.vel.addScaledVector(dir, 8 * f); }
   for (const a of animals) { if (a.dead) continue; const d = a.pos.distanceTo(c); if (d < 60 && a.hostile) a.alert = 8; if (d < r) hurtAnimal(a, dmg * (1 - d / r), a.pos.clone().sub(c).setY(0).normalize()); }
@@ -61,11 +62,13 @@ function fire(k, G) { if (G.flame && magOf(k) > 0) { P.mags[k]--; state.atkCD = 
   if (G.proj && magOf(k) > 0) { P.mags[k]--; state.atkCD = G.rt; state.recoil = 1.6; aim(); launch(G.proj); if (G.proj === 'rocket') { sfx.boom(); muzzle.intensity = 10; } else sfx.shot(); if (G.noise > 5) for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < G.noise * .6) { z.state = 'chase'; z.alert = 6; } drawBars(); return; }
   if (magOf(k) <= 0) { sfx.click(); state.atkCD = .3; if (P.am[G.am]) reload(); else toast('Out of ' + AMMO[G.am].toLowerCase()); return; }
   P.mags[k]--; state.atkCD = G.rt; state.recoil = G.bow ? .6 : G.pel ? 1.6 : G.scope && !G.auto ? 1.8 : 1; if (!G.bow) muzzle.intensity = G.pel ? 9 : 6; (G.bow ? sfx.bow : G.pel ? sfx.boom : G.auto ? sfx.burst : sfx.shot)(); aim();
-  if (G.noise > 5) { for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < G.noise) { z.state = 'chase'; z.alert = 10; } for (const a of animals) { const d = a.pos.distanceTo(P.pos); if (a.hostile && d < G.noise) a.alert = 10; else if (a.D.wild && !a.dead && d < G.noise * 1.3 && a.ws !== 'tree' && a.ws !== 'play') { a.ws = a.D.climb ? 'calm' : 'flee'; a.fleeFrom = P.pos.clone(); a.fleeT = 6 + rnd() * 3; a.calmT = 8; } } }
+  if (G.noise > 5) { if (hooks.noise) hooks.noise(P.pos, G.noise); for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < G.noise) { z.state = 'chase'; z.alert = 10; } for (const a of animals) { const d = a.pos.distanceTo(P.pos); if (a.hostile && d < G.noise) a.alert = 10; else if (a.D.wild && !a.dead && d < G.noise * 1.3 && a.ws !== 'tree' && a.ws !== 'play') { a.ws = a.D.climb ? 'calm' : 'flee'; a.fleeFrom = P.pos.clone(); a.fleeT = 6 + rnd() * 3; a.calmT = 8; } } }
   const mv = Math.hypot(P.vel.x, P.vel.z) > 1 ? 1.7 : 1, spr = G.sp * (state.aiming ? .35 : 1) * mv * (state.crouch ? .7 : 1);
   for (let i = 0; i < (G.pel || 1); i++) { sv.copy(dirV); sv.x += (rnd() - .5) * 2 * spr; sv.y += (rnd() - .5) * 2 * spr; sv.z += (rnd() - .5) * 2 * spr; sv.normalize();
     const hz = rayZombie(eyeV, sv, G.rng), hb = Wd.raycast(eyeV, sv, G.rng, id => id !== 0 && id !== B.collide && id !== B.plant && id !== B.doorO);
-    const ha = rayAnimal(eyeV, sv, G.rng); if (ha && (!hb || ha.t < hb.dist) && (!hz || ha.t < hz.t)) { hurtAnimal(ha.a, G.dmg * (G.pel ? Math.max(.35, 1 - ha.t / G.rng) : 1), sv); if (G.bow && rnd() < .55) P.am[G.am] = (P.am[G.am] || 0) + 1; }
+    const ha = rayAnimal(eyeV, sv, G.rng), hpl = hooks.rayPlayer ? hooks.rayPlayer(eyeV, sv, G.rng) : null;
+    if (hpl && (!hb || hpl.t < hb.dist) && (!hz || hpl.t < hz.t) && (!ha || hpl.t < ha.t)) { const fall = G.pel ? Math.max(.35, 1 - hpl.t / G.rng) : 1; hooks.hitPlayer(hpl.peer, Math.round((hpl.head ? G.hd : G.dmg) * fall * .5), sv, hpl.head); }
+    else if (ha && (!hb || ha.t < hb.dist) && (!hz || ha.t < hz.t)) { hurtAnimal(ha.a, G.dmg * (G.pel ? Math.max(.35, 1 - ha.t / G.rng) : 1), sv); if (G.bow && rnd() < .55) P.am[G.am] = (P.am[G.am] || 0) + 1; }
     else if (hz && (!hb || hz.t < hb.dist)) { const fall = G.pel ? Math.max(.35, 1 - hz.t / G.rng) : 1; hurtZombie(hz.z, Math.round((hz.head ? G.hd : G.dmg) * fall), sv, hz.part, hz.head && !G.pel ? .5 : G.sh); if (G.bow && rnd() < .55) P.am[G.am] = (P.am[G.am] || 0) + 1; }
     else if (hb) { const p = eyeV.clone().addScaledVector(sv, hb.dist); burst(p, blockColor(hb.id), G.pel ? 2 : 5, 2); if (hb.id === B.glass || hb.id === B.window || hb.id === B.windowLit) { setBlock(hb.x, hb.y, hb.z, 0); burst(p, 0x9ab0b8, 8); } } }
   if (G.bow && P.am[G.am] > 0 && !P.mags[k]) { P.am[G.am]--; P.mags[k] = 1; state.atkCD = G.rt + G.rl; }
@@ -74,7 +77,9 @@ function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) pla
   const G = GUNS[k]; if (G) { const held = state.mouseL || state.holdAtk; if (G.spin) { spinT = held && magOf(k) > 0 ? Math.min(1, spinT + dt * 1.5) : Math.max(0, spinT - dt * .8); if (held && spinT < .6) { if (rnd() < dt * 8) sfx.click(); return; } } if ((pressed || (G.auto && held)) && state.atkCD <= 0) fire(k, G); if (G.flame && !held) flameOn = false; return; }
   if (!state.mouseL && !state.holdAtk) { state.breakT = 0; return; }
   aim(); const hz = rayZombie(eyeV, dirV, 2.6), ha = rayAnimal(eyeV, dirV, 2.6);
-  const M = meleeOf(k); if (ha && (!state.target || ha.t < state.target.dist) && (!hz || ha.t < hz.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); } state.breakT = 0; return; }
+  const M = meleeOf(k); const hpl = hooks.rayPlayer ? hooks.rayPlayer(eyeV, dirV, 2.6) : null;
+  if (hpl && (!state.target || hpl.t < state.target.dist) && (!hz || hpl.t < hz.t) && (!ha || hpl.t < ha.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hooks.hitPlayer(hpl.peer, Math.round(STR() * M.dmg * .6), dirV, false); } state.breakT = 0; return; }
+  if (ha && (!state.target || ha.t < state.target.dist) && (!hz || ha.t < hz.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); } state.breakT = 0; return; }
   if (hz && (!state.target || hz.t < state.target.dist)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtZombie(hz.z, Math.round(STR() * M.dmg), dirV, hz.part, M.sh); } state.breakT = 0; return; }
   if (!state.target) { state.breakT = 0; return; } const id = state.target.id, d = DEF[id]; if (d.hard >= 999) { state.breakT = 0; return; }
   const key = state.target.x + ',' + state.target.y + ',' + state.target.z; if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; }
