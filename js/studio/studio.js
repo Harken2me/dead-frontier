@@ -31,6 +31,7 @@ import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
 import { setBlock } from '../game/interact.js';
 import { cur } from '../game/inventory.js';
 import * as BT from './build.js';
+import * as MK from './markers.js';
 const { B, DEF } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
@@ -129,7 +130,7 @@ export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip 
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); BT.buildTick(); BT.trackMaterial();
+export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); BT.buildTick(); BT.trackMaterial(); MK.syncMarkers();
   if (state.playtest) { if (P.hp <= 1) { stopPlaytest('You died in the playtest. Back in the studio'); } else { const res = 1; P.food = Math.max(0, P.food - dt * .085); P.water = Math.max(0, P.water - dt * .12); } } else { P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0; }
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
@@ -284,6 +285,9 @@ function drawBuild(body) { const S = BT.SEL, bx = BT.selBox(), [nu, nr] = BT.und
     <div class="stRow2"><button data-op="fill">Fill</button><button data-op="walls">Walls</button><button data-op="floor">Floor</button><button data-op="ceiling">Ceiling</button><button data-op="room">Hollow room</button><button data-op="replace">Replace aimed block</button><button data-op="clear">Clear</button></div>
     <div class="stTSec"><b>Copy and paste</b><small>Copies blocks, wear, furniture, decals, lights, doors and items. Paste shows a blue box where it will land.</small></div>
     <div class="stRow2"><button data-op="copy">Copy</button><button data-op="cut">Cut</button><button data-op="paste" ${S.clip ? '' : 'disabled'}>Paste…</button><button data-op="turn" ${S.clip ? '' : 'disabled'}>Turn 90° (${S.rot * 90}°)</button><button data-op="mirror" class="${S.mirror ? 'on' : ''}" ${S.clip ? '' : 'disabled'}>Mirror</button><button id="bAir" class="${S.keepAir ? 'on' : ''}">${S.keepAir ? 'Paste keeps what is there' : 'Paste replaces the box'}</button></div>
+    <div class="stTSec"><b>Saved rooms and scenes</b><small>Save the selection as a template (blocks, wear, furniture, props, decals, lights, doors, notes and markers), then place it again anywhere, turned or mirrored. Export shares it as a file.</small></div>
+    <div class="stRow2"><button id="bTplSave" ${bx ? '' : 'disabled'}>Save selection as template…</button><button id="bTplImp">Import a template file…</button></div>
+    <div class="stTplList" id="bTplList">${MK.listTemplates().map(e => `<div class="stRow2" data-tid="${e.id}"><span class="stLbl">${esc(e.name)}</span><small>${e.size.join(' × ')} · ${e.stats.furniture} furniture · ${e.stats.decor} props</small><button data-ta="place">Place</button><button data-ta="ren">Rename</button><button data-ta="exp">Export</button><button data-ta="del">Delete</button></div>`).join('') || '<small>No saved templates yet.</small>'}</div>
     <div class="stTSec"><b>Undo</b></div>
     <div class="stRow2"><button data-op="undo" ${nu ? '' : 'disabled'}>Undo (${nu})</button><button data-op="redo" ${nr ? '' : 'disabled'}>Redo (${nr})</button></div>
     <div class="stTSec"><b>Floor view</b><small>Hides everything from a height up, so you can see and build inside one storey of a tall building.</small></div>
@@ -295,6 +299,14 @@ function drawBuild(body) { const S = BT.SEL, bx = BT.selBox(), [nu, nr] = BT.und
   const OPS = { fill: BT.fill, walls: BT.walls, floor: BT.floor, ceiling: BT.ceiling, room: BT.room, clear: BT.clearSel, copy: () => BT.copy(), cut: () => BT.copy(true), turn: BT.turnClip, mirror: BT.mirrorClip, undo: BT.undo, redo: BT.redo,
     replace: () => { closeOv('stOv'); BT.replace(); }, paste: () => { if (BT.startPaste()) { giveTool('st_select'); } } };
   body.querySelectorAll('[data-op]').forEach(b => b.onclick = () => { OPS[b.dataset.op](); if (state.studio && $('stOv').classList.contains('show')) re(); });
+  $('bTplSave').onclick = async () => { const b2 = BT.selBox(); if (!b2) return; const name = prompt('Name for this template', 'Patient room'); if (!name) return; try { await MK.saveTemplate(b2, name.trim(), putData); toast('Saved template "' + name.trim() + '"'); } catch (e) { toast('Could not save: ' + e.message); } re(); };
+  $('bTplImp').onclick = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json'; inp.onchange = async () => { const f = inp.files[0]; if (!f) return; try { await MK.importTemplate(await f.text(), putData); toast('Template imported'); } catch (e) { toast('Not a template file: ' + e.message); } re(); }; inp.click(); };
+  body.querySelectorAll('[data-tid] [data-ta]').forEach(b => b.onclick = async () => { const id = b.closest('[data-tid]').dataset.tid, e = MK.listTemplates().find(q => q.id === id); if (!e) return; const a2 = b.dataset.ta;
+    if (a2 === 'place') { const t = await MK.loadTemplate(id, getData); if (!t) { toast('Template data missing'); return; } S.clip = t; S.rot = 0; S.mirror = false; if (BT.startPaste()) { giveTool('st_select'); closeOv('stOv'); } return; }
+    if (a2 === 'ren') { const n = prompt('Rename template', e.name); if (n) MK.renameTemplate(id, n.trim()); }
+    if (a2 === 'exp') { const t = await MK.loadTemplate(id, getData); if (t) download(slug(e.name) + '.dftemplate.json', JSON.stringify(t)); }
+    if (a2 === 'del') { if (b.dataset.sure) { await MK.deleteTemplate(id, delData); toast('Deleted "' + e.name + '"'); } else { b.dataset.sure = 1; b.textContent = 'Tap again to delete'; return; } }
+    re(); });
   $('bFv').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); re(); }; body.querySelectorAll('[data-cut]').forEach(b => b.onclick = () => { BT.moveCut(+b.dataset.cut); drawStudioBar(); re(); }); }
 
 // ---------- door placer: hospital doors (and the house styles) set into 1 x 2 openings ----------
@@ -312,13 +324,14 @@ function placeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0
 function removeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id === B.doorC || id === B.doorO); const d = h && doorAt(h.x, h.y, h.z); if (!d) { toast('Aim at a door to remove it'); return; }
   for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } sfx.click(); }
 const prevAtk = hooks.toolAttack, prevPlace = hooks.toolPlace;
-hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_prop') { if (pressed) placeProp(); return true; } if (state.studio && k === 'st_inspect') { if (pressed) inspect(); return true; } if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
-hooks.toolPlace = k => { if (state.studio && k === 'st_prop') { removeProp(); return true; } if (state.studio && k === 'st_inspect') { inspect(); return true; } if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
+hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_prop') { if (pressed) placeProp(); return true; } if (state.studio && k === 'st_marker') { if (pressed) placeMarker(); return true; } if (state.studio && k === 'st_inspect') { if (pressed) inspect(); return true; } if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
+hooks.toolPlace = k => { if (state.studio && k === 'st_prop') { removeProp(); return true; } if (state.studio && k === 'st_marker') { aim(); const sp = markerSpot(), m = MK.rayMarker(eyeV, dirV) || (sp && MK.nearMarker(sp, 1.4)); if (m) { MK.removeMarker(m); sfx.click(); } else toast('No marker here'); return true; } if (state.studio && k === 'st_inspect') { inspect(); return true; } if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
 
 // ---------- Hospital tab: every hospital piece in one place, grouped ----------
 const doorIcons = new Map();
 function doorIcon(st) { if (!doorIcons.has(st)) { let u = ''; try { const m = doorModel(st, 7, 1, 0, false); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} doorIcons.set(st, u); } return doorIcons.get(st); }
-export const HOSP = { furniture: Wd.HOSP_FURN, decor: [], lights: [], decals: [], items: [] }; // filled by the hospital pack files as pieces are added
+export const HOSP = { furniture: Wd.HOSP_FURN, decor: [], lights: [], decals: [], items: [] };
+HOSP.items = ['painkillers', 'antibiotics', 'syringe', 'saline', 'splint', 'gloves', 'scalpel', 'bandage', 'medkit'].map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); // filled by the hospital pack files as pieces are added
 const HOSP_LIGHTS = ['panel', 'tube', 'surgical', 'emergency', 'exit', 'beacon', 'bulb', 'worklight'], lightIcons = new Map();
 const lightIcon = k => { if (!lightIcons.has(k)) { let u = ''; try { const g = lightModel(k, 11, 1); u = renderIcon(g, 64).toDataURL(); } catch (_) {} lightIcons.set(k, u); } return lightIcons.get(k); };
 // preset documents for the hospital: each starts with its own text, which can be changed when placed
@@ -328,6 +341,7 @@ const DOCS = [{ label: 'Blank note', model: 'letter', title: 'Note', text: '' },
   { label: 'Evacuation order', model: 'letter', title: 'EVACUATION ORDER 7-12', text: 'By order of the County Emergency Authority this hospital is to be evacuated by 18:00.\nPatients who can walk report to the east loading dock for transport.\nPatients who cannot walk will be moved by the second convoy.\nPharmacy staff are to remove all controlled drugs.\nWards B and C are sealed. Do not open them.' },
   { label: "Doctor's last log", model: 'letter', title: "Dr Okafor's log", text: 'Day 4. The second convoy never came. Eleven of us left, and the ones we could not move.\nDay 6. Power is gone on the upper floors. The generator has fuel for three days, maybe.\nDay 7. The Ward B doors are bowing. Something is still moving in there. All of them, I think.\nDay 9. Sending Marta and the children out through the morgue tunnel tonight. I am staying with the ones on the third floor. Someone has to.' },
   { label: 'Note for a survivor', model: 'letter', title: 'For whoever comes next', text: 'If you are reading this you got in the same way I did.\nDo not go past the double doors on the second floor.\nThe antibiotics are in the locked cabinet behind the pharmacy counter. There is a crowbar in the boiler room.\nTake what you need. Leave some for the next one.' }];
+const markerIcon = col => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#7a5a3a'; g.fillRect(30, 10, 4, 48); g.fillStyle = col; g.beginPath(); g.moveTo(34, 10); g.lineTo(58, 18); g.lineTo(34, 28); g.fill(); g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.ellipse(32, 56, 16, 5, 0, 0, 6.28); g.stroke(); return c.toDataURL(); };
 function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) => { if (list.length) out.push({ head, note, ...extra }, ...list); };
   const blocks = DEF.map((d, id) => ({ id, d })).filter(({ d }) => d.hosp && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   sec('Blocks', 'Floors, walls, ceilings, windows and structure. They come in abandoned; paint wear 0 with the wear brush for the repaired look.', blocks);
@@ -350,6 +364,10 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
     opts: () => BLOOD_AGES.map(([n], i) => `<button data-ba="${i}" class="${(DS.age ?? 1) === i ? 'on' : ''}">${n}</button>`).join(''), wire: r => r.querySelectorAll('[data-ba]').forEach(b => b.onclick = () => { DS.age = +b.dataset.ba; fillGrid(); }) });
   sec('Signs', 'Wall signs. The inspector changes the look or types your own text (start with < or end with > for an arrow).', Object.entries(HOSP_PROPS).filter(([k, P2]) => P2.set === 'sign' && m(P2.name + ' sign ' + k + ' ' + P2.looks.join(' '))).map(([k, P2]) => ({ k, label: P2.name, icon: () => propIcon(k), pick: pickProp(k) })));
   sec('Documents', 'Readable papers. Each one starts with its own text; you can change the title and text as you place it, and later with the inspector.', DOCS.filter(d => m(d.label + ' note document letter memo chart ' + d.title)).map(d => ({ k: 'doc_' + d.label, label: d.label, icon: () => propIcon(d.model), pick: () => { state.stProp.type = d.model; state.stProp.doc = d; pickItem('st_prop', 1); } })));
+  const SM = state.stMarker, mOpt = (list, key, attr) => (Array.isArray(list) ? list.map(k => [k, k]) : Object.entries(list)).map(([k, n]) => `<button data-${attr}="${k}" class="${SM[key] === k ? 'on' : ''}">${n}</button>`).join('');
+  sec('Markers', 'Studio-only posts that playtests (and later the real game) act on: you wake at the green one, infected spawn at red ones, loot drops at orange ones. Place removes the nearest; the inspector edits them.', Object.entries(MK.MARKER_KINDS).filter(([k, K]) => m(K.name + ' marker spawn ' + k)).map(([k, K]) => ({ k: 'mk_' + k, label: K.name, icon: () => markerIcon(K.col), pick: () => { SM.kind = k; pickItem('st_marker', 1); toast(K.name + ': attack a floor to place it'); } })), {
+    opts: () => '<span class="stLbl">Infected</span>' + mOpt(MK.ZOUTFITS, 'outfit', 'mo') + mOpt(MK.ZKINDS, 'zt', 'mz') + `<span class="stLbl">How many</span>${[1, 2, 3, 5].map(n => `<button data-mn="${n}" class="${SM.n === n ? 'on' : ''}">${n}</button>`).join('')}<span class="stLbl">Loot from</span>` + mOpt(MK.LOOT_SPOTS, 'loot', 'ml'),
+    wire: r => { for (const [a, k, num] of [['mo', 'outfit'], ['mz', 'zt'], ['mn', 'n', 1], ['ml', 'loot']]) r.querySelectorAll(`[data-${a}]`).forEach(b => b.onclick = () => { SM[k] = num ? +b.dataset[a] : b.dataset[a]; fillGrid(); }); } });
   sec('Lights', 'Ceiling, wall and floor lights. Pick the state (on, flicker, dim, off) in Wear, decals, lights.', HOSP_LIGHTS.filter(k => m(LIGHT_KINDS[k].name + ' light ' + k)).map(k => ({ k: 'light_' + k, label: LIGHT_KINDS[k].name, icon: () => lightIcon(k), pick: () => { state.stLight.kind = k; pickItem('st_light', 1); } })));
   for (const g of ['decor', 'decals', 'items']) { const L = HOSP[g].filter(e => m(e.label + ' ' + e.k)); sec({ decor: 'Props and clutter', lights: 'Lights', decals: 'Decals, signs and notices', items: 'Loot items' }[g], { decor: 'Attack places on the surface you aim at, place removes the nearest.', lights: '', decals: '', items: 'Into your hand; drop them (Q) to place.' }[g], L); }
   return out; }
@@ -396,6 +414,7 @@ function inspectTarget() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !
   if (h.id === B.furn) { const o = nearDecor(p, q => q !== ppv && q !== pv && q.type !== 'decal' && q.type !== 'light', .75); if (o) return { kind: 'decor', o }; // a body or prop on the furniture wins; aim lower for the furniture itself
     const f = furnAt(h.x, h.y, h.z); if (f) return { kind: 'furn', f }; }
   if (h.id === B.doorC || h.id === B.doorO) { const d = doorAt(h.x, h.y, h.z); if (d) return { kind: 'door', d }; }
+  const mk = MK.rayMarker(eyeV, dirV, h.dist + .3) || MK.nearMarker(p, .5); if (mk) return { kind: 'marker', m: mk };
   const o = nearDecor(p, q => q !== ppv && q !== pv, 1.2); if (o) return { kind: 'decor', o }; return { kind: 'block', h }; }
 function inspect() { const t = inspectTarget(); if (!t) { toast('Aim at something'); return; } if (t.kind === 'furn') { openActions(t.f); return; } showInsp(t); }
 const DSTATES = ['closed', 'open', 'locked', 'boarded', 'hanging'];
@@ -415,17 +434,30 @@ function showInsp(t) { const el = $('stInsp'); const close = () => { el.classLis
     if (READABLE(o.type)) { const l = Wd.letters.find(q => Math.hypot(q.x - o.x, q.z - o.z) < .05 && Math.abs(q.y - o.y) < .05); if (l) { info += ` · "${l.title}"`; btns.push(['Edit text', () => { const a = prompt('Title', l.title); if (a !== null) l.title = a.slice(0, 80); const b = prompt('Text', l.text); if (b !== null) l.text = b.slice(0, 2000); showInsp(t); }]); } }
     if (o.text !== undefined && !HOSP_PROPS[o.type]) btns.push(['Edit sign text', () => { const a = prompt('Sign text', o.text); if (a !== null) { o.text = a.slice(0, 40); redraw(); } }]);
     btns.push(['Remove', () => { removeDecorObj(o); close(); }]); }
+  else if (t.kind === 'marker') { const m = t.m, nx = (L2, k) => { const K = Array.isArray(L2) ? L2 : Object.keys(L2); m[k] = K[(K.indexOf(m[k]) + 1) % K.length]; showInsp(t); };
+    title = MK.MARKER_KINDS[m.kind].name; info = `${MK.markerLabel(m)} · id ${m.id} · at ${m.x.toFixed(1)}, ${m.y.toFixed(1)}, ${m.z.toFixed(1)}`; btns = [['Turn 90°', () => { m.ry = (m.ry || 0) + Math.PI / 2; showInsp(t); }]];
+    if (m.kind === 'infected') btns.push(['One more', () => { m.n = Math.min(12, (m.n || 1) + 1); showInsp(t); }], ['One fewer', () => { m.n = Math.max(1, (m.n || 1) - 1); showInsp(t); }], ['Clothing', () => nx(MK.ZOUTFITS, 'outfit')], ['Kind', () => nx(MK.ZKINDS, 'zt')]);
+    if (m.kind === 'loot') btns.push(['Loot table', () => nx(MK.LOOT_SPOTS, 'loot')], ['More', () => { m.rolls = Math.min(8, (m.rolls || 2) + 1); showInsp(t); }], ['Less', () => { m.rolls = Math.max(1, (m.rolls || 2) - 1); showInsp(t); }]);
+    if (m.kind === 'story') btns.push(['Edit story id', () => { const a = prompt('Story id (letters, digits, _)', m.story || m.id); if (a !== null) { m.story = a.toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 40); showInsp(t); } }]);
+    btns.push(['Remove', () => { MK.removeMarker(m); close(); }]); }
   else { const id = Wd.get(t.h.x, t.h.y, t.h.z), w = Wd.getWear(t.h.x, t.h.y, t.h.z); title = DEF[id].label; info = `Block at ${t.h.x}, ${t.h.y}, ${t.h.z} · wear ${Wd.WEAR_LEVELS[(w ?? DEF[id].wl ?? 0) & 7]}${w === undefined ? ' (default)' : ''}`; btns = [['Take this block', () => { pickItem(id, 64); close(); }]]; }
   el.innerHTML = `<b>${esc(title)}</b><small>${esc(info)}</small><div class="stRow2"></div><button class="x" aria-label="Close">✕</button>`; const row = el.querySelector('.stRow2');
   for (const [n, f] of btns) { const b = document.createElement('button'); b.textContent = n; b.onclick = e => { e.stopPropagation(); f(); sfx.click(); }; row.appendChild(b); } el.querySelector('.x').onclick = close; el.classList.add('show'); }
 
+
+// ---------- markers (DEV6): wake spot, infected spawns, loot spots, story points ----------
+function markerSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist);
+  let y = h.y + 1; if (h.id === B.furn) return null; return { x: Math.round(p.x * 4) / 4, y, z: Math.round(p.z * 4) / 4, ry: Math.round((P.yaw) / (Math.PI / 2)) * (Math.PI / 2) }; }
+function placeMarker() { const sp = markerSpot(); if (!sp) { toast('Aim at a floor for the marker'); return; } const m = MK.addMarker(sp); sfx.place(); toast(MK.markerLabel(m) + (m.kind === 'infected' && Math.abs(m.y - (Wd.GY + 1)) > .6 ? '. Note: infected only walk the ground floor for now' : '')); }
+if (STUDIO) Object.assign(window.__bt, { placeMarker, MK });
 // ---------- playtest: drop into the build as a survivor, then back exactly as it was ----------
 let PT = null;
 export function startPlaytest() { if (PT) return; closeOv('stOv'); toast('Saving the build first…'); saveProject(true);
   PT = { tpl: TW.capture([0, 0, 0, Wd.W - 1, Wd.H - 1, Wd.D - 1], { spawns: false }), pos: P.pos.clone(), yaw: P.yaw, pitch: P.pitch, slots: slots.map(s => s && { ...s }), set: { fly: state.fly, noclip: state.noclip, enemies: state.enemies, frozen: state.timeFrozen, clock: state.clock, cut: state.cutY } };
   state.playtest = true; state.fly = state.noclip = false; state.timeFrozen = false; BT.setFloorView(null); P.vel.set(0, 0, 0); P.hp = 100; P.food = P.water = P.sleep = 80;
   for (let i = 0; i < slots.length; i++) slots[i] = null; const kit = [['hatchet', 1], ['pistol', 1], ['bandage', 3], ['beans', 2], ['water', 2], ['flashlight', 1]]; kit.forEach(([k, n], i) => { if (ITEMS[k]) slots[i] = { k, n }; }); P.am.ammo = Math.max(P.am.ammo || 0, 36); P.mags.pistol = 12;
-  state.sel = 0; drawHotbar(); document.body.classList.add('playtest'); drawStudioBar(); toast('Playtest: you can be hurt and get hungry. Infected follow the World setting. Stop brings everything back as it was'); }
+  const RM = MK.runMarkers(); if (RM.start) { P.pos.set(RM.start.x, RM.start.y + .05, RM.start.z); P.yaw = (RM.start.ry || 0); P.pitch = 0; } PT.markers = RM;
+  state.sel = 0; drawHotbar(); document.body.classList.add('playtest'); drawStudioBar(); toast('Playtest: you can be hurt and get hungry.' + (RM.infected ? ` ${RM.infected} infected from markers.` : '') + (RM.loot ? ` ${RM.loot} loot items dropped.` : '') + (RM.skipped ? ' (Infected markers above the ground floor wait for now.)' : '') + ' Stop brings everything back as it was'); }
 export function stopPlaytest(why) { if (!PT) return; const S2 = PT; PT = null; state.playtest = false; for (const z of zombies) { if (z.g && z.g.parent) z.g.parent.remove(z.g); } zombies.length = 0;
   TW.stamp(S2.tpl, 0, 0, 0, { air: 'clear' }); P.pos.copy(S2.pos); P.yaw = S2.yaw; P.pitch = S2.pitch; P.vel.set(0, 0, 0); S2.slots.forEach((s, i) => slots[i] = s); drawHotbar();
   state.fly = S2.set.fly; state.noclip = S2.set.noclip; state.enemies = S2.set.enemies; state.timeFrozen = S2.set.frozen; state.clock = S2.set.clock; applyTime(); if (S2.set.cut != null) BT.setFloorView(S2.set.cut);

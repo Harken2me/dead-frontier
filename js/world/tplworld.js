@@ -89,7 +89,8 @@ export function stamp(t0, ox, oy, oz, opt = {}) {
   for (const [x, y, z] of t.crates) Wd.loot.add(Wd.lootKey(x + ox, y + oy, z + oz));
   for (const [x, y, z, v] of t.wear || []) Wd.setWear(x + ox, y + oy, z + oz, v);
   for (const [x, y, z, v] of t.states || []) Wd.setState(x + ox, y + oy, z + oz, v);
-  const markers = t.markers.map(m => { const n = mv({ ...m }); n.id = tid(m) || n.kind; return n; }); Wd.markers.push(...markers);
+  const used = new Set(Wd.markers.map(q => q.id)); // a pasted copy gets fresh ids so every marker id stays unique
+  const markers = t.markers.map(m => { const n = mv({ ...m }); let id = tid(m) || n.kind; const base = id; for (let k = 2; used.has(id); k++) id = base + '_' + k; n.id = id; used.add(id); return n; }); Wd.markers.push(...markers);
   if (opt.visuals !== false) showAdded(added, box);
   return { box, warnings, markers, added };
 }
