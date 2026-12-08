@@ -1,0 +1,547 @@
+// Voxel props: cars, doors, awnings, wall units, debris. Built from small voxel grids
+// (10 cm for cars, 1/16 m for doors) so they read as detailed voxel models next to the 1 m world blocks.
+import * as THREE from 'three';
+
+// ---- tiny deterministic noise ----
+const h3 = (x, y, z, s = 0) => { let h = (x * 374761393 + y * 1103515245 + z * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const sm = t => t * t * (3 - 2 * t);
+function vn3(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), fx = sm(x - xi), fy = sm(y - yi), fz = sm(z - zi); let r = 0;
+  for (let k = 0; k < 8; k++) { const dx = k & 1, dy = k >> 1 & 1, dz = k >> 2 & 1; r += h3(xi + dx, yi + dy, zi + dz, s) * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz); } return r; }
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const lin = v => Math.pow(Math.max(0, Math.min(255, v)) / 255, 2.2);
+
+// ---- materials: 0 paint/opaque, 1 glass, 2 lamp ----
+export const MATS = [
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82, metalness: .05 }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .45, metalness: 0, transparent: true, opacity: .5, depthWrite: false }),
+  new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .5, emissive: 0x3a3020, emissiveIntensity: 1 }),
+];
+
+// ---- greedy-free voxel mesher with corner AO ----
+// fn(x,y,z) -> null | [r,g,b] | [r,g,b,mat]. Returns BufferGeometry with groups per material.
+const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+const AOK = [.5, .68, .85, 1];
+export function voxGeo(nx, ny, nz, s, fn, ox = 0, oy = 0, oz = 0) {
+  const N = nx * ny * nz, col = new Float32Array(N * 3), mat = new Int8Array(N).fill(-1);
+  const id = (x, y, z) => (y * nz + z) * nx + x;
+  for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const c = fn(x, y, z); if (!c) continue; const i = id(x, y, z); mat[i] = c[3] || 0; col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
+  const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? -1 : mat[id(x, y, z)];
+  const opq = (x, y, z) => { const m = at(x, y, z); return m === 0 || m === 2 ? 1 : 0; };
+  const B = [{ p: [], n: [], c: [], i: [] }, { p: [], n: [], c: [], i: [] }, { p: [], n: [], c: [], i: [] }];
+  for (let y = 0; y < ny; y++) for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) { const m = mat[id(x, y, z)]; if (m < 0) continue; const i3 = id(x, y, z) * 3;
+    for (let f = 0; f < 6; f++) { const [dx, dy, dz] = DIRS[f]; const nm = at(x + dx, y + dy, z + dz);
+      if (nm >= 0 && (nm !== 1 || m === 1)) continue; // neighbour hides this face (glass only hides glass)
+      const T = B[m], base = T.p.length / 3, ax = f >> 1, u = (ax + 1) % 3, v = (ax + 2) % 3; const P = [x, y, z]; if (dx + dy + dz > 0) P[ax] += 1;
+      const ao = [];
+      for (const [cu, cv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const Q = [...P]; Q[u] += cu; Q[v] += cv; T.p.push(Q[0] * s - ox, Q[1] * s - oy, Q[2] * s - oz); T.n.push(dx, dy, dz);
+        const A = [x + dx, y + dy, z + dz], du = cu ? 1 : -1, dv = cv ? 1 : -1; const a1 = [...A], a2 = [...A], a3 = [...A]; a1[u] += du; a2[v] += dv; a3[u] += du; a3[v] += dv;
+        const s1 = opq(...a1), s2 = opq(...a2), cc = opq(...a3); const a = s1 && s2 ? 0 : 3 - (s1 + s2 + cc); ao.push(a); const k = m === 1 ? 1 : AOK[a];
+        T.c.push(lin(col[i3]) * k, lin(col[i3 + 1]) * k, lin(col[i3 + 2]) * k); }
+      const q = ao[0] + ao[2] < ao[1] + ao[3] ? [1, 2, 3, 1, 3, 0] : [0, 1, 2, 0, 2, 3]; const tri = dx + dy + dz > 0 ? q : [q[0], q[2], q[1], q[3], q[5], q[4]]; // outward winding
+      for (const t of tri) T.i.push(base + t); } }
+  const g = new THREE.BufferGeometry(), p = [], n = [], c = [], idx = []; let off = 0;
+  B.forEach((T, mi) => { const start = idx.length; for (const t of T.i) idx.push(t + off); for (const v of T.p) p.push(v); for (const v of T.n) n.push(v); for (const v of T.c) c.push(v); off += T.p.length / 3; if (T.i.length) g.addGroup(start, T.i.length, mi); });
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx);
+  g.computeBoundingSphere(); return g;
+}
+export const voxMesh = (...a) => { const m = new THREE.Mesh(voxGeo(...a), MATS); m.castShadow = true; m.receiveShadow = true; return m; };
+
+// ---- weathering helpers ----
+const RUST = [[112, 58, 34], [142, 82, 42], [88, 48, 30]], DIRT = [70, 60, 46], MOSS = [78, 88, 44], LEAF = [110, 84, 46];
+function weather(c, x, y, z, seed, o) { // o: {rust 0..1, dirtY, fade}
+  const j = .94 + h3(x, y, z, seed) * .12; let r = mul(c, j);
+  if (o.fade && o.top) r = mix(r, [205, 198, 182], o.fade);
+  if (o.dirtY !== undefined && y < o.dirtY) r = mix(r, DIRT, (1 - y / o.dirtY) * .55);
+  const n = vn3(x * .35, y * .35, z * .35, seed) * .7 + h3(x, y, z, seed + 5) * .3; const th = 1 - (o.rust || 0) * (o.lowRust && y < o.lowRust ? 1.7 : 1) * .3;
+  if (n > th) r = mul(RUST[Math.floor(h3(x, z, y, seed + 2) * 3)], .9 + h3(z, x, y) * .2);
+  return r;
+}
+
+// ================= CARS =================
+const PAINTS = { teal: [92, 122, 116], mustard: [154, 124, 68], red: [126, 58, 48], navy: [62, 72, 92], cream: [184, 172, 146], olive: [96, 100, 70], brown: [104, 74, 52] };
+export const CAR_SCALE = 1.5; // world scale: player is 1.75 m, blocks are 1 m; cars read right at 1.5x real size
+export function carModel(kind, seed) {
+  const r = (k) => h3(seed * 13 + k * 101, k, seed, 7);
+  const S = .1, NX = 20, NY = 17, NZ = 48; // grid: x across (body 1..18), y up, z along (front = +z)
+  const pk = kind === 'pickup', pol = kind === 'police', wag = kind === 'wagon', burnt = kind === 'burnt';
+  const names = Object.keys(PAINTS); const paint = pol ? [196, 194, 186] : pk ? [PAINTS.red, PAINTS.brown, PAINTS.olive][Math.floor(r(1) * 3)] : PAINTS[names[Math.floor(r(1) * names.length)]];
+  const lift = pk ? 1 : 0, wr = pk ? 3.6 : 3.3, wy = wr + .1; const wheelsZ = pk ? [10, 37] : [10, 36];
+  const bodyTop = 7 + lift, z0 = 2, z1 = 44, roofY = 13 + lift;
+  // cabin limits per height
+  const cabR = y => pk ? 22 : wag ? 4 : 13 + Math.max(0, y - bodyTop - 2) * 1.2, cabF = y => (pk ? 33 : 32) - Math.max(0, y - bodyTop - 1) * 1.5;
+  const flat = Array.from({ length: 4 }, (_, i) => !burnt && r(10 + i) < .3);
+  const glassState = [0, 1, 2, 3, 4, 5].map(i => burnt ? 'gone' : ['ok', 'ok', 'cracked', 'cracked', 'broken', 'gone'][Math.floor(r(20 + i) * 6)]);
+  const doorOpen = !burnt && r(30) < .35, hoodUp = !pk && !burnt && r(31) < .15; const leftHeadBroken = r(32) < .5;
+  const W = { rust: burnt ? 2 : pk ? .75 : .35 + r(3) * .4, dirtY: 6 + lift, fade: .18, lowRust: 6 };
+  const inWheel = (x, y, z) => { if (!(x <= 2 || x >= 17)) return 0; for (let k = 0; k < 2; k++) { const zw = wheelsZ[k], side = x <= 3 ? 0 : 1, fl = flat[k * 2 + side];
+      const ey = fl ? (y - wy + .9) / (wr - .6) : (y - wy) / wr, ez = (z - zw) / (fl ? wr + .5 : wr); const d = ey * ey + ez * ez; if (d <= 1) { if (burnt && d > .45) return 0; return d < .3 ? 3 : d < .45 ? 2 : 1; } } return 0; };
+  const inArch = (y, z) => wheelsZ.some(zw => (z - zw) ** 2 + (y - wy) ** 2 < (wr + 1) ** 2);
+  const isDoor = (x, y, z) => doorOpen && x <= 2 && z >= 23 && z <= 30 && y >= 3 && y <= roofY - 1;
+  function cell(x, y, z) {
+    // wheels
+    const w = inWheel(x, y, z); if (w) { if (w === 1) return burnt ? null : [30, 28, 27]; if (x === 0 || x === 19) return w === 3 ? [104, 100, 94] : [150, 146, 138]; if (w === 3) return [40, 38, 36]; return [30, 28, 27]; }
+    if (x < 1 || x > 18) { // side mirrors
+      if (!pk && z === 30 && y === bodyTop + 2 && !burnt) return weather(paint, x, y, z, seed, W); return null; }
+    const side = x === 1 || x === 18;
+    // bumpers
+    if ((z === z0 - 1 || z === z1 + 1) && y >= 3 + lift && y <= 4 + lift && x >= 1 && x <= 18) return weather([92, 90, 84], x, y, z, seed + 1, { rust: .9 });
+    if (pol && z >= z1 + 1 && z <= z1 + 2 && (x === 4 || x === 15 || (y === 6 && x > 3 && x < 16)) && y >= 3 && y <= 7) return [40, 40, 42]; // push bar
+    if (z < z0 || z > z1) { if (z === z0 - 1 && x >= 8 && x <= 11 && y >= 5 + lift && y <= 6 + lift) return [204, 194, 152]; return null; }
+    // lower body
+    if (y >= 2 + lift && y <= bodyTop) {
+      if (inArch(y, z) && y < bodyTop - 1) return null;
+      if (pk && z < 21 && y > 5 + lift && x > 1 && x < 18 && z > z0) return y === 6 + lift ? weather([70, 64, 56], x, y, z, seed, { rust: 1 }) : null; // pickup bed
+      if (hoodUp && z > 32 && y === bodyTop) return null;
+      let c = paint;
+      if (pol) c = z <= 13 || z >= 31 ? [34, 34, 38] : paint;
+      if (burnt) { const n = vn3(x * .3, y * .3, z * .3, seed + 3); return n > .58 ? mul(RUST[Math.floor(h3(x, y, z) * 3)], .8) : mix([34, 30, 28], [92, 86, 80], h3(x, y, z, 4) < .2 ? 1 : n * .4); }
+      // front and rear faces
+      if (z === z1 && y >= 4 + lift && y <= 5 + lift && ((x >= 2 && x <= 4) || (x >= 15 && x <= 17))) { if (burnt || (x < 10 && leftHeadBroken)) return [36, 34, 30]; return [224, 214, 172, 2]; }
+      if (z === z1 && y >= 3 + lift && y <= 5 + lift && x >= 7 && x <= 12) return y === 4 + lift ? [24, 22, 20] : [64, 62, 58];
+      if (z === z0 && y >= 5 + lift && y <= 6 + lift && ((x >= 2 && x <= 4) || (x >= 15 && x <= 17))) return burnt ? [40, 30, 26] : [150, 32, 26, 2];
+      if (side && (z === 22 || z === 31 || (!pk && z === 13)) && y >= 3 + lift && y < bodyTop) c = mul(c, .55);
+      if (side && (z === 20 || z === 29) && y === bodyTop - 1 && !burnt) c = [150, 146, 136];
+      if (pol && side && z >= 24 && z <= 25 && y >= 4 && y <= 5) c = [190, 150, 60];
+      if (side && y === 2 + lift) c = mul(c, .6);
+      if (side && y === 5 + lift && !burnt && z > z0 + 1 && z < z1 - 1) c = mix([150, 148, 140], c, .35);
+      return weather(c, x, y, z, seed, { ...W, top: y === bodyTop });
+    }
+    // greenhouse / cabin
+    if (y > bodyTop && y <= roofY) {
+      if (pk && z < 22) { // bed walls
+        if (y <= bodyTop + 2 && (side || z === z0)) return weather(paint, x, y, z, seed, { ...W, top: y === bodyTop + 2 }); return null; }
+      const zr = cabR(y), zf = cabF(y); if (z < zr || z > zf) { // on the hood: leaf litter
+        if (y === bodyTop + 1 && z > zf && z < zf + 2.5 && h3(x, z, 3, seed) < .55 && !hoodUp) return mix(LEAF, MOSS, h3(x, z, 9)); return null; }
+      const inset = y >= roofY - 1 ? 1 : 0; if (x < 2 + inset || x > 17 - inset) return null;
+      const wallX = x === 2 + inset || x === 17 - inset, wallZ = z < zr + 1 || z > zf - 1, roof = y === roofY;
+      if (!wallX && !wallZ && !roof) { // interior: seats, dash, wheel
+        const iy = y - bodyTop; const seatC = burnt ? [36, 30, 28] : mix([96, 80, 62], [70, 58, 44], h3(x, y, z, 2));
+        if (iy === 1 && ((z >= 23 && z <= 26 && (x <= 7 || x >= 12)) || (!pk && z >= 15 && z <= 18))) return seatC;
+        if (iy >= 2 && iy <= 3 && ((z === 23 && (x <= 7 || x >= 12)) || (!pk && z === 15))) return seatC;
+        if (z >= Math.floor(zf) - 2 && iy <= 1) return [42, 40, 38];
+        if (z === Math.floor(zf) - 3 && iy === 2 && x >= 13 && x <= 15) return [30, 28, 26];
+        return null; }
+      let c = pol ? paint : paint; if (burnt) c = [44, 38, 34];
+      if (roof) { if (!burnt && vn3(x * .4, 0, z * .4, seed + 8) > .62) return mix(MOSS, LEAF, h3(x, z, 1)); return weather(c, x, y, z, seed, { ...W, top: true }); }
+      const pillar = wallX ? (z < zr + 1.5 || z > zf - 1.5 || (!pk && (z === 22 || z === 21)) || (wag && z === 12)) : (x <= 3 || x >= 16);
+      if (y === bodyTop + 1 || pillar) return weather(c, x, y, z, seed, W);
+      // glass panes: 0 windshield, 1 rear, 2..5 sides
+      const pane = wallZ ? (z > 20 ? 0 : 1) : 2 + (x > 9 ? 2 : 0) + (z > 22 ? 0 : 1); const st = glassState[pane];
+      if (st === 'gone') return null;
+      if (st === 'broken') { const e = vn3(x * .6, y * .6, z * .6, seed + pane) ; if (e < .55) return null; }
+      if (st === 'cracked' && h3(x, y, z, seed + 11) < .22) return [214, 220, 218, 1];
+      return [70, 84, 90, 1];
+    }
+    // light bar / roof rack
+    if (pol && y === roofY + 1 && z >= 20 && z <= 23 && x >= 4 && x <= 15) return [30, 30, 32];
+    if (wag && y === roofY + 1 && (x === 3 || x === 16) && z >= 6 && z <= 24 && z % 6 < 5) return [60, 58, 54];
+    return null;
+  }
+  const ox = 10 * S, oz = 23 * S;
+  const g = new THREE.Group(), body = voxMesh(NX, NY, NZ, S, (x, y, z) => isDoor(x, y, z) ? null : cell(x, y, z), ox, 0, oz); g.add(body);
+  if (doorOpen) { // swing the front-left door open on its front hinge
+    const hz = 31 * S - oz, hx = 1 * S - ox; const d = voxMesh(NX, NY, NZ, S, (x, y, z) => isDoor(x, y, z) ? cell(x, y, z) : null, ox + hx, 0, oz + hz);
+    const piv = new THREE.Group(); piv.position.set(hx, 0, hz); piv.rotation.y = .6 + r(33) * .5; piv.add(d); g.add(piv); }
+  if (hoodUp) { const hz = 31 * S - oz; const hd = voxMesh(NX, NY, NZ, S, (x, y, z) => y === bodyTop && z > 32 && x >= 1 && x <= 18 ? weather(paint, x, y, z, seed, { ...W, top: true }) : null, ox, bodyTop * S, oz + hz);
+    const piv = new THREE.Group(); piv.position.set(0, bodyTop * S, hz); piv.rotation.x = -.9; piv.add(hd); g.add(piv); }
+  if (pk && r(40) < .8) { // junk in the bed: spare tyre and a box
+    const t = voxMesh(8, 2, 8, S, (x, y, z) => { const d = (x - 3.5) ** 2 + (z - 3.5) ** 2; return d < 13 && d > 3 ? [32, 30, 28] : null; }, 0, 0, 0); t.position.set(-.6, (7 + lift) * S, -1.6); g.add(t);
+    const bx = voxMesh(5, 4, 5, S, (x, y, z) => mix([150, 118, 80], [110, 86, 58], h3(x, y, z)), 0, 0, 0); bx.position.set(.2, (7 + lift) * S, -1.2); bx.rotation.y = .4; g.add(bx); }
+  // tilt toward flat tyres, or sink a burnt car onto its rims
+  const fl = flat.map(f => f ? 1 : 0); g.rotation.z = ((fl[0] + fl[2]) - (fl[1] + fl[3])) * .025; g.rotation.x = ((fl[2] + fl[3]) - (fl[0] + fl[1])) * .018;
+  g.position.y = burnt ? -.12 : -.02 * (fl[0] + fl[1] + fl[2] + fl[3]);
+  const outer = new THREE.Group(); outer.add(g); outer.scale.setScalar(CAR_SCALE); outer.userData.lightBarY = (roofY + 1.5) * S; return outer;
+}
+
+// ================= DOORS =================
+// Door leaf 1 m wide (local +z from the hinge), 2 m tall, built at 1/16 m. outSign: which local x side faces the street.
+const DPAINT = [[84, 102, 84], [126, 58, 46], [170, 164, 148], [68, 82, 100], [96, 72, 52], [64, 92, 96]];
+export function doorModel(style, seed, outSign = 1, num = 0, isBoarded = false) {
+  const S = 1 / 16, NX = 6, NY = 32, NZ = 16; // x: 0..5, leaf at x 2..3
+  const r = k => h3(seed, k, 3); const paint = style === 'motel' ? [[52, 96, 98], [118, 48, 44]][Math.floor(r(1) * 2)] : DPAINT[Math.floor(r(1) * DPAINT.length)];
+  const glass = style === 'glass', boarded = isBoarded || style === 'boarded', shattered = glass && r(2) < .6; const ix = r(3) * 10 + 3, iy = 10 + r(4) * 14;
+  const outX = outSign > 0 ? 5 : 0, outLeaf = outSign > 0 ? 4 : 1, inLeaf = outSign > 0 ? 1 : 4;
+  const DIG = { 1: ['010', '110', '010', '010', '111'], 2: ['111', '001', '111', '100', '111'], 3: ['111', '001', '011', '001', '111'], 4: ['101', '101', '111', '001', '001'], 5: ['111', '100', '111', '001', '111'], 6: ['111', '100', '111', '101', '111'] };
+  function cell(x, y, z) {
+    const frame = z <= 1 || z >= 14 || y <= 2 || y >= 30 || (glass ? (y >= 14 && y <= 15) : (y >= 15 && y <= 16) || (z >= 7 && z <= 8));
+    if (boarded && x === outX) { // two diagonal planks + one across
+      const b1 = Math.abs(y - (2 * z + 1)) < 3.2, b2 = Math.abs(y - (31 - 2 * z)) < 3.2, b3 = y >= 20 && y <= 23;
+      if (b1 || b2 || b3) { const nail = (z === 1 || z === 14) && (y % 6 === 2); return nail ? [40, 36, 32] : mix([138, 108, 74], [104, 80, 56], h3(x, y, z, seed) * .7 + (y % 4 === 0 ? .3 : 0)); } return null; }
+    if (x === 0 || x === 5) { // handle hardware, outside the leaf
+      const knob = !glass && z === 13 && y === 15 && (x === outX || x === (outX ? 0 : 5));
+      if (knob) return [176, 140, 70]; if (glass && x === outX && y === 15 && z >= 3 && z <= 12) return [150, 150, 146]; return null; }
+    const thick = x === inLeaf || x === outLeaf; // the outer layers of a 4-thick leaf
+    if (glass) { if (frame) return weather([128, 130, 126], x, y, z, seed, { rust: .5, dirtY: 6 });
+      if (!thick) { if (shattered) { const d = Math.hypot(z - ix, y - iy); if (d < 4 + vn3(z * .7, y * .7, 0, seed) * 7) return null; }
+        if (x === 2 && y >= 20 && y <= 24 && z >= 4 && z <= 9) return y === 22 && z > 4 && z < 9 ? [40, 30, 26] : [226, 218, 196];
+        return [52, 64, 66, 1]; } return null; }
+    if (!frame && thick) return null; // recessed panels
+    let c = weather(paint, x, y, z, seed, { rust: 0, dirtY: 7 });
+    if (vn3(z * .5, y * .35, x, seed + 1) > .64) c = mix([122, 96, 66], [138, 130, 116], h3(z, y, x)); // peeled to wood
+    if (style === 'motel' && x === outLeaf && num && y >= 22 && y <= 26) { const d = DIG[num] || DIG[1], col = z - 6; if (col >= 0 && col < 3 && d[26 - y][col] === '1') return [196, 160, 80]; }
+    if (style === 'motel' && x === outLeaf && z >= 7 && z <= 8 && y === 19) return [30, 28, 26];
+    if (r(5) < .3 && x === outLeaf && y >= 13 && y <= 19 && z >= 9 && z <= 12 && h3(x, y, z, seed + 9) < .45) return [84, 26, 22]; // old handprint
+    return c;
+  }
+  return voxMesh(NX, NY, NZ, S, cell, 3 * S, 0, 0);
+}
+
+// ================= SMALL PROPS =================
+// Torn fabric awning: len along local +z, sticks out along +x, slopes down.
+export function awningModel(len, colA, colB, seed) {
+  const S = .125, NZ = Math.round(len / S), NX = 12, NY = 12;
+  const m = voxMesh(NX, NY, NZ, S, (x, y, z) => {
+    const yl = 10 - Math.floor(x * .55); const tat = x === NX - 1 && y < yl && y >= yl - 1 - Math.floor(h3(z, 1, 1, seed) * 4) && h3(z, 0, 0, seed) < .6;
+    if (y !== yl && !(x === NX - 1 && y < yl && tat)) return null;
+    if (vn3(x * .4, 0, z * .3, seed) > .7 && x > 2) return null; // tears
+    const stripe = Math.floor(z / 4) % 2 ? colA : colB; return weather(mix(stripe, [150, 140, 120], .25), x, y, z, seed, { rust: .15, fade: .2, top: true });
+  }, 0, 0, 0); return m; }
+export function acUnit(seed) { return voxMesh(8, 6, 9, 1 / 12, (x, y, z) => { const grill = x === 7 && y > 0 && y < 5 && z > 0 && z < 8;
+  if (grill) return y % 2 ? [60, 58, 54] : [150, 146, 134]; return weather([186, 180, 162], x, y, z, seed, { rust: .7, dirtY: 2 }); }, 0, 0, 4.5 / 12); }
+export function roofUnit(seed) { return voxMesh(14, 9, 18, 1 / 8, (x, y, z) => { const fan = y === 8 && (x - 6.5) ** 2 + (z - 4.5) ** 2 < 10;
+  if (fan) return ((x + z) % 2) ? [34, 32, 30] : [90, 88, 82]; if (y === 8 && x > 1 && x < 12 && z > 9 && z < 16 && (x % 2)) return [70, 68, 64];
+  return weather([150, 152, 146], x, y, z, seed, { rust: .9, dirtY: 3 }); }, 7 / 8, 0, 9 / 8); }
+export function drainPipe(h, seed) { return voxMesh(2, Math.round(h * 8), 2, 1 / 8, (x, y, z) => { if (h3(0, y, 0, seed) < .03) return null; return weather([120, 112, 96], x, y, z, seed, { rust: 1.1 }); }, 1 / 8, 0, 1 / 8); }
+export function trashBag(seed) { return voxMesh(6, 6, 6, 1 / 10, (x, y, z) => { const d = ((x - 2.5) / 2.8) ** 2 + ((y - 2) / 2.6) ** 2 + ((z - 2.5) / 2.8) ** 2 + (h3(x, y, z, seed) - .5) * .4;
+  if (d > 1) return y === 5 && x === 2 && z === 2 ? [24, 24, 26] : null; return mul([30, 30, 33], .8 + h3(x, y, z, seed + 1) * .5); }, .3, 0, .3); }
+export function tyre(seed) { return voxMesh(7, 2, 7, 1 / 10, (x, y, z) => { const d = (x - 3) ** 2 + (z - 3) ** 2; return d <= 10 && d > 2.5 ? mul([30, 28, 27], .9 + h3(x, y, z, seed) * .2) : null; }, .3, 0, .3); }
+export function pallet(seed) { return voxMesh(12, 2, 10, 1 / 10, (x, y, z) => { if (y === 1 && x % 3 === 2) return null; if (y === 0 && z % 4 !== 0 && z !== 9) return null;
+  if (h3(x, 7, z, seed) < .06) return null; return mix([140, 112, 76], [96, 80, 60], h3(x, y, z, seed)); }, .6, 0, .5); }
+export function barrel(seed) { const c = [[60, 82, 64], [120, 54, 40], [68, 74, 92]][Math.floor(h3(seed, 1, 1) * 3)];
+  return voxMesh(6, 9, 6, 1 / 10, (x, y, z) => { const d = (x - 2.5) ** 2 + (z - 2.5) ** 2; if (d > 8) return null; if (y === 8 && d < 4) return null;
+    return weather(y === 2 || y === 6 ? mul(c, .75) : c, x, y, z, seed, { rust: 1.2, dirtY: 3 }); }, .3, 0, .3); }
+
+// Double bed, 2 x 2 m footprint, head toward local +x. Built at 1/16 m.
+export function bedModel(seed) {
+  const S = 1 / 16, NX = 32, NY = 22, NZ = 32;
+  const wood = [92, 64, 42], sheet = [196, 188, 170], blanket = [[118, 52, 48], [64, 88, 92], [112, 96, 60]][Math.floor(h3(seed, 1, 1) * 3)];
+  const fold = 8 + Math.floor(h3(seed, 2, 2) * 4); // blanket folded back this far from the head
+  const bh = (x, z) => 9 + Math.floor(vn3(x * .25, 0, z * .25, seed) * 2.2); // rumpled blanket height
+  return voxMesh(NX, NY, NZ, S, (x, y, z) => {
+    const w = c => weather(c, x, y, z, seed, { rust: 0, dirtY: 0 });
+    // headboard at the head end, posts at the foot
+    if (x >= 30) { if (y <= 20 && (z <= 1 || z >= 30 || y >= 18 || (y >= 6 && (z % 5 === 0)))) return w(mul(wood, y >= 18 ? 1.08 : 1)); if (y <= 5) return w(wood); return null; }
+    if (x <= 1 && y <= 8 && (z <= 1 || z >= 30 || y >= 6)) return w(wood);
+    if (y <= 3) { if ((x <= 2 || x >= 29) && (z <= 2 || z >= 29)) return w(mul(wood, .8)); if (y >= 2 && (z <= 1 || z >= 30 || x <= 2)) return w(wood); return null; } // legs and rails
+    if (y <= 7) { if (x > 1 && x < 30 && z > 0 && z < 31) { const st = vn3(x * .3, y, z * .3, seed + 3) > .7; return st ? mix(sheet, [150, 130, 96], .5) : (y === 7 ? sheet : mul(sheet, .9)); } return null; } // mattress
+    // pillows
+    if (x >= 24 && x <= 29 && y <= 9 && ((z >= 3 && z <= 14) || (z >= 17 && z <= 28))) return mul([214, 208, 192], .92 + h3(x, y, z) * .1);
+    // blanket from the foot, folded edge, drape over sides
+    if (x < 30 - fold) { const top = bh(x, z); if (y <= top && z >= 0 && z <= 31 && x >= 1) { const edge = x === 29 - fold || x === 28 - fold; if (y < top && x > 1 && z > 0 && z < 31 && !edge) return null;
+        const c = edge ? mix(blanket, [220, 210, 190], .55) : ((x + z) % 8 < 1 ? mul(blanket, .8) : blanket); return weather(c, x, y, z, seed + 5, { rust: 0 }); } }
+    if ((z === 0 || z === 31) && x >= 1 && x < 30 - fold && y >= 4 && y <= 8) return weather(blanket, x, y, z, seed + 5, { rust: 0 }); // drape
+    return null;
+  }, 0, 0, 0);
+}
+
+export function signPost(h, seed) { return voxMesh(3, Math.round(h * 12), 3, 1 / 12, (x, y, z) => weather([96, 98, 96], x, y, z, seed, { rust: 1.2, dirtY: 8 }), 1.5 / 12, 0, 1.5 / 12); }
+export function candle() { return voxMesh(4, 7, 4, 1 / 32, (x, y, z) => { if (y === 6) return x > 0 && x < 3 && z > 0 && z < 3 ? [255, 190, 90, 2] : null; if (y === 0) return [120, 110, 96]; return [222, 212, 188]; }, 2 / 32, 0, 2 / 32); }
+
+// ================= HOUSEHOLD FURNITURE =================
+// Box-authored voxel models at 1/16 m. Footprint 16 per cell, front faces local +z. Later boxes win.
+// box: [x0,y0,z0,x1,y1,z1,color,mat?] inclusive. color null = carve out.
+// Universal condition levels: 0 pristine, 1 worn, 2 abandoned, 3 severely damaged, 4 destroyed
+export const COND = [{ rust: 0, dirt: 0, fade: 0 }, { rust: .4, dirt: .6, fade: .05 }, { rust: 1, dirt: 1.2, fade: .1 }, { rust: 1.7, dirt: 1.8, fade: .16 }, { rust: 2.4, dirt: 2.4, fade: .22 }];
+function boxModel(nx, ny, nz, boxes, seed, o = {}) {
+  return voxMesh(nx, ny, nz, 1 / 16, (x, y, z) => { let hit = null;
+    for (const b of boxes) if (x >= b[0] && x <= b[2 + 1] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]) hit = b;
+    if (!hit || !hit[6]) return null; let c = hit[6]; const cd = o.cond ?? 2; if (o.tint && !hit[7] && !hit[8]) c = mix(c, mul(o.tint, (c[0] + c[1] + c[2]) / 380 + .35), .62);
+    if (cd >= 4 && h3(x >> 1, y >> 1, z >> 1, seed + 77) < (cd === 4 ? .05 : .16)) return null; // missing chunks on badly damaged objects
+    if (hit[7] === 1 || hit[7] === 2) return cd >= 3 && h3(x, y, z, seed + 3) < .3 ? null : [...c, hit[7]];
+    const k = COND[cd], cl = o.clean ? .12 : 1; let w = weather(c, x, y, z, seed, { rust: (o.rust ?? .25) * k.rust, dirtY: (o.dirtY ?? 3) * k.dirt * cl });
+    if (k.fade) w = mix(w, [150, 146, 136], k.fade * (o.clean ? .4 : 1)); return w; }, nx / 32, 0, nz / 32);
+}
+const WOOD = [104, 74, 48], DWOOD = [70, 50, 34], APPL = [198, 192, 178], STEEL = [140, 142, 140], DARK = [32, 30, 30], GLASS = [40, 52, 56];
+export function furnModel(type, seed, cond = 2, clean = false, tint = null) { const bm = (nx, ny, nz, b, sd, o = {}) => boxModel(nx, ny, nz, b, sd, { ...o, cond, clean, tint });
+  const r = k => h3(seed, k, 11); const fab = [[96, 110, 82], [120, 84, 60], [86, 92, 112], [140, 118, 86]][Math.floor(r(1) * 4)];
+  switch (type) {
+    case 'fridge': return bm(16, 31, 15, [[0, 0, 0, 15, 30, 13, APPL], [0, 20, 14, 15, 20, 14, mul(APPL, .7)], [1, 0, 14, 14, 19, 14, APPL], [1, 21, 14, 14, 30, 14, APPL],
+      [12, 7, 15, 13, 17, 15, DARK], [12, 22, 15, 13, 27, 15, DARK], [0, 0, 0, 15, 1, 14, [60, 58, 54]]], seed, { rust: .6, dirtY: 4 });
+    case 'stove': return bm(16, 19, 15, [[0, 0, 0, 15, 14, 13, APPL], [0, 15, 0, 15, 18, 2, APPL], [0, 14, 0, 15, 14, 13, DARK], [3, 14, 3, 6, 14, 6, [70, 66, 62]], [9, 14, 3, 12, 14, 6, [70, 66, 62]],
+      [3, 14, 8, 6, 14, 11, [70, 66, 62]], [9, 14, 8, 12, 14, 11, [96, 60, 40]], [2, 2, 14, 13, 10, 14, APPL], [4, 4, 14, 11, 8, 14, GLASS, 1], [3, 11, 14, 12, 11, 14, DARK], [2, 12, 14, 13, 12, 14, mul(APPL, .8)],
+      [3, 12, 15, 3, 12, 15, DARK], [6, 12, 15, 6, 12, 15, DARK], [9, 12, 15, 9, 12, 15, DARK], [12, 12, 15, 12, 12, 15, DARK]], seed, { rust: .7 });
+    case 'cabinet': case 'sink': { const top = [128, 124, 116]; const b = [[0, 0, 0, 15, 13, 13, WOOD], [0, 0, 13, 15, 1, 13, DWOOD], [0, 14, 0, 15, 15, 15, top], [1, 2, 14, 7, 12, 14, mul(WOOD, 1.1)], [8, 2, 14, 14, 12, 14, mul(WOOD, 1.1)],
+        [6, 9, 15, 6, 11, 15, STEEL], [9, 9, 15, 9, 11, 15, STEEL]];
+      if (r(2) < .5) b.push([8, 2, 13, 14, 12, 14, [24, 20, 18]], [9, 9, 15, 9, 11, 15, null]); // one door missing
+      if (type === 'sink') b.push([3, 13, 3, 12, 15, 11, STEEL], [4, 14, 4, 11, 15, 10, null], [4, 13, 4, 11, 13, 10, [96, 98, 96]], [7, 16, 1, 8, 20, 2, STEEL], [7, 20, 2, 8, 20, 6, STEEL]);
+      return bm(16, 21, 16, b, seed, { rust: .4 }); }
+    case 'table': { const b = [[0, 11, 0, 15, 12, 15, WOOD], [1, 0, 1, 2, 10, 2, DWOOD], [13, 0, 1, 14, 10, 2, DWOOD], [1, 0, 13, 2, 10, 14, DWOOD], [13, 0, 13, 14, 10, 14, DWOOD]];
+      b.push([3, 13, 3, 6, 13, 6, [214, 208, 192]], [10, 13, 8, 13, 13, 11, [214, 208, 192]], [9, 13, 3, 10, 16, 4, [150, 50, 40]]); // plates and a can
+      return bm(16, 17, 16, b, seed); }
+    case 'chair': return bm(16, 17, 16, [[3, 7, 3, 12, 8, 12, WOOD], [3, 0, 3, 4, 6, 4, DWOOD], [11, 0, 3, 12, 6, 4, DWOOD], [3, 0, 11, 4, 6, 12, DWOOD], [11, 0, 11, 12, 6, 12, DWOOD], [3, 9, 3, 12, 16, 4, WOOD], [5, 11, 3, 10, 14, 4, null]], seed);
+    case 'couch': { const f = fab, b = [[0, 2, 0, 31, 6, 13, f], [0, 7, 0, 31, 13, 4, mul(f, .92)], [0, 2, 0, 2, 10, 13, mul(f, .9)], [29, 2, 0, 31, 10, 13, mul(f, .9)], [3, 7, 5, 15, 8, 13, mul(f, 1.06)], [16, 7, 5, 28, 8, 13, mul(f, 1.06)],
+        [1, 0, 1, 2, 1, 2, DWOOD], [29, 0, 1, 30, 1, 2, DWOOD], [1, 0, 11, 2, 1, 12, DWOOD], [29, 0, 11, 30, 1, 12, DWOOD], [15, 7, 5, 16, 8, 13, mul(f, .7)]];
+      const tx = 4 + Math.floor(r(3) * 20); b.push([tx, 8, 7, tx + 3, 8, 10, [206, 182, 92]]); // torn cushion, foam showing
+      return bm(32, 14, 14, b, seed, { rust: 0, dirtY: 3 }); }
+    case 'tv': { const crack = (x, y) => Math.abs((x - 7) - (y - 10) * .9) < .6 || Math.abs((x - 5) + (y - 9) * 1.4) < .6;
+      const m = bm(16, 21, 14, [[0, 0, 0, 15, 6, 13, DWOOD], [1, 1, 13, 14, 5, 13, WOOD], [2, 7, 1, 13, 17, 11, [58, 54, 50]], [3, 8, 12, 12, 16, 12, [74, 70, 64]], [4, 9, 12, 11, 15, 12, GLASS, 1], [7, 18, 5, 7, 20, 5, STEEL], [9, 18, 6, 11, 20, 6, STEEL]], seed);
+      return m; }
+    case 'dresser': { const b = [[0, 0, 0, 15, 15, 11, WOOD], [1, 1, 12, 14, 4, 12, mul(WOOD, 1.1)], [1, 6, 12, 14, 9, 12, mul(WOOD, 1.1)], [1, 11, 12, 14, 14, 12, mul(WOOD, 1.1)],
+        [7, 2, 13, 8, 2, 13, STEEL], [7, 7, 13, 8, 7, 13, STEEL], [7, 12, 13, 8, 12, 13, STEEL]];
+      if (r(4) < .6) b.push([1, 6, 12, 14, 9, 15, mul(WOOD, 1.05)], [2, 7, 13, 13, 9, 14, [40, 32, 26]], [7, 7, 16, 8, 7, 16, null]); // a drawer pulled out
+      return bm(16, 16, 16, b, seed); }
+    case 'washer': return bm(16, 16, 15, [[0, 0, 0, 15, 15, 13, APPL], [0, 13, 0, 15, 15, 2, mul(APPL, .9)], [3, 2, 14, 12, 11, 14, [120, 120, 116]], [5, 4, 14, 10, 9, 14, GLASS, 1], [2, 14, 3, 4, 14, 3, DARK], [11, 14, 3, 13, 14, 3, DARK]], seed, { rust: .8, dirtY: 5 });
+    case 'toilet': { const PO = [214, 210, 200]; return bm(16, 16, 16, [[5, 0, 6, 10, 6, 12, PO], [3, 6, 4, 12, 8, 14, PO], [5, 7, 6, 10, 8, 12, null], [5, 6, 6, 10, 6, 12, [96, 90, 58]], [3, 9, 4, 12, 9, 14, [236, 232, 222]], [5, 9, 6, 10, 9, 12, null],
+      [2, 8, 0, 13, 15, 4, PO], [2, 15, 0, 13, 15, 4, mul(PO, .95)], [11, 13, 5, 12, 13, 5, STEEL], [4, 7, 11, 11, 7, 12, [120, 100, 60]]], seed, { rust: .15, dirtY: 6 }); }
+    case 'tub': { const PO = [210, 206, 196]; return bm(32, 10, 16, [[0, 0, 0, 31, 9, 15, PO], [2, 2, 2, 29, 9, 13, null], [2, 1, 2, 29, 1, 13, mul(PO, .8)], [3, 2, 3, 28, 2, 12, [150, 120, 84]], [28, 9, 6, 29, 12, 9, STEEL], [27, 12, 7, 29, 12, 8, STEEL]], seed, { rust: .25, dirtY: 6 }); }
+    case 'vanity': return bm(16, 20, 14, [[0, 0, 0, 15, 12, 11, [176, 166, 146]], [1, 1, 12, 14, 11, 12, [190, 180, 160]], [7, 2, 12, 8, 10, 12, [120, 110, 96]], [0, 13, 0, 15, 14, 13, [214, 210, 200]], [4, 13, 3, 11, 14, 10, null], [4, 12, 3, 11, 12, 10, [180, 176, 166]], [7, 15, 1, 8, 19, 2, STEEL], [7, 19, 2, 8, 19, 5, STEEL]], seed, { rust: .4, dirtY: 4 });
+    case 'wardrobe': { const W2 = mul(WOOD, .95), open = r(5) < .6; const b = [[0, 0, 0, 15, 31, 10, W2], [1, 1, 11, 7, 30, 11, mul(W2, 1.08)], [8, 1, 11, 14, 30, 11, mul(W2, 1.08)], [6, 14, 12, 6, 17, 12, STEEL], [9, 14, 12, 9, 17, 12, STEEL], [0, 31, 0, 15, 31, 11, DWOOD]];
+      if (open) { b.push([8, 1, 1, 14, 30, 11, [28, 24, 20]], [9, 26, 5, 14, 26, 5, STEEL]); for (let i = 0; i < 3; i++) { const cx = 9 + i * 2, c = [[120, 60, 50], [70, 90, 120], [180, 170, 150]][i]; b.push([cx, 12, 3, cx + 1, 25, 8, c]); } }
+      return bm(16, 32, 12, b, seed); }
+    case 'nightstand': return bm(16, 16, 16, [[3, 0, 3, 12, 8, 12, WOOD], [4, 5, 13, 11, 7, 13, mul(WOOD, 1.1)], [7, 6, 14, 8, 6, 14, STEEL], [6, 9, 6, 9, 9, 9, [70, 66, 60]], [7, 10, 7, 8, 13, 8, [70, 66, 60]], [4, 13, 4, 11, 16, 11, [206, 190, 150]]], seed);
+    case 'armchair': { const f = fab; return bm(16, 14, 15, [[0, 2, 0, 15, 6, 13, f], [0, 7, 0, 15, 13, 3, mul(f, .92)], [0, 2, 0, 2, 9, 13, mul(f, .88)], [13, 2, 0, 15, 9, 13, mul(f, .88)], [3, 7, 4, 12, 7, 13, mul(f, 1.06)], [1, 0, 1, 2, 1, 2, DWOOD], [13, 0, 1, 14, 1, 2, DWOOD], [1, 0, 11, 2, 1, 12, DWOOD], [13, 0, 11, 14, 1, 12, DWOOD]], seed, { rust: 0 }); }
+    case 'coffeetable': return bm(16, 8, 16, [[1, 5, 3, 14, 6, 12, WOOD], [2, 0, 4, 3, 4, 5, DWOOD], [12, 0, 4, 13, 4, 5, DWOOD], [2, 0, 10, 3, 4, 11, DWOOD], [12, 0, 10, 13, 4, 11, DWOOD], [4, 7, 5, 7, 7, 8, [200, 196, 186]], [10, 7, 8, 11, 9, 9, [160, 60, 44]], [3, 1, 5, 12, 1, 10, mul(WOOD, .9)]], seed);
+    case 'pump': { const body = [[180, 48, 40], [60, 92, 120], [200, 196, 184]][Math.floor(r(6) * 3)]; return bm(16, 30, 12, [[1, 0, 1, 14, 2, 10, [80, 80, 78]], [2, 3, 2, 13, 24, 9, [206, 200, 186]], [2, 25, 2, 13, 29, 9, body], [4, 16, 10, 11, 21, 10, [30, 34, 30]], [5, 17, 10, 10, 20, 10, [60, 74, 56], 1],
+      [4, 8, 10, 11, 13, 10, mul(body, .9)], [13, 10, 4, 15, 18, 7, [36, 34, 32]], [14, 4, 6, 15, 10, 6, [24, 24, 24]], [13, 2, 5, 15, 4, 7, [24, 24, 24]]], seed, { rust: .45, dirtY: 6 }); }
+    case 'dumpster': return bm(32, 20, 18, [[0, 1, 0, 31, 16, 15, [52, 82, 58]], [2, 3, 2, 29, 16, 13, null], [2, 2, 2, 29, 2, 13, [40, 36, 30]], [3, 3, 4, 10, 7, 10, [34, 34, 36]], [12, 3, 3, 20, 9, 11, [30, 30, 33]], [22, 3, 5, 27, 6, 12, [150, 120, 80]],
+      [0, 16, 15, 31, 19, 17, [46, 72, 50]], [0, 0, 1, 1, 0, 2, DARK], [30, 0, 1, 31, 0, 2, DARK], [0, 0, 13, 1, 0, 14, DARK], [30, 0, 13, 31, 0, 14, DARK], [0, 10, 15, 31, 11, 15, [40, 60, 44]]], seed, { rust: .55, dirtY: 8 });
+    case 'desk': { const MT = [120, 118, 110], b = [[0, 11, 0, 15, 12, 13, MT], [0, 0, 0, 1, 10, 13, mul(MT, .8)], [14, 0, 0, 15, 10, 13, mul(MT, .8)], [10, 1, 1, 13, 10, 13, mul(MT, .9)], [11, 7, 14, 12, 7, 14, STEEL], [11, 3, 14, 12, 3, 14, STEEL], [2, 4, 0, 9, 10, 1, mul(MT, .7)],
+        [3, 13, 2, 11, 13, 6, [40, 40, 42]], [6, 14, 3, 8, 15, 4, [40, 40, 42]], [3, 16, 2, 11, 23, 4, [52, 52, 54]], [4, 17, 5, 10, 22, 5, [24, 30, 34], 1], [3, 13, 8, 10, 13, 10, [70, 70, 72]], [12, 13, 8, 14, 13, 12, [226, 220, 204]], [12, 14, 9, 14, 14, 12, [214, 206, 190]]];
+      if (r(7) < .5) b.push([4, 17, 5, 10, 22, 5, [60, 70, 64], 1]); return bm(16, 24, 16, b, seed, { rust: .4 }); }
+    case 'filing': { const G2 = [120, 126, 118], b = [[1, 0, 1, 14, 21, 13, G2]]; for (let i = 0; i < 4; i++) b.push([2, 1 + i * 5, 14, 13, 4 + i * 5, 14, mul(G2, 1.05)], [6, 3 + i * 5, 15, 9, 3 + i * 5, 15, STEEL]);
+      if (r(8) < .6) b.push([2, 11, 14, 13, 14, 20, mul(G2, 1.02)], [3, 12, 15, 12, 14, 19, [214, 206, 186]], [6, 13, 21, 9, 13, 21, STEEL]); return bm(16, 22, 22, b, seed, { rust: .7 }); }
+    case 'locker': { const G3 = [74, 86, 70]; return bm(16, 31, 14, [[0, 0, 0, 15, 30, 12, G3], [1, 1, 13, 7, 29, 13, mul(G3, 1.08)], [8, 1, 13, 14, 29, 13, mul(G3, 1.08)], [2, 24, 13, 6, 27, 13, DARK], [9, 24, 13, 13, 27, 13, DARK], [6, 14, 14, 9, 17, 14, [190, 160, 60]], [7, 12, 14, 8, 13, 15, STEEL]], seed, { rust: .35 }); }
+    case 'booth': { const f = [[140, 44, 40], [52, 92, 110]][Math.floor(r(9) * 2)], CH = [200, 200, 196]; const b = [[0, 0, 0, 31, 6, 4, DWOOD], [0, 6, 0, 31, 9, 4, f], [0, 9, 0, 31, 18, 2, f], [0, 0, 27, 31, 6, 31, DWOOD], [0, 6, 27, 31, 9, 31, f], [0, 9, 29, 31, 18, 31, f],
+        [2, 11, 10, 29, 12, 21, [210, 196, 170]], [2, 11, 10, 29, 11, 10, CH], [2, 11, 21, 29, 11, 21, CH], [15, 0, 15, 16, 10, 16, STEEL], [10, 0, 13, 21, 0, 18, STEEL], [8, 13, 12, 10, 15, 14, [210, 200, 180]], [20, 13, 16, 23, 13, 19, [214, 208, 192]]];
+      const tx = 3 + Math.floor(r(10) * 20); b.push([tx, 9, 1, tx + 4, 9, 4, [206, 182, 92]]); return bm(32, 19, 32, b, seed, { rust: .2 }); }
+    case 'stool': return bm(16, 14, 16, [[7, 0, 7, 8, 11, 8, STEEL], [4, 0, 4, 11, 0, 11, STEEL], [3, 12, 3, 12, 13, 12, [[140, 44, 40], [52, 92, 110]][Math.floor(r(9) * 2)]]], seed, { rust: .6 });
+    case 'workbench': { const b = [[0, 13, 0, 31, 15, 13, [128, 96, 62]], [1, 0, 1, 2, 12, 2, DWOOD], [29, 0, 1, 30, 12, 2, DWOOD], [1, 0, 11, 2, 12, 12, DWOOD], [29, 0, 11, 30, 12, 12, DWOOD], [1, 4, 1, 30, 5, 12, mul(WOOD, .9)],
+        [2, 16, 2, 7, 19, 6, [150, 46, 36]], [3, 20, 3, 6, 20, 5, [40, 40, 40]], [24, 16, 3, 29, 17, 9, [70, 72, 74]], [25, 18, 5, 28, 21, 6, [70, 72, 74]], [12, 16, 6, 20, 16, 7, STEEL], [11, 16, 6, 12, 17, 7, [160, 40, 30]], [4, 6, 3, 10, 9, 10, [60, 88, 120]], [18, 6, 2, 26, 8, 11, [150, 120, 80]]];
+      return bm(32, 22, 14, b, seed, { rust: .7, dirtY: 5 }); }
+    case 'shelfunit': return bm(16, 30, 8, [[0, 0, 0, 15, 29, 7, DWOOD], [1, 1, 1, 14, 28, 7, null], [1, 9, 1, 14, 9, 7, DWOOD], [1, 19, 1, 14, 19, 7, DWOOD], [2, 10, 2, 4, 15, 6, [140, 60, 44]], [5, 10, 2, 6, 14, 6, [70, 90, 110]], [9, 20, 2, 13, 21, 6, [190, 180, 160]], [3, 1, 2, 7, 4, 6, [150, 120, 80]]], seed);
+    default: return extraFurn(type, seed, cond, clean, tint);
+  }
+}
+export function rugModel(w, d, seed) { const c = [[120, 60, 50], [70, 80, 96], [118, 100, 64]][Math.floor(h3(seed, 2, 2) * 3)];
+  return voxMesh(Math.round(w * 16), 1, Math.round(d * 16), 1 / 16, (x, y, z) => { const W = Math.round(w * 16), D = Math.round(d * 16); const edge = x < 2 || z < 2 || x >= W - 2 || z >= D - 2; const band = x === 4 || z === 4 || x === W - 5 || z === D - 5;
+    if (vn3(x * .2, 0, z * .2, seed) > .78) return null; return weather(edge ? mul(c, .7) : band ? [196, 178, 140] : c, x, y, z, seed, { rust: 0 }); }, w / 2, 0, d / 2); }
+export function clutterModel(seed) { return voxMesh(16, 2, 16, 1 / 16, (x, y, z) => { const h = h3(x >> 1, z >> 1, seed); if (y === 1) return h < .05 ? [150, 46, 36] : null;
+  if (h < .14) return [216, 210, 194]; if (h < .2) return [120, 96, 70]; if (h < .23) return [80, 100, 120]; return null; }, .5, 0, .5); }
+
+// ---- small props (decor, no collision) ----
+export function smallProp(type, seed, cond = 2) { const r = k => h3(seed, k, 21); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+  const PL = [220, 214, 198], MUG = [[180, 60, 50], [70, 100, 130], [210, 200, 170]];
+  switch (type) {
+    case 'kclutter': { const b = []; const items = 3 + Math.floor(r(1) * 4);
+      for (let i = 0; i < items; i++) { const x = 1 + Math.floor(r(10 + i) * 11), z = 1 + Math.floor(r(20 + i) * 11), t = Math.floor(r(30 + i) * 6);
+        if (t === 0) b.push([x, 0, z, x + 3, 0, z + 3, PL], [x, 1, z, x + 3, 1, z + 3, mul(PL, .95)]); // stacked plates
+        else if (t === 1) b.push([x, 0, z, x + 1, 2, z + 1, MUG[i % 3]]); // mug
+        else if (t === 2) b.push([x, 0, z, x + 3, 2, z + 3, [70, 70, 72]], [x + 1, 2, z + 1, x + 2, 2, z + 2, [40, 40, 42]], [x + 4, 1, z + 1, x + 6, 1, z + 1, [50, 50, 52]]); // pot
+        else if (t === 3) b.push([x, 0, z, x + 1, 3, z + 1, [150, 140, 120]], [x, 2, z, x + 1, 2, z + 1, [180, 60, 40]]); // can
+        else if (t === 4) b.push([x, 0, z, x, 4, z, [60, 110, 70], 1], [x, 5, z, x, 5, z, [60, 110, 70], 1]); // bottle
+        else b.push([x, 0, z, x + 4, 0, z + 2, [150, 116, 76]]); } // cutting board
+      return bm(16, 6, 16, b, { rust: .5 }); }
+    case 'overhead': { const open = r(2) < .4, miss = r(3) < .3; const b = [[0, 0, 0, 15, 10, 6, WOOD], [1, 1, 7, 7, 9, 7, mul(WOOD, 1.1)], [8, 1, 7, 14, 9, 7, mul(WOOD, 1.1)], [6, 2, 8, 6, 3, 8, STEEL], [9, 2, 8, 9, 3, 8, STEEL]];
+      if (miss) b.push([8, 1, 1, 14, 9, 7, [26, 22, 18]], [9, 2, 8, 9, 3, 8, null], [9, 1, 2, 11, 3, 4, PL], [12, 1, 2, 13, 3, 3, MUG[0]]); if (open) b.push([1, 1, 7, 7, 9, 7, null], [1, 1, 8, 1, 9, 13, mul(WOOD, 1.1)], [6, 2, 8, 6, 3, 8, null], [2, 1, 1, 6, 3, 5, [160, 130, 90]]);
+      return bm(16, 11, 14, b); }
+    case 'hood': return bm(16, 8, 10, [[0, 4, 0, 15, 7, 9, [160, 158, 150]], [3, 0, 0, 12, 4, 8, [150, 148, 140]], [4, 0, 2, 11, 0, 7, [60, 58, 50]]], { rust: 1.2 });
+    case 'trashcan': return bm(8, 12, 8, [[0, 0, 0, 7, 9, 7, [70, 72, 70]], [1, 1, 1, 6, 9, 6, null], [1, 7, 1, 6, 11, 6, [30, 30, 32]], [2, 10, 2, 5, 12, 4, [200, 190, 170]]], { rust: 1 });
+    case 'clothes': { const b = []; for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 10), z = Math.floor(r(i + 9) * 10), c = [[120, 60, 50], [60, 80, 110], [180, 170, 150], [80, 90, 60], [40, 40, 46]][i % 5]; b.push([x, 0, z, x + 5, i % 2, z + 4, c]); } return bm(16, 3, 16, b, { rust: 0 }); }
+    case 'suitcase': return bm(12, 10, 6, [[0, 0, 0, 11, 8, 5, [70, 52, 40]], [0, 4, 0, 11, 4, 5, mul([70, 52, 40], .7)], [4, 9, 2, 7, 9, 3, DARK]], { rust: .2 });
+    case 'teddy': { const T = [150, 110, 70]; return boxModel(8, 9, 6, [[2, 0, 1, 5, 4, 4, T], [1, 0, 1, 2, 2, 2, T], [5, 0, 1, 6, 2, 2, T], [2, 5, 1, 5, 8, 4, T], [1, 8, 2, 2, 9, 3, T], [5, 8, 2, 6, 9, 3, T], [3, 6, 5, 4, 6, 5, DARK]], seed, { cond: 3, rust: 0 }); }
+    case 'towel': return bm(10, 2, 8, [[0, 0, 0, 9, 1, 7, [[150, 170, 180], [200, 160, 150], [210, 206, 190]][Math.floor(r(1) * 3)]]], { rust: 0 });
+    case 'hydrant': return bm(8, 13, 8, [[1, 0, 1, 6, 1, 6, [150, 40, 32]], [2, 2, 2, 5, 9, 5, [180, 46, 36]], [1, 10, 1, 6, 10, 6, [170, 44, 34]], [3, 11, 3, 4, 12, 4, [190, 160, 60]], [0, 6, 3, 7, 7, 4, [170, 44, 34]]], { rust: 1.5, dirtY: 3 });
+    case 'bin': return bm(10, 16, 10, [[0, 0, 0, 9, 13, 9, [52, 70, 56]], [1, 2, 1, 8, 13, 8, null], [1, 12, 1, 8, 15, 8, [32, 32, 34]], [3, 15, 3, 6, 16, 6, [200, 190, 170]]], { rust: 1.2, dirtY: 4 });
+    case 'mailbox': return bm(10, 20, 9, [[1, 0, 1, 2, 6, 2, DARK], [7, 0, 1, 8, 6, 2, DARK], [1, 0, 6, 2, 6, 7, DARK], [7, 0, 6, 8, 6, 7, DARK], [0, 7, 0, 9, 16, 8, [52, 72, 110]], [0, 17, 1, 9, 19, 7, [52, 72, 110]], [2, 13, 9, 7, 14, 9, [30, 30, 32]]], { rust: 1.1 });
+    case 'bench': return bm(32, 14, 10, [[2, 0, 2, 3, 6, 7, DARK], [28, 0, 2, 29, 6, 7, DARK], [0, 6, 1, 31, 6, 3, WOOD], [0, 6, 5, 31, 6, 7, WOOD], [0, 6, 9, 31, 6, 9, null], [2, 7, 8, 3, 13, 9, DARK], [28, 7, 8, 29, 13, 9, DARK], [0, 10, 9, 31, 11, 9, WOOD], [0, 13, 9, 31, 13, 9, WOOD], [12, 6, 1, 15, 6, 7, null]], { rust: 1 });
+    case 'cone': return bm(6, 10, 6, [[0, 0, 0, 5, 0, 5, [30, 30, 30]], [1, 1, 1, 4, 3, 4, [220, 100, 40]], [2, 4, 2, 3, 5, 3, [236, 232, 222]], [2, 6, 2, 3, 9, 3, [220, 100, 40]]], { rust: 0, dirtY: 4 });
+    case 'register': return bm(10, 8, 10, [[0, 0, 0, 9, 3, 9, [60, 60, 62]], [1, 4, 1, 8, 5, 6, [80, 80, 82]], [2, 6, 0, 7, 8, 2, [40, 40, 42]], [3, 7, 0, 6, 7, 0, [90, 150, 90], 1], [0, 0, 9, 9, 1, 12, [70, 70, 72]]], { rust: .8 });
+    case 'cart': { const b = [[0, 6, 0, 15, 6, 9, STEEL]]; for (let x = 0; x <= 15; x += 3) b.push([x, 6, 0, x, 14, 0, STEEL], [x, 6, 9, x, 14, 9, STEEL]); for (let z = 0; z <= 9; z += 3) b.push([0, 6, z, 0, 14, z, STEEL], [15, 6, z, 15, 14, z, STEEL]);
+      b.push([0, 14, 0, 15, 14, 9, STEEL], [1, 7, 1, 14, 13, 8, null], [16, 14, 0, 17, 14, 9, [120, 40, 34]], [1, 0, 1, 1, 5, 1, DARK], [14, 0, 1, 14, 5, 1, DARK], [1, 0, 8, 1, 5, 8, DARK], [14, 0, 8, 14, 5, 8, DARK]); return bm(18, 15, 10, b, { rust: 1.3 }); }
+    case 'grave': return bm(16, 18, 24, [[2, 0, 2, 13, 2, 21, [84, 64, 44]], [7, 0, 2, 8, 17, 3, [110, 86, 60]], [3, 12, 2, 12, 13, 3, [110, 86, 60]], [5, 3, 18, 6, 4, 19, [190, 60, 60]], [9, 3, 17, 10, 4, 18, [220, 200, 90]], [6, 3, 15, 9, 3, 16, [80, 100, 50]]], { rust: 0 });
+    case 'letter': return bm(6, 1, 8, [[0, 0, 0, 5, 0, 7, [222, 214, 190]], [1, 1, 1, 4, 1, 1, [60, 50, 40]]], { rust: 0 });
+    case 'rubble': { const b = []; for (let i = 0; i < 9; i++) { const x = Math.floor(r(i) * 12), z = Math.floor(r(i + 20) * 12), h = 1 + Math.floor(r(i + 40) * 3); b.push([x, 0, z, x + 2 + (i % 3), h, z + 2, i % 3 ? [130, 62, 46] : [150, 146, 138]]); } return bm(16, 5, 16, b, { rust: 0, dirtY: 2 }); }
+    case 'glass': { const b = []; for (let i = 0; i < 14; i++) { const x = Math.floor(r(i) * 15), z = Math.floor(r(i + 30) * 15); b.push([x, 0, z, x + (i % 2), 0, z, [150, 180, 190], 1]); } return bm(16, 1, 16, b, { rust: 0 }); }
+    case 'evbox': { const b = []; const n = 2 + Math.floor(r(1) * 3); for (let i = 0; i < n; i++) { const x = (i % 2) * 7, y = Math.floor(i / 2) * 6, k = r(i + 3) < .5; b.push([x, y, 0, x + 6, y + 5, 9, k ? [170, 140, 96] : [160, 132, 92]], [x, y + 3, 9, x + 6, y + 3, 9, [214, 206, 186]]); } return bm(14, 12, 10, b, { rust: 0, dirtY: 3 }); }
+    case 'toolwall': { const b = [[0, 0, 0, 31, 15, 0, [120, 96, 64]]]; for (let x = 1; x < 31; x += 2) for (let y = 1; y < 15; y += 2) b.push([x, y, 0, x, y, 0, [70, 56, 40]]);
+      b.push([3, 4, 1, 3, 13, 1, [150, 120, 80]], [2, 11, 1, 5, 13, 2, STEEL], [8, 3, 1, 9, 12, 1, STEEL], [8, 10, 1, 11, 11, 2, [170, 40, 30]], [14, 6, 1, 15, 13, 1, STEEL], [13, 12, 1, 17, 13, 2, STEEL], [20, 3, 1, 20, 13, 1, [150, 120, 80]], [19, 12, 1, 22, 13, 2, [60, 60, 62]], [25, 5, 1, 28, 9, 2, [200, 170, 50]], [26, 2, 1, 27, 5, 1, DARK]); return bm(32, 16, 3, b, { rust: .8 }); }
+    case 'gascan': return bm(8, 10, 5, [[0, 0, 0, 7, 8, 4, [176, 40, 32]], [1, 9, 1, 3, 9, 3, [176, 40, 32]], [5, 8, 2, 6, 10, 2, [200, 180, 60]], [0, 4, 0, 7, 4, 0, [140, 30, 24]]], { rust: .9 });
+    case 'jack': return bm(14, 4, 6, [[0, 0, 0, 13, 1, 5, [170, 46, 36]], [9, 2, 1, 12, 3, 4, [170, 46, 36]], [0, 1, 2, 4, 1, 3, STEEL], [1, 0, 0, 1, 0, 5, DARK], [12, 0, 0, 12, 0, 5, DARK]], { rust: 1 });
+    case 'coffee': return bm(10, 14, 10, [[0, 0, 0, 9, 1, 9, [40, 40, 42]], [6, 2, 0, 9, 13, 9, [52, 52, 54]], [0, 12, 0, 9, 13, 9, [52, 52, 54]], [1, 2, 2, 5, 7, 7, [180, 196, 200], 1], [1, 3, 2, 5, 5, 7, [60, 36, 20]], [2, 10, 9, 4, 11, 9, [180, 60, 40]]], { rust: .7 });
+    case 'rolldoor': { const b = []; for (let y = 0; y < 14; y++) b.push([0, y, 0, 47, y, 2, y % 2 ? [150, 152, 148] : [130, 132, 128]]); b.push([0, 0, 3, 47, 0, 3, [60, 60, 60]], [20, 1, 3, 27, 1, 4, STEEL]);
+      for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 44); b.push([x, 0, 0, x + 3, 2 + Math.floor(r(i + 9) * 4), 2, null]); } return boxModel(48, 15, 5, b, seed, { cond: 3, rust: 1.2, dirtY: 6 }); }
+    case 'litter': { const b = []; for (let i = 0; i < 10; i++) { const x = Math.floor(r(i) * 14), z = Math.floor(r(i + 30) * 14), c = [[214, 208, 190], [160, 120, 80], [180, 60, 44], [80, 110, 130], [210, 190, 90]][i % 5]; b.push([x, 0, z, x + 1 + (i % 2), i % 4 === 0 ? 1 : 0, z + 1, c]); } return bm(16, 2, 16, b, { rust: 0 }); }
+    default: return extraProp(type, seed, cond);
+  }
+}
+
+// ---- asset list batch 3: storage, appliances, building damage, kitchen clutter, street objects ----
+const CARD = [166, 128, 84], TAPE = [200, 176, 128], OLIVE = [84, 92, 58], WHT = [212, 208, 196], RED2 = [160, 40, 34], CHROME = [176, 178, 176], COPPER = [170, 100, 60], POLE = [96, 98, 96], CONC = [150, 148, 140];
+const BOOKC = [[120, 40, 34], [52, 70, 100], [70, 90, 56], [150, 120, 70], [90, 60, 80], [196, 186, 150], [40, 40, 44], [160, 90, 40]];
+function extraFurn(type, seed, cond, clean, tint) { const r = k => h3(seed, k, 13); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond, clean, tint });
+  switch (type) {
+    case 'cardbox': { const wet = r(1) < .35, open = r(2) < .4, three = r(3) < .5, b = [[0, 0, 0, 15, 9, 13, CARD], [0, 9, 6, 15, 9, 7, TAPE], [4, 4, 14, 8, 6, 14, [222, 216, 200]], [0, 0, 14, 15, 9, 14, mul(CARD, .94)], [4, 4, 14, 8, 6, 14, [222, 216, 200]]];
+      if (wet) b.push([0, 0, 0, 15, 3, 14, mul(CARD, .72)]);
+      b.push([2, 10, 2, 12, 17, 11, mul(CARD, 1.05)]); if (open) b.push([3, 12, 3, 11, 17, 10, null], [3, 12, 3, 11, 14, 10, [120, 110, 96]], [2, 18, 2, 12, 21, 2, mul(CARD, 1.05)], [2, 18, 11, 12, 20, 11, mul(CARD, .98)]); else b.push([2, 17, 6, 12, 17, 7, TAPE]);
+      if (three && !open) b.push([4, 18, 3, 11, 22, 9, mul(CARD, .9)], [4, 22, 6, 11, 22, 6, TAPE]); return bm(16, 23, 15, b, { rust: 0, dirtY: 3 }); }
+    case 'crate2': { const W2 = mul(WOOD, 1.12), b = [[1, 0, 1, 14, 11, 12, mul(WOOD, .8)], [0, 0, 0, 1, 11, 13, DWOOD], [14, 0, 0, 15, 11, 13, DWOOD], [1, 0, 13, 14, 2, 13, W2], [1, 4, 13, 14, 6, 13, W2], [1, 8, 13, 14, 11, 13, W2], [1, 0, 0, 14, 2, 0, W2], [1, 4, 0, 14, 6, 0, W2], [1, 8, 0, 14, 11, 0, W2], [1, 12, 1, 14, 12, 12, W2]];
+      for (let x = 2; x < 14; x += 4) b.push([x, 12, 1, x, 12, 12, DWOOD]); b.push([5, 5, 14, 10, 5, 14, [40, 36, 30]], [6, 7, 14, 9, 7, 14, [40, 36, 30]]);
+      if (r(4) < .4) b.push([2, 12, 2, 13, 12, 11, null], [2, 11, 2, 13, 11, 11, [196, 168, 96]], [3, 12, 4, 6, 13, 7, [150, 140, 120]]); return bm(16, 14, 15, b, { rust: .3 }); }
+    case 'tote': { const C = [[60, 90, 130], [110, 112, 110], [170, 176, 170], [150, 60, 46]][Math.floor(r(1) * 4)], b = [[1, 0, 1, 14, 8, 11, C], [0, 8, 0, 15, 8, 12, mul(C, .9)], [0, 5, 4, 0, 6, 8, mul(C, .8)], [15, 5, 4, 15, 6, 8, mul(C, .8)]];
+      if (r(2) < .45) b.push([2, 2, 2, 13, 8, 10, null], [2, 2, 2, 13, 5, 10, [[120, 60, 50], [60, 80, 110], [190, 180, 150]][Math.floor(r(3) * 3)]], [0, 9, 2, 15, 9, 12, null]); else b.push([0, 9, 1, 15, 9, 11, mul(C, .85)], [6, 9, 5, 9, 10, 7, mul(C, .7)]);
+      return bm(16, 11, 13, b, { rust: 0, dirtY: 2 }); }
+    case 'mlocker': { const G = [[92, 104, 110], [110, 112, 104], [74, 86, 70]][Math.floor(r(1) * 3)], b = [[0, 0, 0, 15, 30, 12, G], [1, 1, 13, 7, 29, 13, mul(G, 1.07)], [8, 1, 13, 14, 29, 13, mul(G, 1.07)], [7, 1, 13, 8, 29, 13, mul(G, .7)]];
+      for (const x0 of [2, 9]) for (let y = 24; y <= 28; y += 2) b.push([x0, y, 14, x0 + 4, y, 14, DARK]); b.push([6, 13, 14, 6, 16, 14, STEEL], [9, 13, 14, 9, 16, 14, STEEL], [2, 19, 14, 5, 20, 14, [214, 206, 186]]);
+      if (r(2) < .35) b.push([8, 1, 1, 14, 29, 14, null], [8, 20, 1, 14, 20, 12, G], [9, 6, 3, 13, 19, 6, [[84, 92, 58], [60, 60, 70]][Math.floor(r(3) * 2)]], [9, 21, 3, 12, 23, 8, [150, 120, 80]]);
+      return bm(16, 31, 15, b, { rust: .5, dirtY: 3 }); }
+    case 'safe': { const S = [52, 58, 54]; return bm(16, 15, 15, [[1, 1, 1, 14, 14, 12, S], [2, 2, 13, 13, 13, 13, mul(S, 1.15)], [1, 0, 1, 2, 0, 2, DARK], [13, 0, 1, 14, 0, 2, DARK], [1, 0, 11, 2, 0, 12, DARK], [13, 0, 11, 14, 0, 12, DARK],
+      [5, 6, 14, 8, 9, 14, [190, 170, 120]], [6, 7, 14, 7, 8, 14, DARK], [10, 5, 14, 10, 10, 14, CHROME], [10, 7, 14, 11, 7, 14, CHROME], [3, 11, 14, 12, 11, 14, [190, 160, 70]]], { rust: .5 }); }
+    case 'chest': { const b = [[0, 0, 1, 15, 8, 12, WOOD], [0, 9, 0, 15, 11, 13, DWOOD], [3, 0, 0, 3, 11, 13, STEEL], [12, 0, 0, 12, 11, 13, STEEL], [7, 6, 13, 8, 8, 14, [190, 160, 60]], [0, 0, 1, 15, 0, 12, DWOOD]];
+      if (r(1) < .3) b.push([0, 9, 0, 15, 11, 13, null], [1, 9, 0, 14, 20, 0, DWOOD], [1, 1, 2, 14, 8, 11, null], [1, 1, 2, 14, 4, 11, [[120, 60, 50], [180, 170, 150]][Math.floor(r(2) * 2)]]); return bm(16, 21, 15, b, { rust: .5 }); }
+    case 'freezer': { const b = [[0, 0, 0, 31, 13, 14, APPL], [0, 13, 0, 31, 13, 14, mul(APPL, .92)], [12, 11, 15, 19, 11, 15, DARK], [2, 1, 15, 8, 2, 15, DARK], [0, 0, 0, 31, 1, 14, [70, 68, 64]]];
+      if (r(1) < .4) b.push([0, 13, 0, 31, 13, 14, null], [1, 2, 2, 30, 13, 13, null], [2, 2, 3, 29, 3, 12, [140, 160, 168]], [4, 4, 4, 9, 6, 8, [120, 90, 70]], [14, 4, 6, 20, 5, 11, [170, 60, 50]], [22, 4, 3, 26, 7, 7, [196, 190, 170]], [0, 14, 0, 31, 26, 1, APPL], [12, 22, 2, 19, 22, 2, DARK]);
+      return bm(32, 27, 16, b, { rust: .7, dirtY: 4 }); }
+    case 'dishwasher': { const b = [[0, 0, 0, 15, 13, 13, mul(STEEL, 1.1)], [0, 14, 0, 15, 15, 15, [128, 124, 116]], [1, 1, 14, 14, 12, 14, mul(STEEL, 1.2)], [1, 11, 14, 14, 12, 14, DARK], [3, 10, 15, 12, 10, 15, DARK], [12, 11, 15, 12, 11, 15, [120, 200, 120]], [0, 0, 14, 15, 0, 14, DARK]];
+      if (r(1) < .4) b.push([1, 1, 14, 14, 9, 14, null], [1, 1, 1, 14, 9, 13, null], [1, 2, 2, 14, 2, 13, STEEL], [1, 6, 2, 14, 6, 13, STEEL], [3, 3, 4, 3, 6, 11, [220, 214, 198]], [5, 3, 4, 5, 6, 11, [220, 214, 198]], [9, 7, 5, 10, 9, 6, [70, 100, 130]]);
+      return bm(16, 16, 16, b, { rust: .4 }); }
+    case 'bookshelf': { const b = [[0, 0, 0, 15, 30, 7, DWOOD], [1, 1, 1, 14, 29, 7, null], [1, 8, 1, 14, 8, 7, DWOOD], [1, 15, 1, 14, 15, 7, DWOOD], [1, 22, 1, 14, 22, 7, DWOOD]];
+      for (const y0 of [1, 9, 16, 23]) { let x = 1, i = 0; while (x < 14) { const w = 1 + (r(y0 * 9 + i) < .4 ? 1 : 0), h = 4 + Math.floor(r(y0 * 7 + i) * 3), gap = r(y0 * 5 + i) < .2; if (!gap) { if (r(y0 * 3 + i) < .12 && x < 10) { b.push([x, y0, 2, x + 4, y0, 6, BOOKC[(i + y0) % 8]]); x += 5; } else b.push([x, y0, 2, Math.min(13, x + w - 1), y0 + h - 1, 6, BOOKC[Math.floor(r(y0 + i * 3) * 8)]]); } x += w; i++; } }
+      return bm(16, 31, 8, b, { rust: 0 }); }
+    case 'waterheater': { const C = [206, 204, 196], b = [[3, 1, 1, 12, 24, 14, C], [1, 1, 3, 14, 24, 12, C], [2, 1, 2, 13, 24, 13, C], [3, 0, 3, 12, 0, 12, DARK], [5, 25, 7, 6, 28, 8, COPPER], [10, 25, 7, 11, 28, 8, COPPER], [6, 10, 14, 9, 15, 14, [200, 170, 70]], [6, 3, 14, 9, 5, 14, DARK], [3, 25, 3, 12, 25, 12, mul(C, .9)]];
+      return bm(16, 29, 16, b, { rust: .9, dirtY: 5 }); }
+    case 'mcrate': { const O = OLIVE, b = [[0, 0, 0, 15, 10, 13, O], [0, 11, 0, 15, 11, 13, mul(O, .88)], [0, 5, 5, 0, 6, 8, STEEL], [15, 5, 5, 15, 6, 8, STEEL], [7, 8, 14, 8, 10, 14, STEEL], [0, 0, 14, 15, 0, 14, mul(O, .8)]];
+      for (let x = 3; x <= 12; x++) if (h3(x, 1, seed, 4) < .7) b.push([x, 4, 14, x, 6, 14, [204, 198, 168]]); return bm(16, 12, 15, b, { rust: .3 }); }
+    case 'shower': { const G = [150, 176, 180], br = cond >= 3, b = [[0, 0, 0, 15, 1, 15, [214, 212, 204]], [0, 2, 0, 15, 33, 0, [200, 198, 190]], [0, 2, 0, 0, 33, 15, [200, 198, 190]], [15, 2, 1, 15, 32, 15, G, 1], [1, 2, 15, 14, 32, 15, G, 1], [15, 33, 1, 15, 33, 15, STEEL], [1, 33, 15, 15, 33, 15, STEEL], [6, 28, 1, 9, 28, 3, STEEL], [7, 28, 1, 8, 31, 1, STEEL], [3, 12, 1, 4, 14, 1, STEEL], [7, 2, 7, 8, 2, 8, DARK]];
+      if (br) b.push([1, 2, 15, 14, 20, 15, null], [2, 2, 3, 14, 2, 14, [190, 180, 150]]); if (h3(seed, 3, 3) < .5) b.push([1, 2, 1, 1, 10, 6, [70, 90, 60]]); return bm(16, 34, 16, b, { rust: .4, dirtY: 6 }); }
+    case 'dryer': return bm(16, 16, 15, [[0, 0, 0, 15, 15, 13, APPL], [0, 13, 0, 15, 15, 2, mul(APPL, .9)], [3, 2, 14, 12, 11, 14, mul(APPL, .92)], [4, 3, 14, 11, 10, 14, [70, 70, 72]], [10, 13, 14, 11, 14, 14, DARK], [3, 13, 14, 5, 14, 14, DARK]], { rust: .7, dirtY: 3 });
+    case 'medcrate': return bm(16, 12, 15, [[0, 0, 0, 15, 10, 13, [210, 206, 196]], [0, 11, 0, 15, 11, 13, [196, 192, 182]], [7, 2, 14, 8, 9, 14, RED2], [4, 5, 14, 11, 6, 14, RED2], [2, 9, 14, 3, 10, 14, STEEL], [12, 9, 14, 13, 10, 14, STEEL], [6, 11, 5, 9, 11, 8, RED2]], { rust: .1, dirtY: 3 });
+  } }
+function extraProp(type, seed, cond) { const r = k => h3(seed, k, 23); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+  const PL = [220, 214, 198], FOODC = [[120, 90, 50], [86, 100, 50], [70, 56, 40], [150, 120, 60]];
+  switch (type) {
+    case 'microwave': { const C = r(1) < .5 ? APPL : [40, 40, 42], b = [[0, 0, 0, 11, 6, 7, C], [1, 1, 8, 7, 5, 8, [30, 36, 38], 1], [8, 1, 8, 10, 5, 8, mul(C, .7)], [9, 4, 8, 9, 4, 8, [120, 200, 120]]];
+      if (r(2) < .35) b.push([1, 1, 8, 7, 5, 8, null], [1, 1, 1, 7, 5, 7, null], [1, 1, 2, 7, 1, 7, [210, 204, 190]], [0, 1, 9, 0, 5, 14, C]); return bm(12, 7, 15, b, { rust: .6 }); }
+    case 'toaster': return bm(7, 5, 5, [[0, 0, 0, 6, 4, 4, r(1) < .5 ? CHROME : [150, 40, 34]], [1, 4, 1, 5, 4, 1, DARK], [1, 4, 3, 5, 4, 3, DARK], [6, 2, 2, 6, 3, 2, DARK], [1, 4, 1, 3, 5, 1, [180, 140, 80]]], { rust: .8 });
+    case 'kettle': return bm(6, 6, 5, [[1, 0, 0, 4, 4, 4, r(1) < .5 ? WHT : CHROME], [0, 2, 2, 0, 3, 2, DARK], [5, 1, 2, 5, 4, 2, DARK], [2, 5, 1, 3, 5, 3, DARK]], { rust: .5 });
+    case 'blender': return bm(5, 9, 5, [[0, 0, 0, 4, 2, 4, [40, 40, 42]], [1, 3, 1, 3, 7, 3, [160, 180, 180], 1], [1, 3, 1, 3, 4, 3, [100, 120, 60], 1], [1, 8, 1, 3, 8, 3, [40, 40, 42]]], { rust: .3 });
+    case 'dishes': { const b = []; for (let i = 0; i < 5; i++) { const x = Math.floor(r(i) * 6), z = Math.floor(r(i + 9) * 4); b.push([x, i, z, x + 4, i, z + 4, i % 3 === 2 ? [180, 60, 50] : PL]); if (r(i + 20) < .5) b.push([x + 1, i, z + 1, x + 2, i, z + 2, FOODC[i % 4]]); }
+      b.push([8, 0, 6, 9, 3, 7, [70, 100, 130]], [1, 0, 7, 6, 0, 7, STEEL]); return bm(11, 6, 9, b, { rust: 0 }); }
+    case 'pots': { const P = r(1) < .5 ? [70, 70, 72] : [110, 60, 40]; return bm(16, 5, 16, [[1, 0, 1, 6, 4, 6, P], [2, 1, 2, 5, 4, 5, null], [2, 1, 2, 5, 2, 5, [60, 44, 30]], [0, 4, 3, 0, 4, 4, DARK], [7, 4, 3, 7, 4, 4, DARK], [9, 0, 8, 14, 1, 13, [36, 34, 32]], [10, 1, 9, 13, 1, 12, null], [10, 0, 9, 13, 0, 12, [24, 18, 14]], [11, 1, 14, 12, 1, 15, [36, 34, 32]], [11, 2, 15, 12, 2, 15, [36, 34, 32]]], { rust: 1.2 }); }
+    case 'cans': { const b = []; const n = 3 + Math.floor(r(1) * 4); for (let i = 0; i < n; i++) { const x = Math.floor(r(i + 2) * 7), z = Math.floor(r(i + 12) * 7), lyi = r(i + 22) < .3, c = [[180, 60, 40], [200, 180, 80], [80, 120, 70], [150, 140, 120]][i % 4];
+        if (lyi) b.push([x, 0, z, x + 2, 1, z + 1, c], [x + 3, 0, z, x + 3, 1, z + 1, STEEL]); else { b.push([x, 0, z, x + 1, 2, z + 1, STEEL], [x, 1, z, x + 1, 1, z + 1, c]); if (r(i + 32) < .4) b.push([x, 3, z, x + 1, 3, z, STEEL]); } } return bm(10, 4, 10, b, { rust: 1.6 }); }
+    case 'bottles': { const b = []; for (let i = 0; i < 4; i++) { const x = i * 2 + Math.floor(r(i) * 2), z = Math.floor(r(i + 5) * 3), c = [[60, 110, 70], [120, 80, 40], [170, 190, 196], [200, 200, 204]][Math.floor(r(i + 9) * 4)], g = c[2] < 100 || c[0] > 150 ? 1 : 0;
+        if (r(i + 15) < .3) b.push([x, 0, z, x + 3, 0, z, c, g]); else b.push([x, 0, z, x, 4, z, c, g], [x, 5, z, x, 6, z, c, g]); } return bm(12, 7, 5, b, { rust: 0 }); }
+    case 'jars': { const b = []; for (let i = 0; i < 3; i++) { const x = i * 3; b.push([x, 0, 0, x + 1, 2, 1, [170, 190, 180], 1], [x, 0, 0, x + 1, 1, 1, FOODC[(i + Math.floor(r(1) * 4)) % 4], 1], [x, 3, 0, x + 1, 3, 1, [190, 160, 70]]); } return bm(9, 4, 2, b, { rust: .3 }); }
+    case 'cereal': { const b = []; for (let i = 0; i < 3; i++) { const x = i * 4, c = [[200, 140, 50], [70, 110, 170], [190, 60, 50]][(i + Math.floor(r(1) * 3)) % 3]; if (r(i + 3) < .3) b.push([x, 0, 0, x + 6, 2, 3, c]); else b.push([x, 0, 0, x + 2, 7, 3, c], [x, 5, 3, x + 2, 6, 3, [230, 220, 190]]); } return bm(13, 8, 4, b, { rust: 0 }); }
+    case 'rotfood': return bm(8, 4, 8, [[1, 0, 1, 6, 1, 6, [180, 160, 130]], [2, 1, 2, 5, 1, 5, null], [2, 1, 2, 3, 2, 3, [90, 70, 40]], [4, 1, 3, 5, 2, 4, [86, 100, 50]], [3, 2, 4, 4, 3, 5, [110, 80, 40]], [2, 2, 2, 2, 2, 2, [200, 210, 190]], [5, 1, 1, 7, 1, 2, [70, 60, 30]]], { rust: 0 });
+    case 'meal': { const b = []; for (const [x, z] of [[1, 2], [9, 9]]) b.push([x, 0, z, x + 4, 0, z + 4, PL], [x + 1, 1, z + 1, x + 2, 1, z + 2, FOODC[Math.floor(r(x) * 4)]], [x + 3, 1, z + 2, x + 3, 1, z + 3, [90, 110, 60]], [x + 6, 0, z, x + 6, 0, z + 4, STEEL]);
+      b.push([12, 0, 2, 12, 3, 2, [170, 190, 196], 1], [3, 0, 11, 4, 2, 12, [180, 60, 50]], [6, 0, 6, 9, 0, 7, [214, 206, 186]]); return bm(16, 4, 16, b, { rust: 0 }); }
+    case 'planks': { const b = []; for (let i = 0; i < 5; i++) { const z = Math.floor(r(i) * 12), x = Math.floor(r(i + 7) * 6), l = 8 + Math.floor(r(i + 14) * 10), y = i % 2; b.push([x, y, z, x + l, y, z + 2, i % 2 ? WOOD : mul(WOOD, 1.2)]); if (r(i + 21) < .5) b.push([x + l, y, z + 1, x + l + 1, y, z + 1, mul(WOOD, 1.3)]); } return bm(26, 3, 16, b, { rust: .3 }); }
+    case 'ctiles': { const b = []; for (let i = 0; i < 4; i++) { const x = Math.floor(r(i) * 14), z = Math.floor(r(i + 4) * 14); b.push([x, i % 2, z, x + 8, i % 2, z + 8, i ? [204, 200, 188] : [190, 182, 160]]); for (let k = 0; k < 4; k++) b.push([x + Math.floor(r(i * 9 + k) * 8), i % 2, z + Math.floor(r(i * 7 + k) * 8), x + Math.floor(r(i * 9 + k) * 8), i % 2, z + Math.floor(r(i * 7 + k) * 8), [150, 140, 120]]); }
+      b.push([10, 0, 2, 13, 2, 4, [170, 160, 140]]); return bm(24, 3, 24, b, { rust: 0 }); }
+    case 'drywall': { const b = []; for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 14), z = Math.floor(r(i + 6) * 12), w = 2 + Math.floor(r(i + 12) * 4); b.push([x, 0, z, x + w, i % 3, z + 2, i % 2 ? [214, 210, 200] : [196, 186, 160]]); } for (let i = 0; i < 20; i++) b.push([Math.floor(r(i + 40) * 18), 0, Math.floor(r(i + 60) * 16), Math.floor(r(i + 40) * 18), 0, Math.floor(r(i + 60) * 16), [220, 216, 206]]);
+      return bm(19, 3, 17, b, { rust: 0 }); }
+    case 'garbage': { const b = []; for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 12), z = Math.floor(r(i + 6) * 10), s = 4 + Math.floor(r(i + 12) * 3); b.push([x, 0, z, x + s, s - 1 - (i % 2), z + s, i % 3 === 2 ? [70, 76, 60] : [30, 30, 32]], [x + 1, s - 1 - (i % 2), z + 1, x + 2, s - (i % 2), z + 2, [30, 30, 32]]); }
+      for (let i = 0; i < 12; i++) { const x = Math.floor(r(i + 30) * 20), z = Math.floor(r(i + 50) * 18); b.push([x, 0, z, x + 1 + (i % 2), i % 3 ? 0 : 2, z + 1, [[214, 208, 190], [166, 128, 84], [180, 60, 44], [80, 110, 130], [150, 140, 120]][i % 5]]); } return bm(22, 8, 20, b, { rust: 1 }); }
+    case 'books': { const b = []; for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 12), z = Math.floor(r(i + 6) * 12); b.push([x, i % 2, z, x + 3, i % 2, z + 4, BOOKC[Math.floor(r(i + 9) * 8)]], [x, i % 2, z, x, i % 2, z + 4, [220, 214, 198]]); } return bm(16, 2, 17, b, { rust: 0 }); }
+    case 'shoes': { const S = [[60, 44, 32], [200, 200, 196], [40, 40, 44]][Math.floor(r(1) * 3)]; return bm(9, 3, 6, [[0, 0, 0, 1, 2, 5, S], [0, 0, 4, 1, 0, 5, mul(S, .7)], [4, 0, 1, 8, 1, 2, S], [4, 0, 1, 4, 2, 2, S]], { rust: 0 }); }
+    case 'lamp': { const sh = [[214, 200, 160], [170, 120, 90], [120, 140, 120]][Math.floor(r(1) * 3)], br = r(2) < .3; const b = [[1, 0, 1, 4, 0, 4, [60, 56, 50]], [2, 1, 2, 3, 5, 3, [180, 160, 110]], [0, 6, 0, 5, 9, 5, sh], [1, 6, 1, 4, 9, 4, null]]; if (br) b.push([0, 8, 0, 2, 9, 5, null]); return bm(6, 10, 6, b, { rust: .4 }); }
+    case 'hamper': { const C = [190, 170, 130]; return bm(9, 11, 9, [[0, 0, 0, 8, 8, 8, C], [1, 1, 1, 7, 8, 7, null], [1, 4, 1, 7, 9, 7, [[60, 80, 110], [120, 60, 50]][Math.floor(r(1) * 2)]], [2, 9, 2, 5, 10, 4, [200, 196, 186]], [6, 0, 8, 8, 2, 10, [80, 90, 60]], [0, 2, 0, 8, 2, 0, mul(C, .8)], [0, 6, 0, 8, 6, 0, mul(C, .8)]], { rust: 0 }); }
+    case 'clock': return bm(5, 4, 3, [[0, 0, 0, 4, 3, 2, r(1) < .5 ? [40, 40, 42] : [150, 40, 34]], [1, 1, 3, 3, 2, 3, [200, 80, 60]], [0, 0, 0, 0, 0, 0, null]], { rust: .3 });
+    case 'wires': { const b = []; for (let i = 0; i < 3; i++) { const x = i * 2 + Math.floor(r(i) * 2), l = 10 + Math.floor(r(i + 3) * 14), c = [[30, 30, 32], [150, 40, 30], [200, 196, 186]][i]; b.push([x, 24 - l, 0, x, 23, 0, c]); if (r(i + 7) < .5) b.push([x, 24 - l, 0, x + 1, 24 - l, 0, COPPER]); } b.push([0, 23, 0, 6, 23, 1, [30, 30, 32]]); return bm(8, 24, 2, b, { rust: 0 }); }
+    case 'slight': { const b = [[0, 0, 0, 7, 3, 7, CONC], [2, 4, 2, 5, 104, 5, POLE], [3, 100, 3, 34, 102, 4, POLE], [27, 95, 1, 36, 99, 6, [70, 72, 70]], [28, 95, 2, 35, 95, 5, [210, 206, 180], cond < 3 ? 1 : 0], [2, 40, 1, 5, 52, 1, [40, 40, 40]]];
+      if (cond >= 3) b.push([29, 95, 2, 33, 95, 4, null]); const m = bm(38, 105, 8, b, { rust: 1.1, dirtY: 6 }); m.position.x = (19 - 3.5) / 16; const g = new THREE.Group(); g.add(m); return g; }
+    case 'tlight': { const b = [[0, 0, 0, 7, 3, 7, CONC], [2, 4, 2, 5, 92, 5, [200, 170, 60]], [3, 88, 3, 66, 90, 4, [200, 170, 60]], [56, 70, 0, 62, 87, 6, [40, 40, 36]]];
+      for (const [y, c] of [[82, [150, 40, 34]], [77, [180, 140, 40]], [72, [50, 120, 60]]]) b.push([57, y, 7, 61, y + 3, 7, c], [57, y + 4, 6, 61, y + 4, 8, [30, 30, 28]]);
+      b.push([2, 30, 1, 5, 36, 1, [40, 40, 40]], [6, 40, 2, 8, 46, 5, [40, 40, 36]]); const m = bm(68, 93, 10, b, { rust: .8, dirtY: 6 }); m.position.x = (34 - 3.5) / 16; const g = new THREE.Group(); g.add(m); return g; }
+    case 'busstop': { const F = [60, 66, 64], b = [[0, 0, 0, 47, 0, 23, CONC], [1, 1, 1, 2, 38, 2, F], [45, 1, 1, 46, 38, 2, F], [1, 1, 21, 2, 38, 22, F], [45, 1, 21, 46, 38, 22, F], [0, 39, 0, 47, 40, 23, F], [3, 2, 1, 44, 36, 1, [150, 176, 180], 1], [1, 2, 3, 1, 36, 20, [150, 176, 180], 1], [46, 2, 3, 46, 36, 8, [150, 176, 180], 1],
+        [6, 8, 3, 40, 9, 8, [120, 90, 60]], [8, 1, 4, 9, 7, 5, F], [38, 1, 4, 39, 7, 5, F], [46, 12, 10, 46, 32, 20, [200, 196, 184]], [46, 14, 12, 46, 30, 18, [60, 90, 120]], [20, 41, 8, 30, 44, 9, [40, 70, 110]], [21, 42, 9, 29, 43, 9, [220, 216, 200]]];
+      if (cond >= 2) b.push([10, 14, 1, 22, 30, 1, null], [1, 20, 8, 1, 34, 16, null]); return bm(48, 45, 24, b, { rust: .8, dirtY: 4 }); }
+    case 'jersey': return bm(32, 13, 10, [[0, 0, 0, 31, 4, 9, CONC], [0, 5, 2, 31, 8, 7, CONC], [0, 9, 3, 31, 12, 6, CONC], [0, 0, 0, 31, 0, 9, mul(CONC, .8)], [0, 10, 3, 31, 10, 3, [200, 170, 60]]], { rust: .3, dirtY: 5 });
+    case 'grail': { const b = [[0, 6, 0, 31, 9, 1, [170, 172, 168]], [0, 7, 0, 31, 7, 0, mul([170, 172, 168], .8)]]; for (const x of [2, 15, 28]) b.push([x, 0, 2, x + 1, 8, 3, [110, 112, 108]]); if (cond >= 3) b.push([12, 6, 0, 19, 9, 1, null], [12, 4, 0, 19, 6, 1, [160, 160, 156]]); return bm(32, 10, 4, b, { rust: 1.2 }); }
+    case 'newsbox': { const C = [[60, 90, 140], [170, 50, 40], [60, 110, 70]][Math.floor(r(1) * 3)]; return bm(10, 17, 9, [[1, 0, 1, 2, 6, 2, DARK], [7, 0, 1, 8, 6, 2, DARK], [0, 7, 0, 9, 16, 8, C], [1, 9, 9, 8, 14, 9, [170, 180, 184], 1], [2, 10, 8, 7, 13, 8, [214, 208, 190]], [0, 16, 0, 9, 16, 8, mul(C, .8)], [1, 15, 9, 8, 15, 9, [230, 226, 214]]], { rust: 1 }); }
+    case 'phone': { const F = [120, 124, 126], b = [[0, 0, 0, 15, 0, 15, CONC], [0, 1, 0, 1, 37, 1, F], [14, 1, 0, 15, 37, 1, F], [0, 1, 14, 1, 37, 15, F], [14, 1, 14, 15, 37, 15, F], [0, 38, 0, 15, 40, 15, F], [1, 36, 15, 14, 37, 15, [220, 216, 200]], [2, 3, 0, 13, 34, 0, [150, 176, 180], 1], [0, 3, 2, 0, 34, 13, [150, 176, 180], 1], [15, 3, 2, 15, 34, 13, [150, 176, 180], 1],
+        [5, 18, 1, 10, 26, 3, [40, 40, 42]], [6, 21, 4, 7, 24, 4, DARK], [7, 12, 2, 7, 18, 2, [30, 30, 32]]]; if (cond >= 2) b.push([2, 10, 0, 9, 24, 0, null], [15, 5, 4, 15, 20, 9, null]); return bm(16, 41, 16, b, { rust: .8 }); }
+    case 'ebox': return bm(12, 18, 8, [[0, 0, 0, 11, 16, 7, [86, 104, 80]], [0, 17, 0, 11, 17, 7, mul([86, 104, 80], .8)], [5, 4, 8, 6, 12, 8, DARK], [2, 13, 8, 4, 15, 8, [210, 180, 50]], [3, 14, 8, 3, 14, 8, DARK]], { rust: 1.3, dirtY: 4 });
+    case 'meter': return bm(5, 22, 5, [[2, 0, 2, 2, 15, 2, DARK], [0, 15, 0, 4, 21, 4, [80, 84, 80]], [1, 17, 4, 3, 19, 4, [150, 176, 180], 1], [1, 21, 1, 3, 21, 3, mul([80, 84, 80], 1.2)]], { rust: 1.4 });
+    case 'bollard': return bm(4, 14, 4, [[0, 0, 0, 3, 13, 3, [200, 170, 50]], [0, 10, 0, 3, 11, 3, DARK]], { rust: .9, dirtY: 3 });
+    default: return extraProp2(type, seed, cond);
+  } }
+
+// ---- asset list batch 4: yards, bathroom, laundry, story scenes ----
+function extraProp2(type, seed, cond) { const r = k => h3(seed, k, 29); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { ...o, cond });
+  const PLW = [206, 204, 196], TERRA = [160, 90, 60], DEADP = [110, 90, 56], GRN = [70, 90, 50];
+  switch (type) {
+    case 'porchchair': return bm(12, 15, 12, [[0, 6, 1, 11, 6, 11, WOOD], [0, 0, 1, 1, 5, 2, DWOOD], [10, 0, 1, 11, 5, 2, DWOOD], [0, 0, 10, 1, 5, 11, DWOOD], [10, 0, 10, 11, 5, 11, DWOOD], [0, 7, 0, 11, 14, 0, WOOD], [1, 8, 0, 10, 13, 0, null], [2, 8, 0, 2, 13, 0, WOOD], [5, 8, 0, 6, 13, 0, WOOD], [9, 8, 0, 9, 13, 0, WOOD], [0, 9, 1, 0, 9, 11, DWOOD], [11, 9, 1, 11, 9, 11, DWOOD]], { rust: .2 });
+    case 'rocker': return bm(12, 18, 16, [[0, 5, 3, 11, 5, 12, WOOD], [0, 0, 0, 0, 0, 15, DWOOD], [11, 0, 0, 11, 0, 15, DWOOD], [0, 1, 1, 0, 1, 1, DWOOD], [11, 1, 1, 11, 1, 1, DWOOD], [0, 1, 14, 0, 1, 14, DWOOD], [11, 1, 14, 11, 1, 14, DWOOD], [0, 1, 4, 0, 4, 4, DWOOD], [11, 1, 4, 11, 4, 4, DWOOD], [0, 1, 11, 0, 4, 11, DWOOD], [11, 1, 11, 11, 4, 11, DWOOD],
+      [0, 6, 3, 11, 17, 3, WOOD], [1, 7, 3, 10, 16, 3, null], [2, 7, 3, 2, 16, 3, WOOD], [5, 7, 3, 6, 16, 3, WOOD], [9, 7, 3, 9, 16, 3, WOOD], [0, 9, 4, 0, 9, 12, DWOOD], [11, 9, 4, 11, 9, 12, DWOOD], [2, 6, 5, 9, 6, 11, [140, 60, 50]]], { rust: .2 });
+    case 'patiotable': { const b = [[0, 11, 0, 17, 11, 17, PLW], [2, 11, 2, 15, 11, 15, mul(PLW, .95)], [8, 0, 8, 9, 10, 9, STEEL], [5, 0, 5, 12, 0, 12, STEEL]]; if (r(1) < .5) b.push([8, 12, 8, 9, 30, 9, STEEL], [2, 30, 2, 15, 31, 15, [[150, 60, 50], [60, 100, 120], [200, 180, 120]][Math.floor(r(2) * 3)]], [0, 29, 0, 17, 29, 17, null]); return bm(18, 32, 18, b, { rust: .6 }); }
+    case 'lawnchair': { const C = r(1) < .6 ? PLW : [60, 100, 70], br = cond >= 3, b = [[0, 6, 1, 9, 6, 9, C], [0, 0, 1, 0, 5, 1, C], [9, 0, 1, 9, 5, 1, C], [0, 0, 9, 0, 5, 9, C], [9, 0, 9, 9, 5, 9, C], [0, 7, 0, 9, 14, 0, C], [0, 9, 1, 0, 9, 9, C], [9, 9, 1, 9, 9, 9, C]]; if (br) b.push([0, 0, 9, 0, 5, 9, null], [9, 0, 9, 9, 3, 9, null], [3, 9, 0, 9, 14, 0, null]); return bm(10, 15, 10, b, { rust: 0, dirtY: 4 }); }
+    case 'grill': { const K = [30, 30, 32], b = [[2, 8, 2, 11, 12, 11, K], [3, 9, 3, 10, 12, 10, null], [3, 12, 3, 10, 12, 10, [90, 90, 88]], [1, 0, 1, 1, 8, 1, STEEL], [12, 0, 1, 12, 8, 1, STEEL], [6, 0, 12, 7, 8, 12, STEEL], [1, 0, 1, 2, 1, 2, DARK], [12, 0, 0, 13, 2, 2, DARK]];
+      if (r(1) < .5) b.push([2, 13, 2, 11, 16, 11, K], [6, 17, 6, 7, 17, 7, STEEL]); else b.push([2, 13, 12, 11, 20, 13, K]); return bm(14, 21, 14, b, { rust: 1.6 }); }
+    case 'planter': { const b = [[0, 0, 0, 23, 6, 7, WOOD], [1, 6, 1, 22, 6, 6, [70, 50, 34]]]; for (let i = 0; i < 6; i++) { const x = 2 + i * 3 + Math.floor(r(i) * 2); b.push([x, 7, 3, x, 9 + Math.floor(r(i + 9) * 4), 3, DEADP]); if (r(i + 20) < .4) b.push([x, 10, 2, x + 1, 10, 4, [140, 110, 60]]); } return bm(24, 14, 8, b, { rust: .3 }); }
+    case 'flowerpot': { const b = [[1, 0, 1, 6, 1, 6, mul(TERRA, .9)], [0, 2, 0, 7, 6, 7, TERRA], [1, 3, 1, 6, 6, 6, null], [1, 4, 1, 6, 4, 6, [70, 50, 34]]]; if (r(1) < .7) b.push([3, 5, 3, 3, 9, 3, DEADP], [4, 5, 4, 4, 8, 4, DEADP], [2, 8, 3, 3, 8, 3, DEADP], [4, 9, 4, 5, 9, 4, [150, 120, 70]]); else b.push([1, 4, 1, 6, 4, 6, null], [0, 0, 0, 7, 6, 7, null], [0, 0, 0, 7, 1, 3, TERRA], [2, 0, 4, 6, 0, 7, TERRA]); return bm(8, 10, 8, b, { rust: .2 }); }
+    case 'rainbarrel': { const C = r(1) < .5 ? [50, 80, 130] : [60, 70, 60]; return bm(12, 16, 12, [[1, 0, 2, 10, 15, 9, C], [2, 0, 1, 9, 15, 10, C], [1, 4, 1, 10, 4, 10, mul(C, .8)], [1, 11, 1, 10, 11, 10, mul(C, .8)], [3, 15, 3, 8, 15, 8, [40, 40, 42]], [5, 2, 11, 6, 3, 11, STEEL]], { rust: .3, dirtY: 4 }); }
+    case 'recycle': { const C = [50, 80, 140]; return bm(10, 17, 12, [[0, 1, 0, 9, 14, 10, C], [0, 15, 0, 9, 15, 11, mul(C, .85)], [1, 0, 0, 2, 1, 2, DARK], [7, 0, 0, 8, 1, 2, DARK], [3, 8, 11, 6, 10, 11, [220, 216, 200]]], { rust: 0, dirtY: 4 }); }
+    case 'doghouse': { const b = [[0, 0, 0, 17, 11, 19, WOOD], [1, 1, 1, 16, 10, 18, null], [0, 0, 0, 17, 0, 19, DWOOD], [6, 1, 19, 11, 8, 19, null]]; for (let i = 0; i < 6; i++) b.push([-1 + i, 12 + i, -1, 18 - i, 12 + i, 20, [120, 44, 36]]); b.push([0, 9, 20, 17, 9, 20, DWOOD], [7, 10, 20, 10, 11, 20, [200, 190, 160]]); return boxModel(19, 18, 22, b.map(q => q.map((v, i) => i < 6 && i !== 1 && i !== 4 ? Math.max(0, v + (i === 0 || i === 3 ? 0 : 0)) : v)), seed, { cond, rust: .3 }); }
+    case 'dogbowl': return bm(6, 2, 6, [[0, 0, 0, 5, 1, 5, [170, 50, 40]], [1, 1, 1, 4, 1, 4, null], [8, 0, 1, 8, 0, 1, null]], { rust: .2 });
+    case 'swing': { const S2 = [120, 124, 120], br = cond >= 3, b = [[0, 0, 0, 1, 36, 1, S2], [0, 0, 22, 1, 36, 23, S2], [46, 0, 0, 47, 36, 1, S2], [46, 0, 22, 47, 36, 23, S2], [0, 36, 11, 47, 37, 12, S2]];
+      for (let i = 0; i < 18; i++) { b.push([0, i * 2, Math.round(i * .6), 1, i * 2 + 1, Math.round(i * .6), S2], [0, i * 2, 23 - Math.round(i * .6), 1, i * 2 + 1, 23 - Math.round(i * .6), S2], [46, i * 2, Math.round(i * .6), 47, i * 2 + 1, Math.round(i * .6), S2], [46, i * 2, 23 - Math.round(i * .6), 47, i * 2 + 1, 23 - Math.round(i * .6), S2]); }
+      b.push([0, 0, 1, 1, 34, 21, null], [46, 0, 1, 47, 34, 21, null], [0, 36, 0, 1, 37, 23, S2], [46, 36, 0, 47, 37, 23, S2]);
+      for (const x of [12, 30]) { b.push([x, 8, 11, x, 35, 11, DARK], [x + 6, 8, 11, x + 6, 35, 11, DARK], [x, 7, 10, x + 6, 7, 13, [170, 50, 40]]); } if (br) b.push([30, 8, 11, 30, 35, 11, null], [30, 7, 10, 36, 7, 13, null], [34, 1, 12, 37, 1, 15, [170, 50, 40]], [36, 2, 11, 36, 35, 11, DARK]);
+      return bm(48, 38, 24, b, { rust: 1.4 }); }
+    case 'slide': { const C = [200, 160, 40], b = [[0, 0, 0, 1, 26, 1, STEEL], [8, 0, 0, 9, 26, 1, STEEL], [0, 0, 8, 1, 26, 9, STEEL], [8, 0, 8, 9, 26, 9, STEEL], [0, 20, 0, 9, 20, 9, [120, 90, 60]]];
+      for (let y = 3; y < 20; y += 4) b.push([1, y, 9, 8, y, 9, STEEL]); for (let i = 0; i < 20; i++) b.push([2, 20 - i, 10 + i, 7, 20 - i, 10 + i, C], [1, 21 - i, 10 + i, 1, 21 - i, 10 + i, C], [8, 21 - i, 10 + i, 8, 21 - i, 10 + i, C]); b.push([1, 21, 0, 1, 24, 9, STEEL], [8, 21, 0, 8, 24, 9, STEEL]);
+      return bm(10, 27, 31, b, { rust: 1 }); }
+    case 'tramp': { const b = [], R = 23; for (let x = 0; x < 48; x++) for (let z = 0; z < 48; z++) { const d = Math.hypot(x - 23.5, z - 23.5); if (d < R - 2) b.push([x, 10, z, x, 10, z, cond >= 3 && h3(x >> 2, z >> 2, seed) < .3 ? null : [30, 30, 34]]); else if (d < R) b.push([x, 10, z, x, 10, z, [60, 100, 160]]); }
+      for (const [x, z] of [[6, 6], [41, 6], [6, 41], [41, 41]]) b.push([x, 0, z, x, 9, z, STEEL]); return bm(48, 11, 48, b, { rust: .8 }); }
+    case 'clothesline': { const b = [[0, 0, 0, 0, 26, 0, STEEL], [63, 0, 0, 63, 26, 0, STEEL], [0, 26, -3, 0, 26, 3, STEEL], [63, 26, -3, 63, 26, 3, STEEL], [0, 26, -2, 63, 26, -2, [200, 196, 186]], [0, 26, 2, 63, 26, 2, [200, 196, 186]]];
+      const CL = [[200, 196, 186], [120, 60, 50], [60, 80, 110], [190, 170, 110], [80, 90, 60]]; let x = 4; for (let i = 0; i < 7; i++) { const w = 4 + Math.floor(r(i) * 6), h = 6 + Math.floor(r(i + 9) * 8), z = i % 2 ? 2 : -2; if (r(i + 30) < .25) { x += w; continue; } b.push([x, 26 - h, z, x + w, 25, z, CL[i % 5]]); x += w + 2; if (x > 58) break; }
+      return boxModel(64, 27, 8, b.map(q => [q[0], q[1], q[2] + 4, q[3], q[4], q[5] + 4, q[6]]), seed, { cond, rust: .8 }); }
+    case 'firewood': { const b = []; for (let y = 0; y < 4; y++) for (let z = 0; z < 2; z++) for (let x = 0; x < 9; x++) { const xx = x * 3 + (y % 2), yy = y * 3; b.push([xx, yy, z * 8, xx + 2, yy + 2, z * 8 + 7, (x + y) % 3 ? [110, 80, 50] : [140, 104, 66]], [xx + 1, yy + 1, z * 8 + 7, xx + 1, yy + 1, z * 8 + 7, [190, 160, 110]]); } return bm(28, 12, 16, b, { rust: 0 }); }
+    case 'stump': { const b = [[1, 0, 2, 10, 6, 9, [100, 74, 48]], [2, 0, 1, 9, 6, 10, [100, 74, 48]], [2, 7, 2, 9, 7, 9, [180, 150, 100]], [4, 7, 4, 7, 7, 7, [150, 120, 80]]]; if (r(1) < .6) b.push([5, 8, 5, 5, 16, 5, [120, 86, 54]], [3, 7, 4, 7, 9, 6, STEEL]); return bm(12, 17, 12, b, { rust: .3 }); }
+    case 'propane': return bm(20, 13, 10, [[2, 3, 1, 17, 11, 8, PLW], [0, 4, 2, 1, 10, 7, PLW], [18, 4, 2, 19, 10, 7, PLW], [3, 0, 2, 4, 3, 7, STEEL], [15, 0, 2, 16, 3, 7, STEEL], [9, 12, 4, 10, 12, 5, [150, 150, 146]], [8, 11, 3, 11, 11, 6, [190, 160, 60]]], { rust: .8 });
+    case 'birdbath': return bm(10, 12, 10, [[4, 0, 4, 5, 8, 5, CONC], [2, 0, 2, 7, 1, 7, CONC], [0, 9, 0, 9, 11, 9, CONC], [1, 10, 1, 8, 11, 8, null], [1, 10, 1, 8, 10, 8, [80, 90, 70]]], { rust: 0, dirtY: 6 });
+    case 'gnome': return bm(6, 12, 6, [[1, 0, 1, 4, 5, 4, [60, 90, 130]], [1, 6, 1, 4, 8, 4, [220, 180, 150]], [1, 6, 4, 4, 7, 4, [230, 230, 224]], [2, 9, 2, 3, 11, 3, [170, 40, 34]], [1, 9, 1, 4, 9, 4, [170, 40, 34]]], { rust: 0, dirtY: 3 });
+    case 'picket': { const b = [[0, 4, 0, 15, 4, 0, PLW], [0, 9, 0, 15, 9, 0, PLW]]; for (let x = 0; x < 16; x += 3) { if (cond >= 3 && h3(x, seed, 2) < .4) { b.push([x, 0, 1, x + 1, 1, 9, PLW]); continue; } b.push([x, 0, 1, x + 1, 12, 1, PLW], [x, 13, 1, x, 13, 1, PLW]); } return bm(16, 14, 2, b, { rust: 0, dirtY: 4 }); }
+    case 'medcab': { const open = r(1) < .45, b = [[0, 0, 0, 9, 11, 2, [200, 198, 190]], [1, 1, 3, 8, 10, 3, [130, 150, 154], 1]]; if (open) b.push([1, 1, 3, 8, 10, 3, null], [1, 1, 1, 8, 10, 2, null], [1, 5, 1, 8, 5, 2, [200, 198, 190]], [2, 1, 1, 2, 3, 1, [200, 120, 60]], [5, 6, 1, 5, 8, 1, [200, 200, 204]], [7, 1, 1, 7, 2, 1, [70, 120, 160]], [-1, 1, 3, -1, 10, 9, [130, 150, 154], 1]); return boxModel(10, 12, 10, b.map(q => q[0] < 0 ? [0, q[1], q[2], 0, q[4], q[5], q[6], q[7]] : q), seed, { cond, rust: .2 }); }
+    case 'bclutter': { const b = [[0, 0, 0, 1, 3, 1, [200, 200, 204]], [0, 4, 0, 0, 5, 0, [70, 130, 170]], [1, 4, 1, 1, 5, 1, [200, 80, 60]], [3, 0, 0, 4, 4, 1, [70, 120, 160]], [3, 5, 0, 3, 5, 0, PLW], [6, 0, 0, 7, 3, 1, [230, 200, 120]], [6, 0, 3, 8, 1, 4, [230, 226, 210]]]; if (r(1) < .5) b.push([9, 0, 1, 10, 2, 2, [150, 130, 110]]); return bm(11, 6, 5, b, { rust: 0 }); }
+    case 'towelrack': return bm(12, 10, 3, [[0, 8, 0, 0, 9, 2, STEEL], [11, 8, 0, 11, 9, 2, STEEL], [0, 9, 2, 11, 9, 2, STEEL], [2, 1, 2, 9, 9, 2, [[150, 170, 180], [200, 160, 150], [210, 206, 190]][Math.floor(r(1) * 3)]]], { rust: .4 });
+    case 'tp': return bm(6, 4, 4, [[0, 2, 0, 5, 2, 0, STEEL], [1, 0, 1, 4, 3, 3, r(1) < .6 ? [230, 226, 214] : [150, 120, 80]]], { rust: .3 });
+    case 'ironing': return bm(28, 14, 8, [[0, 12, 0, 27, 12, 7, [190, 200, 210]], [0, 12, 2, 1, 12, 5, [190, 200, 210]], [5, 0, 1, 6, 11, 2, STEEL], [20, 0, 5, 21, 11, 6, STEEL], [12, 5, 3, 14, 6, 4, STEEL], [22, 13, 2, 26, 14, 5, [120, 160, 190]]], { rust: .5 });
+    case 'mopbucket': return bm(10, 26, 10, [[0, 0, 0, 9, 6, 9, [220, 190, 40]], [1, 1, 1, 8, 6, 8, null], [1, 2, 1, 8, 2, 8, [90, 100, 90]], [4, 3, 4, 5, 25, 5, [150, 120, 80]], [2, 3, 2, 7, 5, 7, [200, 196, 186]]], { rust: 0 });
+    case 'broom': return bm(6, 24, 4, [[2, 6, 1, 3, 23, 2, [150, 120, 80]], [0, 0, 0, 5, 5, 3, [190, 160, 90]], [0, 5, 0, 5, 5, 3, [170, 40, 34]]], { rust: 0 });
+    case 'sleeparea': { const b = [[0, 0, 0, 29, 2, 15, [160, 150, 120]], [1, 3, 1, 28, 3, 14, [80, 90, 70]], [2, 3, 1, 8, 5, 6, [200, 196, 186]], [10, 3, 4, 26, 4, 14, [120, 60, 50]], [31, 0, 2, 32, 3, 3, [230, 226, 210]], [31, 4, 2, 31, 4, 2, [255, 200, 120], 2], [34, 0, 8, 35, 2, 9, STEEL], [33, 0, 11, 34, 2, 12, [180, 60, 40]],
+        [36, 0, 0, 42, 7, 5, [84, 92, 58]], [37, 2, 6, 41, 5, 6, [70, 78, 50]], [31, 0, 14, 39, 0, 20, [220, 214, 190]], [32, 1, 15, 37, 1, 15, [60, 50, 40]], [26, 0, 17, 29, 3, 19, [60, 110, 70], 1]]; return bm(44, 8, 22, b, { rust: .2 }); }
+    case 'memorial': { const b = [[4, 0, 0, 11, 10, 1, [80, 60, 40]], [5, 1, 1, 10, 9, 1, [150, 140, 120]], [6, 3, 1, 9, 7, 1, [110, 100, 90]], [0, 0, 4, 1, 3, 5, [230, 226, 210]], [0, 4, 4, 0, 4, 4, [255, 200, 120], 2], [14, 0, 5, 15, 2, 6, [230, 226, 210]], [14, 3, 5, 14, 3, 5, [255, 200, 120], 2], [3, 0, 8, 12, 1, 11, [60, 90, 50]]];
+      for (let i = 0; i < 5; i++) b.push([4 + i * 2, 1, 8 + (i % 2) * 2, 4 + i * 2, 1, 8 + (i % 2) * 2, [[200, 60, 60], [220, 200, 80], [230, 230, 230], [170, 90, 160], [200, 60, 60]][i]]); return bm(16, 11, 12, b, { rust: 0 }); }
+    case 'cake': return bm(10, 8, 10, [[0, 0, 0, 9, 0, 9, PLW], [1, 1, 1, 8, 4, 8, [230, 210, 200]], [1, 4, 1, 8, 4, 8, [200, 120, 150]], [6, 1, 1, 8, 4, 3, null], [3, 5, 3, 3, 6, 3, [100, 160, 220]], [5, 5, 4, 5, 6, 4, [230, 200, 80]], [4, 5, 6, 4, 6, 6, [200, 80, 90]], [2, 2, 4, 3, 3, 5, [80, 110, 50]], [5, 5, 3, 5, 5, 3, [120, 140, 80]]], { rust: 0 });
+    case 'presents': { const b = []; const C = [[170, 50, 60], [60, 100, 160], [90, 150, 80], [210, 180, 70]]; for (let i = 0; i < 3; i++) { const x = i * 6, h = 3 + i * 2 % 5, c = C[(i + Math.floor(r(1) * 4)) % 4]; b.push([x, 0, i % 2 * 3, x + 4, h, i % 2 * 3 + 4, c], [x + 2, 0, i % 2 * 3, x + 2, h + 1, i % 2 * 3 + 4, [240, 230, 200]], [x, h, i % 2 * 3 + 2, x + 4, h, i % 2 * 3 + 2, [240, 230, 200]]); } return bm(18, 8, 8, b, { rust: 0 }); }
+    case 'schoolbag': { const C = [[170, 50, 60], [60, 100, 160], [200, 150, 60], [120, 70, 150]][Math.floor(r(1) * 4)]; return bm(8, 10, 5, [[0, 0, 0, 7, 9, 3, C], [1, 1, 4, 6, 5, 4, mul(C, .8)], [2, 3, 5, 5, 4, 5, [230, 226, 210]], [1, 9, 1, 6, 9, 2, mul(C, .7)], [3, 6, 4, 4, 6, 4, [200, 200, 200]]], { rust: 0 }); }
+    case 'toycar': return bm(6, 3, 4, [[0, 1, 0, 5, 1, 3, [190, 40, 34]], [1, 2, 0, 4, 2, 3, [80, 120, 160], 1], [0, 0, 0, 0, 0, 0, DARK], [5, 0, 0, 5, 0, 0, DARK], [0, 0, 3, 0, 0, 3, DARK], [5, 0, 3, 5, 0, 3, DARK]], { rust: .3 });
+    case 'eradio': return bm(10, 7, 4, [[0, 0, 0, 9, 5, 3, [190, 90, 40]], [1, 1, 4, 5, 4, 4, DARK], [7, 2, 4, 8, 3, 4, [210, 200, 170]], [8, 6, 1, 8, 6, 1, STEEL], [8, 6, 1, 8, 6, 1, STEEL], [1, 6, 1, 1, 6, 1, DARK], [2, 6, 1, 7, 6, 1, DARK]], { rust: .5 });
+  } }
+
+// ---- asset list batch 4: more vehicles (box-built at 10 cm voxels, front = +z, same 1.5x world scale as cars) ----
+function vbox(nx, ny, nz, boxes, wheels, seed, W) { const S = .1; return voxMesh(nx, ny, nz, S, (x, y, z) => {
+    for (const [wz, wr, wy, x0, x1] of wheels) if (x >= x0 && x <= x1) { const d = ((y - wy) ** 2 + (z - wz) ** 2) / (wr * wr); if (d <= 1) { if (W.burnt && d > .45) return null; const rim = x === x0 || x === x1; return d < .3 ? (rim ? [150, 146, 138] : [40, 38, 36]) : d < .45 && rim ? [104, 100, 94] : [30, 28, 27]; } }
+    let hit = null; for (const b of boxes) if (x >= b[0] && x <= b[3] && y >= b[1] && y <= b[4] && z >= b[2] && z <= b[5]) hit = b; if (!hit || !hit[6]) return null;
+    if (hit[7]) { if (W.burnt) return null; if (hit[7] === 1 && h3(x >> 1, y >> 1, z >> 1, seed + 9) < W.broken) return null; return [...hit[6], hit[7]]; }
+    if (W.burnt) { const n = vn3(x * .3, y * .3, z * .3, seed + 3); return n > .58 ? mul(RUST[Math.floor(h3(x, y, z) * 3)], .8) : mix([34, 30, 28], [92, 86, 80], h3(x, y, z, 4) < .2 ? 1 : n * .4); }
+    return weather(hit[6], x, y, z, seed, W); }, nx * S / 2, 0, nz * S / 2); }
+export function vehModel(kind, seed) { const r = k => h3(seed, k, 31); const GL = [70, 84, 90], DK = [36, 34, 32], BMP = [92, 90, 84], HL = [224, 214, 172], TL = [150, 32, 26];
+  const W = { rust: .4 + r(1) * .5, dirtY: 6, fade: .18, lowRust: 6, broken: [0, .15, .35, .6][Math.floor(r(2) * 4)], burnt: false };
+  let m, sc = CAR_SCALE; const g = new THREE.Group();
+  if (kind === 'van' || kind === 'ambulance') { const amb = kind === 'ambulance', P = amb ? [222, 220, 212] : [[206, 202, 192], [120, 130, 140], [150, 110, 70]][Math.floor(r(3) * 3)], NZ = 50;
+    const b = [[1, 2, 2, 18, amb ? 21 : 19, amb ? 33 : 40, P], [1, 2, amb ? 34 : 41, 18, 11, 47, P], [2, 12, amb ? 34 : 41, 17, 18, amb ? 38 : 41, P], [2, 12, amb ? 39 : 41, 17, 17, 41, GL, 1],
+      [1, 12, amb ? 35 : 34, 1, 17, amb ? 38 : 39, GL, 1], [18, 12, amb ? 35 : 34, 18, 17, amb ? 38 : 39, GL, 1], [1, 3, 1, 18, 4, 1, BMP], [1, 3, 48, 18, 4, 48, BMP], [2, 8, 47, 4, 9, 47, HL, 2], [15, 8, 47, 17, 9, 47, HL, 2], [7, 4, 47, 12, 7, 47, DK],
+      [2, 9, 2, 3, 12, 2, TL, 2], [16, 9, 2, 17, 12, 2, TL, 2], [9, 3, 2, 10, amb ? 20 : 18, 2, mul(P, .7)], [1, 3, 22, 1, amb ? 18 : 16, 22, mul(P, .7)], [18, 3, 22, 18, amb ? 18 : 16, 22, mul(P, .7)]];
+    if (amb) { const R = [170, 36, 30]; b.push([1, 10, 2, 1, 11, 47, R], [18, 10, 2, 18, 11, 47, R], [1, 13, 15, 1, 19, 17, R], [1, 15, 13, 1, 17, 19, R], [18, 13, 15, 18, 19, 17, R], [18, 15, 13, 18, 17, 19, R], [4, 19, 35, 15, 19, 37, [60, 60, 64]], [5, 20, 35, 8, 20, 37, [200, 40, 30], 2], [11, 20, 35, 14, 20, 37, [40, 70, 200], 2], [2, 9, 2, 17, 9, 2, R]); }
+    else if (r(4) < .5) b.push([1, 9, 4, 1, 14, 30, [170, 60, 40]], [18, 9, 4, 18, 14, 30, [170, 60, 40]]);
+    m = vbox(20, 23, NZ, b, [[11, 3.3, 3.4, 0, 2], [11, 3.3, 3.4, 17, 19], [39, 3.3, 3.4, 0, 2], [39, 3.3, 3.4, 17, 19]], seed, W); g.userData.lightBarY = 2.2; }
+  else if (kind === 'suv') { const P = [[40, 44, 48], [120, 30, 28], [180, 178, 170], [60, 80, 60]][Math.floor(r(3) * 4)], b = [[1, 3, 2, 18, 10, 46, P], [2, 11, 6, 17, 17, 36, P], [2, 12, 7, 17, 16, 35, GL, 1], [1, 12, 8, 1, 16, 34, GL, 1], [18, 12, 8, 18, 16, 34, GL, 1], [1, 11, 21, 1, 17, 22, P], [18, 11, 21, 18, 17, 22, P], [1, 11, 28, 1, 17, 29, P], [18, 11, 28, 18, 17, 29, P],
+      [2, 17, 8, 17, 17, 34, P], [3, 18, 10, 4, 18, 32, DK], [15, 18, 10, 16, 18, 32, DK], [1, 3, 1, 18, 5, 1, BMP], [1, 3, 47, 18, 5, 47, BMP], [2, 8, 46, 4, 9, 46, HL, 2], [15, 8, 46, 17, 9, 46, HL, 2], [6, 5, 46, 13, 8, 46, DK], [2, 8, 2, 3, 10, 2, TL, 2], [16, 8, 2, 17, 10, 2, TL, 2], [7, 6, 1, 12, 9, 1, [140, 140, 136]], [1, 3, 2, 18, 4, 46, DK]];
+    m = vbox(20, 19, 48, b, [[11, 3.8, 3.9, 0, 2], [11, 3.8, 3.9, 17, 19], [37, 3.8, 3.9, 0, 2], [37, 3.8, 3.9, 17, 19]], seed, W); }
+  else if (kind === 'bus') { const Y = [214, 160, 40], NZ = 82, b = [[1, 3, 2, 18, 21, 79, Y], [1, 9, 2, 18, 9, 79, DK], [1, 3, 1, 18, 5, 1, DK], [1, 3, 80, 18, 5, 80, DK], [2, 13, 79, 17, 19, 79, GL, 1], [2, 8, 79, 4, 9, 79, HL, 2], [15, 8, 79, 17, 9, 79, HL, 2], [2, 13, 2, 17, 19, 2, GL, 1], [3, 22, 4, 16, 22, 76, mul(Y, .92)]];
+    for (let z = 8; z < 72; z += 6) b.push([1, 13, z, 1, 18, z + 4, GL, 1], [18, 13, z, 18, 18, z + 4, GL, 1]); b.push([18, 4, 72, 18, 19, 77, [60, 60, 60]], [18, 5, 73, 18, 18, 76, GL, 1], [0, 13, 68, 0, 17, 70, [170, 36, 30]], [1, 6, 10, 1, 7, 70, [30, 30, 30]], [18, 6, 10, 18, 7, 70, [30, 30, 30]]);
+    m = vbox(20, 23, NZ, b, [[14, 4, 4, 0, 2], [14, 4, 4, 17, 19], [64, 4, 4, 0, 2], [64, 4, 4, 17, 19]], seed, W); sc = 1.35; }
+  else if (kind === 'moto') { const P = [[30, 30, 32], [150, 30, 26], [40, 60, 110]][Math.floor(r(3) * 3)], b = [[2, 4, 4, 3, 6, 15, P], [2, 6, 6, 3, 7, 11, [20, 20, 20]], [1, 6, 11, 4, 8, 13, P], [2, 9, 15, 3, 11, 15, CHR()], [0, 11, 15, 5, 11, 15, DK], [2, 3, 7, 3, 5, 10, [120, 120, 118]], [2, 3, 3, 3, 4, 7, [150, 150, 146]], [2, 4, 15, 3, 9, 15, [150, 150, 146]], [2, 9, 16, 3, 10, 16, HL, 2]];
+    m = vbox(6, 13, 20, b, [[3, 2.8, 2.9, 2, 3], [16, 2.8, 2.9, 2, 3]], seed, W); sc = 1.25; }
+  else if (kind === 'bike') { const P = [[40, 90, 150], [160, 40, 30], [60, 60, 64]][Math.floor(r(3) * 3)], b = [[2, 4, 4, 2, 4, 13, P], [2, 5, 7, 2, 9, 7, P], [2, 9, 6, 2, 9, 13, P], [2, 4, 13, 2, 11, 13, P], [1, 10, 6, 3, 10, 8, DK], [0, 12, 13, 4, 12, 13, DK], [2, 4, 3, 2, 8, 4, P]];
+    m = vbox(5, 13, 18, b, [[3, 3, 3.1, 2, 2], [15, 3, 3.1, 2, 2]], seed, { ...W, rust: 1.2 }); sc = 1.15; }
+  else if (kind === 'cardoor' || kind === 'hood' || kind === 'bumper') { const P = [[150, 40, 34], [60, 80, 110], [180, 176, 166], [110, 120, 70]][Math.floor(r(3) * 4)];
+    const b = kind === 'cardoor' ? [[0, 0, 0, 9, 0, 11, P], [1, 1, 1, 8, 1, 10, mul(P, .9)], [1, 1, 6, 8, 1, 10, GL, 1], [4, 1, 3, 5, 1, 3, [150, 146, 136]]] : kind === 'hood' ? [[0, 0, 0, 17, 0, 12, P], [1, 1, 1, 16, 1, 11, mul(P, .92)]] : [[0, 0, 0, 17, 1, 1, BMP], [0, 0, 2, 1, 1, 2, BMP], [16, 0, 2, 17, 1, 2, BMP]];
+    m = vbox(18, 2, 13, b, [], seed, { ...W, rust: 1.2 }); sc = 1.4; }
+  g.add(m); const outer = new THREE.Group(); outer.add(g); outer.scale.setScalar(sc); outer.userData.lightBarY = (kind === 'ambulance' ? 2.15 : 0); return outer; }
+const CHR = () => [176, 178, 176];

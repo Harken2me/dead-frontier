@@ -1,0 +1,456 @@
+// Block world: 1 m blocks, Riverside generation, chunk meshing with per-vertex ambient occlusion.
+import * as THREE from 'three';
+export const W = 96, H = 40, D = 160, GY = 10, CS = 16;
+// ---- block types ----
+export const B = {}; export const DEF = [];
+function def(name, o) { const id = DEF.length; B[name] = id; DEF.push({ name, solid: true, opaque: true, cutout: false, plant: false, hard: 1, emit: 0, ...o }); }
+def('air', { solid: false, opaque: false, hard: 0 });
+def('bedrock', { all: 'bedrock', hard: 999 });
+def('stone', { all: 'stone', hard: 3 });
+def('dirt', { all: 'dirt', hard: .6 });
+def('grass', { top: 'grass*', side: 'grassSide', bottom: 'dirt', hard: .7, label: 'Grass block' });
+def('dead', { top: 'dead*', side: 'deadSide', bottom: 'dirt', hard: .7, label: 'Dry grass block' });
+def('asphalt', { top: 'asphalt*', side: 'asphaltSide', bottom: 'gravel', hard: 2.2 });
+def('sidewalk', { top: 'sidewalk', side: 'concrete', bottom: 'concrete', hard: 2 });
+def('brick', { all: 'brick', hard: 2.5 });
+def('brickBrown', { all: 'brickBrown', hard: 2.5, label: 'Brown brick' });
+def('planks', { all: 'planks', hard: 1.2 });
+def('boards', { all: 'boards', hard: 1, label: 'Boarded window' });
+def('log', { top: 'logTop', side: 'logSide', bottom: 'logTop', hard: 1.6 });
+def('leaves', { all: 'leaves', opaque: false, cutout: true, hard: .25 });
+def('glass', { all: 'glass', opaque: false, cutout: true, hard: .3, label: 'Broken window' });
+def('window', { all: 'window', hard: .4, label: 'Dark window' });
+def('windowLit', { all: 'windowLit', hard: .4, emit: 1.6, label: 'Lit window' });
+def('roof', { all: 'roof', hard: 1.4, label: 'Roofing' });
+def('concrete', { all: 'concrete', hard: 3 });
+def('siding', { all: 'siding', hard: 1.2, label: 'White siding' });
+def('sidingBlue', { all: 'sidingBlue', hard: 1.2, label: 'Blue siding' });
+def('trim', { all: 'trim', hard: 1.2, label: 'Red trim' });
+def('rust', { all: 'rust', hard: 2.5, label: 'Rusted metal' });
+def('crate', { all: 'crate', hard: 1, label: 'Supply crate' });
+def('gravel', { all: 'gravel', hard: .6 });
+def('hazard', { all: 'hazard', hard: 3, label: 'Barrier' });
+def('tile', { top: 'tile', side: 'concrete', bottom: 'concrete', hard: 2, label: 'Floor tile' });
+def('carpet', { top: 'carpet', side: 'concrete', bottom: 'concrete', hard: 1.5, label: 'Carpet floor' });
+def('shelf', { side: 'shelf', top: 'planks', bottom: 'planks', hard: 1, label: 'Store shelf' });
+def('counter', { side: 'counter', top: 'concrete', bottom: 'concrete', hard: 2 });
+def('door', { all: 'door', hard: 1.2 });
+def('doorC', { all: 'door', opaque: false, hidden: true, hard: 1.4, label: 'Door' });
+def('doorO', { all: 'door', opaque: false, solid: false, hidden: true, hard: 1.4, label: 'Open door' });
+def('bed', { all: 'planks', opaque: false, hidden: true, hard: 1.2, label: 'Bed' });
+def('furn', { all: 'planks', opaque: false, hidden: true, hard: 1.2, label: 'Furniture' });
+def('plant', { solid: false, opaque: false, cutout: true, plant: true, hard: 0, label: 'Grass' });
+def('collide', { opaque: false, hidden: true, hard: 999 }); // invisible collider for cars and props
+def('wallpaper', { all: 'wallpaper', side: 'wallpaper', top: 'plaster', bottom: 'plaster', hard: 1.2, label: 'Interior wall' });
+def('plaster', { all: 'plaster', hard: 1.2, label: 'Plaster wall' });
+def('bars', { all: 'bars', opaque: false, cutout: true, hard: 4, label: 'Cell bars' });
+const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
+for (const n of ['wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
+
+// ---- storage ----
+export const vox = new Uint8Array(W * H * D);
+const ix = (x, y, z) => (y * D + z) * W + x;
+export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
+export const get = (x, y, z) => inb(x, y, z) ? vox[ix(x, y, z)] : (y < 0 ? B.bedrock : 0);
+export const set = (x, y, z, v) => { if (inb(x, y, z)) vox[ix(x, y, z)] = v; };
+export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
+// per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
+export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);
+export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
+export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];
+// surfaces items can rest on, per furniture model: heights above the floor (m), half width (local x) and half depth (local z)
+export const SURF = { table: { h: [.8125], w: .42, d: .42 }, cabinet: { h: [1], w: .45, d: .42 }, sink: { h: [1], w: .45, d: .42 }, stove: { h: [.94], w: .42, d: .34 }, washer: { h: [1], w: .44, d: .4 }, dryer: { h: [1], w: .44, d: .4 },
+  dishwasher: { h: [1], w: .45, d: .42 }, dresser: { h: [1], w: .45, d: .33 }, nightstand: { h: [.5625], w: .26, d: .26 }, coffeetable: { h: [.4375], w: .4, d: .27 }, desk: { h: [.8125], w: .45, d: .4 }, workbench: { h: [1], w: .95, d: .4 },
+  freezer: { h: [.875], w: .95, d: .42 }, chest: { h: [.75], w: .45, d: .36 }, mcrate: { h: [.75], w: .45, d: .4 }, crate2: { h: [.75], w: .45, d: .4 }, tote: { h: [.5625], w: .42, d: .33 }, safe: { h: [.9375], w: .4, d: .36 },
+  shelfunit: { h: [.0625, .625, 1.25, 1.875], w: .42, d: .2 }, bookshelf: { h: [1.9375], w: .45, d: .22 }, filing: { h: [1.375], w: .4, d: .38 } };
+// real items set out in homes and shops (pick-up-able, same models as the inventory)
+const SHOW = { cabinet: ['beans', 'soda', 'water', 'beans', 'cloth'], sink: ['water', 'cloth'], table: ['beans', 'water', 'bandage', 'soda', 'cloth', 'medkit', 'knife'], coffeetable: ['soda', 'water', 'shades', 'glasses', 'cloth'],
+  nightstand: ['bandage', 'glasses', 'water', 'r357'], dresser: ['cap', 'beanie', 'tee', 'flannel', 'bandana', 'scarf', 'glasses', 'sweater'], desk: ['ammo', 'r357', 'water', 'soda', 'knife'],
+  workbench: ['hatchet', 'crowbar', 'scrap', 'paint', 'wgloves', 'knife', 'toolbelt', 'scrap'], shelfunit: ['beans', 'water', 'soda', 'paint', 'scrap', 'cloth', 'fuel', 'bandage', 'medkit', 'beans', 'ammo'],
+  mcrate: ['r556', 'ammo', 'helmet', 'medkit'], crate2: ['scrap', 'cloth', 'paint'], dryer: ['cloth', 'tee'], washer: ['cloth'], chest: ['cloth', 'scarf'] };
+function placeDisplays() { furniture.forEach((f, i) => { const S = SURF[f.type], pool = SHOW[f.type]; if (!S || !pool || f.tilt) return; const tries = f.type === 'shelfunit' ? 4 : f.type === 'workbench' ? 3 : 1;
+  for (let t = 0; t < tries; t++) { if (hash(i, t, 91) > (f.type === 'shelfunit' ? .7 : .55)) continue; const lv = f.type === 'shelfunit' ? S.h[Math.floor(hash(i, t, 92) * 3)] : S.h[0];
+    const lx = (hash(i, t, 93) - .5) * 1.4 * S.w, lz = (hash(i, t, 94) - .5) * 1.2 * S.d, c = Math.cos(f.ry), s = Math.sin(f.ry), x = f.x + lx * c + lz * s, z = f.z - lx * s + lz * c, y = f.y + lv;
+    if (decor.some(d => Math.hypot(d.x - x, d.z - z) < .24 && Math.abs(d.y - y) < .8) || witems.some(w => Math.hypot(w.x - x, w.z - z) < .22 && Math.abs(w.y - y) < .2)) continue;
+    const k = pool[Math.floor(hash(i, t, 95) * pool.length)]; witems.push({ k, n: k === 'ammo' ? 6 : k === 'r357' ? 4 : k === 'r556' ? 10 : 1, x, y, z, ry: f.ry + (hash(i, t, 96) - .5) * 1.2 }); } }); }
+
+// ---- deterministic noise ----
+export const hash = (x, z, s = 0) => { let h = (x * 374761393 + z * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+const vn = (x, z) => { const xi = Math.floor(x), zi = Math.floor(z), fx = x - xi, fz = z - zi, sx = fx * fx * (3 - 2 * fx), sz = fz * fz * (3 - 2 * fz);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1); return (a + (b - a) * sx) * (1 - sz) + (c + (d - c) * sx) * sz; };
+
+// ---- Riverside ----
+const fill = (x0, y0, z0, x1, y1, z1, id) => { for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) set(x, y, z, id); };
+const CX = 48, R0 = 43, R1 = 53, HOUSES = [[29, 86, 0], [29, 102, 0], [59, 86, 0], [59, 104, 0]];
+export const isRoad = (x, z) => (x >= R0 && x <= R1) || (z >= 74 && z <= 80);
+function building(x0, z0, x1, z1, h, wall, o = {}) {
+  const y0 = GY + 1, y1 = GY + h;
+  fill(x0, GY, z0, x1, GY, z1, o.floor || B.tile);
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    const edge = x === x0 || x === x1 || z === z0 || z === z1; set(x, y, z, edge ? wall : 0); }
+  fill(x0, y1 + 1, z0, x1, y1 + 1, z1, o.roof || B.roof);
+  if (o.band) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1) set(x, GY + o.bandY, z, o.band);
+  // windows every few blocks on every wall, mix of broken, boarded, dark and lit
+  const win = (x, y, z, k) => { const r = hash(x * 3 + y, z * 7, k); set(x, y, z, r < .36 ? B.glass : r < .58 ? B.boards : r < .95 ? B.window : B.windowLit); }; // only a few windows still lit (candles, survivors)
+  const rows = o.rows || [2, 3];
+  for (const ry of rows) for (let z = z0 + 2; z <= z1 - 2; z++) if ((z - z0) % 3 !== 1) { win(x0, GY + ry, z, 1); win(x1, GY + ry, z, 2); }
+  for (const ry of rows) for (let x = x0 + 2; x <= x1 - 2; x++) if ((x - x0) % 3 !== 1) { win(x, GY + ry, z0, 3); win(x, GY + ry, z1, 4); }
+  // door gap toward the street
+  const dz = o.doorZ ?? Math.floor((z0 + z1) / 2), dx = o.doorX ?? (o.face === 'w' ? x0 : x1);
+  if (o.face === 'w' || o.face === 'e') { const sIn = o.face === 'e' ? -1 : 1, dr = o.door || {}, st = dr.states || ['closed', 'closed'];
+    if (dr.wide === false) addDoor(dx, y0, dz, 0, sIn, dr.style || 'wood', st[0], dr.num);
+    else { const a = addDoor(dx, y0, dz, 0, sIn, dr.style || 'glass', st[0]), b = addDoor(dx, y0, dz + 1, Math.PI, sIn, dr.style || 'glass', st[1]); a.pair = b; b.pair = a; } }
+  if (o.upper) fill(x0 + 1, GY + o.upper, z0 + 1, x1 - 1, GY + o.upper, z1 - 1, B.planks);
+  // weathering: holes in the roof, a few missing top blocks
+  for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { if (hash(x, z, 9) < (o.ruin ?? .06)) set(x, y1 + 1, z, 0); if ((x === x0 || x === x1 || z === z0 || z === z1) && hash(x, z, 5) < (o.ruin ?? .06) * .8) set(x, y1, z, 0); }
+}
+// door leaf in the 1 x 2 opening at (x, y..y+1, z). b: 0 = hinge on the low-z side, PI = hinge on the high-z side. sIn: interior direction along x.
+function addDoor(x, y, z, b, sIn, style, state, num = 0, axis = 'x') { const id = state === 'open' || state === 'hanging' ? B.doorO : state === 'fallen' ? 0 : B.doorC;
+  set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); return d; }
+const deco = (type, x, y, z, ry = 0, o = {}) => decor.push({ type, x, y, z, ry, ...o });
+
+const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
+  wardrobe: ['Wardrobe', 1], nightstand: ['Nightstand', 1], vanity: ['Bathroom vanity', 1], toilet: ['Toilet', 0], tub: ['Bathtub', 0], armchair: ['Armchair', 0], coffeetable: ['Coffee table', 0], pump: ['Fuel pump', 0], dumpster: ['Dumpster', 1],
+  desk: ['Office desk', 1], cardbox: ['Cardboard boxes', 1], crate2: ['Wooden crate', 1], shower: ['Shower', 0], dryer: ['Clothes dryer', 1], tote: ['Plastic storage bin', 1], mlocker: ['Metal locker', 1], safe: ['Small safe', 1], chest: ['Storage chest', 1], freezer: ['Chest freezer', 1], dishwasher: ['Dishwasher', 1], bookshelf: ['Bookshelf', 1], waterheater: ['Water heater', 0], mcrate: ['Military supply crate', 1], medcrate: ['Medical supply crate', 1], filing: ['Filing cabinet', 1], locker: ['Gun locker', 1], booth: ['Diner booth', 0], stool: ['Bar stool', 0], workbench: ['Workbench', 1] };
+export const TALL = new Set(['fridge', 'shelfunit', 'wardrobe', 'pump', 'locker', 'mlocker', 'bookshelf', 'waterheater', 'shower']);
+export const LONG = new Set(['couch', 'tub', 'dumpster', 'workbench', 'freezer']), SQUARE = new Set(['booth']);
+// condition 0 pristine .. 4 destroyed; most of Riverside sits around abandoned
+export const COND_NAMES = ['Pristine', 'Worn', 'Abandoned', 'Severely damaged', 'Destroyed'];
+const rollCond = (x, z) => { const r = hash(x, z, 91); return r < .04 ? 0 : r < .22 ? 1 : r < .62 ? 2 : r < .9 ? 3 : 4; };
+// a piece of furniture: solid hidden cells + a voxel model; containers can be searched. Long pieces take 2 cells along their model x axis.
+function put(type, x, z, ry, o = {}) { const y = GY + 1, cells = [[x, y, z]]; if (TALL.has(type)) cells.push([x, y + 1, z]);
+  const alongZ = Math.abs(Math.sin(ry)) > .5; if (LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
+  if (cells.some(([a, b, c]) => get(a, b, c) !== 0 && get(a, b, c) !== B.plant)) return; cells.forEach(([a, b, c]) => set(a, b, c, B.furn));
+  const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); }
+// bed: 2 x 2 cells with the min corner (xmin, zmin), head toward ry (0 = +x, PI = -x, -PI/2 = +z, PI/2 = -z)
+function bedAt(xm, zm, ry) { const org = { 0: [xm, zm], [Math.PI]: [xm + 2, zm + 2], [-Math.PI / 2]: [xm + 2, zm], [Math.PI / 2]: [xm, zm + 2] }[ry];
+  const cells = [[xm, zm], [xm + 1, zm], [xm, zm + 1], [xm + 1, zm + 1]]; cells.forEach(([a, c]) => set(a, GY + 1, c, B.bed)); deco('bed', org[0], GY + 1, org[1], ry, { cells }); }
+export const letters = [];
+const letter = (x, y, z, ry, title, text) => { deco('letter', x, y, z, ry); letters.push({ x, y, z, title, text }); };
+const decal = (kind, x, y, z, ry, w, h, o = {}) => deco('decal', x, y, z, ry, { kind, w, h, ...o });
+const LETTERS = [
+  ['Note on the kitchen table', "Mom,\n\nWe went to the shelter at the high school like the radio said. Dad thinks the bridge is closed so we're going the long way round by the river.\n\nIf you read this come find us. I left the porch light switch on for you.\n\nLove, Katie"],
+  ['Diary, last page', "Day 41.\n\nThe radio stopped this morning. Not static, just nothing.\n\nTom went to the store for batteries and medicine. That was yesterday.\n\nI keep hearing scratching under the house. I'm telling myself it's the dog from next door."],
+  ['Shopping list', "- milk (powdered if no real)\n- batteries D size\n- bleach\n- pain killers, ANY\n- ammo for Dad's .38\n- don't go after dark"],
+  ['Letter, never sent', "Dear Ruth,\n\nThey closed the highway north with trucks. The soldiers say it's for our safety. Nobody believes that.\n\nWe're staying. This is our home. Whatever comes, it will have to come through that door.\n\nYour brother, Walt"]];
+function furnishHouse(x0, z0, face, hi) { const x1 = x0 + 10, z1 = z0 + 12, e = face === 'e', bx = n => e ? x0 + n : x1 - n, fr = e ? Math.PI / 2 : -Math.PI / 2, bk = -fr, h = k => hash(x0 + k, z0, 70 + k), dir = e ? 1 : -1;
+  const wallX = e ? x0 + 1 : x1, cx = n => bx(n) + .5;
+  // floors: tile in the kitchen and bathroom, carpet elsewhere
+  for (let z = z0 + 1; z <= z0 + 6; z++) for (let n = 1; n <= 3; n++) set(bx(n), GY, z, B.tile);
+  for (let z = z0 + 8; z < z1; z++) for (let n = 1; n <= 4; n++) set(bx(n), GY, z, B.tile);
+  // interior walls: one across the house, one between bedroom and bathroom, with doors
+  for (let y = GY + 1; y <= GY + 4; y++) { for (let n = 1; n <= 9; n++) set(bx(n), y, z0 + 7, B.wallpaper); for (let z = z0 + 8; z < z1; z++) set(bx(5), y, z, B.wallpaper); }
+  const ds = k => { const r = h(40 + k); return r < .45 ? 'closed' : r < .8 ? 'open' : 'hanging'; };
+  addDoor(bx(7), GY + 1, z0 + 7, e ? 0 : Math.PI, 1, 'wood', ds(1), 0, 'z'); addDoor(bx(2), GY + 1, z0 + 7, e ? Math.PI : 0, 1, 'wood', ds(2), 0, 'z');
+  // kitchen along the back wall
+  put('fridge', bx(1), z0 + 1, fr); put('stove', bx(1), z0 + 2, fr); put('sink', bx(1), z0 + 3, fr); put('cabinet', bx(1), z0 + 4, fr);
+  for (const z of [2, 3, 4]) if (z !== 2) deco('overhead', wallX + dir * .44, GY + 2.45, z0 + z + .5, fr);
+  deco('hood', wallX + dir * .31, GY + 2.5, z0 + 2.5, fr); if (h(60) < .55) deco('microwave', cx(1) - dir * .05, GY + 2.01, z0 + 4.5, fr); else deco('kclutter', cx(1), GY + 2.01, z0 + 4.5, fr);
+  if (h(61) < .7) deco('pots', cx(1), GY + 1.94, z0 + 2.5, fr); if (h(62) < .75) deco('dishes', cx(1) - dir * .05, GY + 1.88, z0 + 3.5, fr);
+  if (h(63) < .55) { put('dishwasher', bx(1), z0 + 5, fr); deco(h(64) < .5 ? 'toaster' : 'kettle', cx(1) - dir * .1, GY + 2.01, z0 + 5.3, fr); if (h(65) < .5) deco(h(66) < .5 ? 'blender' : 'jars', cx(1) - dir * .1, GY + 2.01, z0 + 5.75, fr); deco('trashcan', cx(2) - dir * .2, GY + 1, z0 + 5.6, h(2) * 6); }
+  else deco('trashcan', cx(1) + dir * .1, GY + 1, z0 + 5.5, h(2) * 6);
+  if (h(67) < .5) decal('drawing', cx(1) + dir * .56, GY + 1.55, z0 + 1.5, fr, .32, .32);
+  deco(['meal', 'rotfood', 'cereal', 'bottles'][Math.floor(h(68) * 4)], cx(3), GY + 1.82, z0 + 2.5, h(69) * 6);
+  if (h(70) < .6) deco('cans', cx(2) + (h(71) - .5) * .4, GY + 1.01, z0 + 4.3, h(72) * 6); if (h(73) < .4) deco('bottles', cx(4), GY + 1.01, z0 + 1.4, h(74) * 6);
+  put('table', bx(3), z0 + 2, 0); put('chair', bx(3), z0 + 1, 0); if (h(1) < .5) put('chair', bx(4), z0 + 3, Math.PI * .7, { tilt: true }); else put('chair', bx(3), z0 + 3, Math.PI);
+  // living room
+  put('couch', bx(6), z0 + 4, fr); put('coffeetable', bx(7), z0 + 4, 0); put('tv', bx(9), z0 + 5, bk); put('armchair', bx(8), z0 + 1, 0);
+  deco('rug', cx(7), GY + 1, z0 + 5, 0, { w: 2.4, d: 2.6 });
+  deco('frame', cx(6), GY + 2.5, z0 + 6.97, Math.PI, { photo: true }); deco('frame', wallX + dir * .03, GY + 2.5, z0 + 5.5, fr, { photo: hi % 2 === 0 });
+  if (h(3) < .6) decal('blood', cx(5), GY + 1.012, z0 + 3, h(4) * 6, 1.4, 2.4, { floor: true });
+  decal('stain', wallX + dir * .02, GY + 3.55, z0 + 3.2, fr, 1.8, 1.2);
+  for (let i = 0; i < 2; i++) deco(i ? 'litter' : 'glass', cx(4 + i * 2) + (h(50 + i) - .5) * .6, GY + 1.01, z0 + 2.5 + h(52 + i) * 2, h(54 + i) * 6);
+  // decay: torn wallpaper, water damage, cobwebs, cracks, fallen ceiling, debris, leaves blown in, weeds through the floor, a bookshelf
+  if (get(bx(5), GY + 1, z0 + 1) === 0) put('bookshelf', bx(5), z0 + 1, 0, h(75) < .2 ? { tilt: true } : {});
+  decal('torn', cx(8), GY + 2.3, z0 + 6.97, Math.PI, 1.5, 1.4); if (h(76) < .6) decal('torn', cx(3), GY + 2.8, z0 + 6.97, Math.PI, 1.1, 1);
+  decal('water', cx(6), GY + 3.3, z0 + 1.02, 0, 1.8, 1.8); decal('cobweb', x0 + 10 - .42, GY + 4.6, z0 + 6.97, Math.PI, .8, .8); decal('cobweb', x0 + 10 - .42, GY + 4.6, z1 - .03, Math.PI, .8, .8);
+  decal('crack', cx(8), GY + 3.3, z0 + 8.02, 0, 1, 1.6); decal('peel', cx(7), GY + 2.2, z1 - .02, Math.PI, 1.6, 1.6);
+  decal('dirt', cx(7), GY + 1.011, z0 + 2.5, h(77) * 6, 2.6, 2.6, { floor: true }); decal(h(78) < .5 ? 'papers' : 'leaves', cx(8), GY + 1.012, z0 + 3, h(79) * 6, 1.6, 1.6, { floor: true });
+  if (h(80) < .55) { deco(h(81) < .5 ? 'ctiles' : 'drywall', cx(7) + .2, GY + 1.01, z0 + 2.2, h(82) * 6); deco('wires', cx(7) + .3, GY + 3.5, z0 + 2.2, h(83) * 6); }
+  else deco('planks', cx(6), GY + 1.01, z0 + 2.4, h(82) * 6);
+  if (h(84) < .5) deco('books', cx(5) + dir * .2, GY + 1.01, z0 + 2.3, h(85) * 6);
+  for (const [n, z] of [[8, z0 + 2], [9, z0 + 3], [4, z0 + 6]]) if (h(86 + n) < .4 && get(bx(n), GY + 1, z) === 0) set(bx(n), GY + 1, z, B.plant);
+  if (h(95) < .35) decal('vines', cx(9), GY + 2.2, z0 + 1.02, 0, 1.4, 2.2);
+  if (hi === 1) decal('warn', cx(8), GY + 2.4, z0 + 6.97, Math.PI, 1.4, 1.4); if (hi === 2) decal('tally', cx(8), GY + 2.2, z0 + 8.02, 0, 1, 1);
+  decal('calendar', cx(4), GY + 2.6, z0 + 1.02, 0, .5, .6); deco('broom', cx(2), GY + 1, z0 + 1.15, (h(114) - .5) * .6);
+  if (hi === 1) { decal('banner', cx(3), GY + 3.5, z0 + 1.03, 0, 2.4, .7); deco('cake', cx(3) + .2, GY + 1.82, z0 + 2.2, h(115) * 6); deco('presents', cx(4), GY + 1.01, z0 + 1.5, .3); }
+  if (hi === 2) { deco('schoolbag', cx(9) - dir * .2, GY + 1.01, z0 + 3.7, fr); deco('toycar', cx(8), GY + 1.01, z0 + 4.4, 1.1); }
+  if (hi === 3) deco('eradio', cx(3) - .25, GY + 1.82, z0 + 2.7, .4);
+  // bedroom
+  const bxa = Math.min(bx(8), bx(9)); bedAt(bxa, z0 + 10, -Math.PI / 2);
+  put('nightstand', bx(7), z0 + 11, Math.PI); put('wardrobe', bx(6), z0 + 9, fr); put('dresser', bx(9), z0 + 8, 0);
+  deco('clothes', cx(7), GY + 1.01, z0 + 9.4, h(5) * 6); deco('suitcase', cx(6) + dir * .1, GY + 1, z0 + 10.6, fr + .3); deco('teddy', cx(8) + dir * .2, GY + 1.58, z0 + 11.3, Math.PI + .4);
+  deco('frame', cx(9), GY + 2.03, z0 + 8.35, 0, { photo: true, small: true });
+  deco(h(96) < .5 ? 'lamp' : 'clock', cx(7) + .12, GY + 1.57, z0 + 11.4, Math.PI + h(97)); if (h(98) < .6) put(h(99) < .5 ? 'chest' : 'tote', bx(6), z0 + 11, fr); else deco('hamper', cx(6), GY + 1, z0 + 11.4, h(99) * 6);
+  if (get(bx(9), GY + 1, z0 + 9) === 0 && h(100) < .6) put(h(101) < .5 ? 'cardbox' : 'tote', bx(9), z0 + 9, bk);
+  deco('shoes', cx(8), GY + 1.01, z0 + 9.3, h(102) * 6); if (h(103) < .5) deco('books', cx(7), GY + 1.01, z0 + 10.2, h(104) * 6); decal('dirt', cx(7), GY + 1.011, z0 + 9.5, h(105) * 6, 1.8, 1.8, { floor: true });
+  if (h(6) < .7) decal('mold', bx(9) + (e ? .5 : .5), GY + 3.6, z1 - .02, Math.PI, 1.8, 1.4);
+  // bathroom
+  put('toilet', bx(1), z0 + 9, fr); if (h(110) < .4) put('shower', bx(2), z0 + 11, e ? Math.PI : 0); else put('tub', Math.min(bx(2), bx(3)), z0 + 11, e ? Math.PI : 0); put('vanity', bx(4), z0 + 9, bk); put('washer', bx(4), z0 + 8, bk);
+  if (h(111) < .5) deco('medcab', bx(5) + (e ? -.1 : 1.1), GY + 2.25, z0 + 9.5, bk); else decal('mirror', bx(5) + (e ? -.02 : 1.02), GY + 2.55, z0 + 9.5, bk, .7, .8);
+  deco('bclutter', cx(4) + (e ? .1 : -.1), GY + 1.95, z0 + 9.4, bk); deco('towelrack', cx(3), GY + 1.9, z0 + 8.1, 0); deco('tp', wallX + dir * .06, GY + 1.65, z0 + 10.1, fr); if (get(bx(3), GY + 1, z0 + 8) === 0 && h(112) < .6) put('dryer', bx(3), z0 + 8, bk); deco('mopbucket', cx(4), GY + 1, z0 + 10.5, h(113) * 6); decal('moss', cx(3), GY + 1.011, z0 + 10.6, h(106) * 6, 1.4, 1.2, { floor: true }); decal('mold', bx(5) + (e ? -.02 : 1.02), GY + 3.8, z0 + 10.6, bk, 1.4, 1.2);
+  deco('towel', cx(1) + dir * .3, GY + 1.01, z0 + 10.4, h(7) * 6); decal('puddle', cx(2), GY + 1.011, z0 + 9.6, h(8) * 6, 1.6, 1.2, { floor: true });
+  // the house's story
+  const L = LETTERS[hi % LETTERS.length]; if (hi === 1) letter(cx(9) - dir * .2, GY + 2.01, z0 + 8.6, .3, L[0], L[1]); else letter(cx(3) + .05, GY + 1.83, z0 + 2.4, .2 + hi, L[0], L[1]); }
+function tree(x, z) { if (!inb(x, GY + 9, z)) return; const h = 4 + Math.floor(hash(x, z, 3) * 3); for (let y = 1; y <= h; y++) set(x, GY + y, z, B.log);
+  for (let dy = -1; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const r = Math.abs(dx) + Math.abs(dz) + Math.max(0, dy);
+    if (r <= 3 && !(dx === 0 && dz === 0 && dy < 1) && hash(x + dx, z + dz, dy + 20) < .9 && get(x + dx, GY + h + dy, z + dz) === 0) set(x + dx, GY + h + dy, z + dz, B.leaves); } }
+const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); };
+
+export function generate() {
+  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = 0;
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
+    let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;
+    if (isRoad(x, z)) top = B.asphalt; else if ((x >= 40 && x <= 42) || (x >= 54 && x <= 56)) top = B.sidewalk;
+    else if ((x >= 57 && x <= 74 && z >= 46 && z <= 70)) top = B.asphalt; // gas station forecourt
+    set(x, GY, z, top);
+  }
+  // paint and cracks on the main road
+  for (let z = 0; z < D; z++) { if (z < 74 || z > 80) dec[z * W + CX] = 0;
+    if (hash(z, 77) < .08) { const a = R0 + Math.floor(hash(z, 3) * 4), b = a + 3 + Math.floor(hash(z, 5) * 5); for (let x = a; x <= Math.min(b, R1); x++) if (x !== CX) crack[z * W + x] = hash(x, z * 3) < .3 ? 11 : 2; }
+    for (let x = R0; x <= R1; x++) if (x !== CX && crack[z * W + x] < 0 && hash(x * 7, z) < .05) crack[z * W + x] = [0, 1, 10][Math.floor(hash(x, z * 9) * 3)]; }
+  for (let z = 98; z < 112; z++) crack[z * W + 51] = 3;
+  // buildings
+  building(27, 30, 39, 45, 10, B.brick, { face: 'e', rows: [2, 3, 7, 8], upper: 5, doorZ: 37, door: { style: 'glass', states: ['closed', 'open'] } });             // general store
+  for (let z = 30; z <= 45; z++) set(40, GY + 4, z, z % 2 ? B.trim : B.siding);                                // striped awning
+  signs.push({ text: ['RIVERSIDE', 'GENERAL STORE'], x: 39.98, y: GY + 6, z: 37.5, w: 9, h: 2.4, ry: Math.PI / 2, style: 'store' });
+  building(57, 30, 69, 43, 5, B.siding, { face: 'w', band: B.trim, bandY: 4, rows: [2, 3], doorZ: 36, ruin: .04, door: { style: 'glass', states: ['open', 'hanging'] } });   // diner
+  signs.push({ text: ['DINER'], x: 56.95, y: GY + 7.1, z: 36.5, w: 7, h: 2, ry: -Math.PI / 2, style: 'diner' });
+  fill(57, GY + 6, 34, 57, GY + 6, 39, B.trim);
+  building(28, 52, 39, 64, 6, B.concrete, { face: 'e', floor: B.concrete, doorZ: 58, rows: [2, 3], door: { style: 'glass', states: ['boarded', 'boarded'] } });                              // hardware
+  signs.push({ text: ['HARDWARE'], x: 39.98, y: GY + 5, z: 58.5, w: 7, h: 1.5, ry: Math.PI / 2, style: 'plain' });
+  for (const [x, z] of [[58, 50], [68, 50], [58, 60], [68, 60]]) fill(x, GY + 1, z, x, GY + 4, z, B.concrete);   // gas canopy
+  fill(57, GY + 5, 49, 69, GY + 5, 61, B.trim); fill(58, GY + 5, 50, 68, GY + 5, 60, B.siding);
+  for (const z of [53, 57]) { fill(62, GY, z - 1, 64, GY, z + 1, B.concrete); put('pump', 62, z, -Math.PI / 2, { cond: 2 }); put('pump', 64, z, Math.PI / 2, { cond: 1 + (z & 1) }); deco('bin', 63.5, GY + 1, z + .5, 0); }
+  signs.push({ text: ['RIVERSIDE GAS'], x: 56.95, y: GY + 5.5, z: 55, w: 11, h: 1, ry: -Math.PI / 2, style: 'gas' });
+  building(66, 63, 73, 69, 4, B.brickBrown, { face: 'w', doorZ: 65, door: { style: 'glass', states: ['fallen', 'closed'] } });
+  const HM = [B.planks, B.sidingBlue, B.siding, B.planks]; for (const [x0, z0, , mat] of HOUSES.map((hh, i) => [...hh, HM[i]])) {     // houses
+    const x1 = x0 + 10, z1 = z0 + 12; const hs = hash(x0, z0, 61); building(x0, z0, x1, z1, 4, mat, { face: x0 < CX ? 'e' : 'w', doorZ: z0 + 2, roof: B.planks, ruin: .1, floor: B.carpet, door: { wide: false, style: 'wood', states: [hs < .25 ? 'boarded' : ['closed', 'open', 'hanging', 'fallen'][Math.floor(hash(z0, x0, 62) * 4)]] } });
+    for (let s = 0; s < 4; s++) fill(x0 - 1 + s, GY + 5 + s, z0 - 1, x1 + 1 - s, GY + 5 + s, z1 + 1, B.roof);
+    for (let s = 0; s < 4; s++) for (let z = z0 - 1; z <= z1 + 1; z++) for (let x = x0 - 1 + s; x <= x1 + 1 - s; x++) if (hash(x, z, 40 + s) < .07) set(x, GY + 5 + s, z, 0);
+  }
+  HOUSES.forEach(([x0, z0], i) => furnishHouse(x0, z0, x0 < CX ? 'e' : 'w', i));
+  for (const d of doors) if (d.state === 'closed' && d.style === 'wood' && hash(d.x, d.z, 81) < .35) d.locked = true; // some homes were locked up when people left
+  // motel (start): row of rooms facing the road
+  building(58, 124, 70, 142, 4, B.brickBrown, { face: 'w', doorZ: 136, rows: [2], ruin: .03, floor: B.carpet, door: { wide: false, style: 'motel', states: ['closed'], num: 3 } });
+  for (const z of [129, 133, 139]) fill(59, GY + 1, z, 69, GY + 4, z, B.brickBrown);
+  [[126, 1, 'open'], [131, 2, 'hanging'], [141, 4, 'fallen']].forEach(([z, n, st]) => addDoor(58, GY + 1, z, 0, 1, 'motel', st, n));
+  signs.push({ text: ['MOTEL'], x: 55.5, y: GY + 7.75, z: 128.5, w: 4.2, h: 1.4, ry: 0, style: 'neon', pylon: true });
+  deco('post', 55.5, GY + 1, 128.5, 0, { h: 6.1 });
+  fill(67, GY + 1, 135, 68, GY + 1, 136, B.bed); deco('bed', 67, GY + 1, 135, 0, { cells: [[67, 135], [68, 135], [67, 136], [68, 136]] }); // double bed, head against the back wall
+  crate(68, GY + 1, 137); deco('candle', 68.22, GY + 2, 137.25); spawns.note = [68.5, GY + 2.02, 137.5]; spawns.player = [61.5, GY + 1, 136.5, Math.PI / 2];
+  // interiors: shelves and crates
+  for (let z = 32; z <= 43; z += 3) for (let x = 29; x <= 35; x++) if (x !== 32) set(x, GY + 1, z, B.shelf);
+  crate(29, GY + 1, 44); crate(36, GY + 1, 31); fill(37, GY + 1, 40, 37, GY + 1, 44, B.counter);
+  fill(60, GY + 1, 33, 60, GY + 1, 40, B.counter); crate(67, GY + 1, 32); crate(68, GY + 1, 41);
+  crate(30, GY + 1, 54); crate(37, GY + 1, 62); crate(71, GY + 1, 67);
+  // diner tables, motel room furniture
+  for (const [x, z] of [[64, 33], [64, 37]]) { put('table', x, z, 0); put('chair', x, z - 1, 0); put('chair', x, z + 1, Math.PI); }
+  put('booth', 67, 34, 0); put('booth', 67, 37, 0); for (const z of [34, 36, 38, 40]) put('stool', 61, z, (hash(z, 61) - .5) * 1.2, { tilt: z === 38 });
+  deco('coffee', 60.5, GY + 2, 34.4, Math.PI / 2); decal('menu', 62.5, GY + 3.1, 31.02, 0, 3, 1.4);
+  put('dresser', 64, 138, Math.PI); put('tv', 63, 134, 0); put('dresser', 64, 128, Math.PI); put('tv', 62, 130, 0); put('chair', 60, 141, .5, { tilt: true });
+  fill(67, GY + 1, 126, 68, GY + 1, 127, B.bed); deco('bed', 67, GY + 1, 126, 0, { cells: [[67, 126], [68, 126], [67, 127], [68, 127]] });
+  fill(67, GY + 1, 130, 68, GY + 1, 131, B.bed); deco('bed', 67, GY + 1, 130, 0, { cells: [[67, 130], [68, 130], [67, 131], [68, 131]] });
+  // water tower
+  for (const [x, z] of [[14, 60], [19, 60], [14, 65], [19, 65]]) fill(x, GY + 1, z, x, GY + 14, z, B.rust);
+  fill(13, GY + 15, 59, 20, GY + 20, 66, B.rust); fill(14, GY + 21, 60, 19, GY + 21, 65, B.roof); fill(15, GY + 22, 61, 18, GY + 22, 64, B.roof);
+  // checkpoint barricade at the north end
+  for (let x = R0 - 1; x <= R1 + 1; x++) if (x % 3 !== 0) fill(x, GY + 1, 12, x, GY + 1, 12, B.hazard);
+  fill(44, GY + 1, 14, 46, GY + 1, 14, B.hazard); crate(50, GY + 1, 15); crate(51, GY + 1, 15); set(51, GY + 2, 15, B.crate); loot.add(lootKey(51, GY + 2, 15));
+  for (const [x, z] of [[45, 20], [51, 26], [46, 58], [52, 96], [45, 118], [62, 54]]) { set(x, GY + 1, z, B.hazard); set(x + 1, GY + 1, z, B.hazard); }
+  // cars (models, with invisible colliders)
+  const car = (x, z, ry, kind, o = {}) => { cars.push({ x, z, ry, kind, ...o }); const AL = o.len || 3.2, AC = o.wid || 1.3; const c = Math.cos(ry), sn = Math.sin(ry); // cars are 1.5x real size: ~7 m long, 3 m wide, 2 blocks tall
+    for (let cz = Math.floor(z - 7); cz <= z + 7; cz++) for (let cx = Math.floor(x - 7); cx <= x + 7; cx++) { const dx = cx + .5 - x, dz = cz + .5 - z, along = dx * sn + dz * c, across = dx * c - dz * sn;
+      if (Math.abs(along) > AL || Math.abs(across) > AC) continue; for (const y of [GY + 1, GY + 2]) if (get(cx, y, cz) === 0 || get(cx, y, cz) === B.plant) set(cx, y, cz, B.collide); } };
+  car(46.2, 34, .12, 'sedan'); car(51.5, 50, -.08, 'pickup'); car(44.8, 88, .2, 'wagon'); car(50.8, 120, 0, 'police'); car(46.5, 18, 1.4, 'sedan'); car(52.5, 22.5, -1.1, 'police'); car(60, 55, 0, 'pickup'); car(37, 80, 1.57, 'sedan'); car(49.6, 104, .45, 'burnt'); car(45.5, 66, -.1, 'sedan'); car(64, 120.5, 1.57, 'wagon'); car(61, 77, 1.5, 'burnt');
+  // run-down dressing: awnings, wall and roof units, drainpipes, graffiti, debris
+  deco('awning', 56.98, GY + 3.1, 41.5, Math.PI, { len: 9, a: [150, 52, 44], b: [214, 204, 184] });
+  deco('awning', 40.02, GY + 3.2, 53.5, 0, { len: 10, a: [62, 96, 70], b: [206, 198, 170] });
+  for (const [x0, z0] of HOUSES) { deco('ac', x0 + 2.5, GY + 2.05, z0 + 13, -Math.PI / 2); deco('pipe', x0 + 10.88, GY + 1, z0 + 12.88, 0, { h: 4 }); }
+  deco('ac', 58, GY + 2.05, 128.5, Math.PI); deco('ac', 58, GY + 2.05, 139.5, Math.PI); deco('ac', 70, GY + 2.05, 143, -Math.PI / 2);
+  deco('roof', 31, GY + 12, 40, .1); deco('roof', 34, GY + 12, 33, -.05); deco('roof', 33, GY + 8, 57, 0); deco('roof', 64, GY + 7, 39, 1.57);
+  deco('pipe', 40.12, GY + 1, 45.88, 0, { h: 10 }); deco('pipe', 56.88, GY + 1, 43.88, 0, { h: 5 }); deco('pipe', 40.12, GY + 1, 64.88, 0, { h: 6 }); deco('pipe', 57.88, GY + 1, 142.88, 0, { h: 4 });
+  deco('tag', 33.5, GY + 5.6, 46.03, 0, { text: "THEY'RE INSIDE", col: '#b8322a', w: 6.5, h: 1.5 });
+  deco('tag', 34, GY + 4.6, 65.03, 0, { text: 'NO FOOD', col: '#e8e0cc', w: 4.5, h: 1.4 });
+  deco('tag', 63, GY + 2.6, 44.03, 0, { text: 'X', sub: ['12-3', '0', '2 DEAD'], col: '#d8742a', w: 2.2, h: 2.2 });
+  deco('tag', 33, GY + 2.6, 97.03, 0, { text: 'STAY OUT', col: '#e8e0cc', w: 4.6, h: 1.3 });
+  deco('tag', 69.5, GY + 2.5, 70.03, 0, { text: 'NO GAS', col: '#2c2a28', w: 3.6, h: 1.3 });
+  deco('tag', 57.97, GY + 3.4, 134, -Math.PI / 2, { text: 'HELP', col: '#b8322a', w: 2.6, h: 1.1 });
+  for (const [x, z, t] of [[41.2, 44.4, 'bag'], [40.6, 43.5, 'bag'], [41.5, 42.8, 'bag'], [56.4, 44.6, 'bag'], [55.6, 30.8, 'bag'], [40.8, 65.6, 'bag'], [57.4, 121.5, 'bag'],
+    [36, 48, 'pallet'], [33, 47.5, 'tyre'], [33.1, 47.6, 'tyre2'], [37.5, 50, 'barrel'], [71, 58, 'barrel'], [71.8, 59.2, 'barrel'], [72, 55, 'tyre'], [56.5, 145, 'barrel'], [56.6, 122.6, 'tyre'], [30, 66.5, 'pallet']]) {
+    const y = t === 'tyre2' ? GY + 1.2 : GY + 1; deco(t === 'tyre2' ? 'tyre' : t, x, y, z, hash(x * 10 | 0, z * 10 | 0) * 6.28);
+    if (t === 'barrel' || t === 'pallet') { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, t === 'barrel' ? B.collide : 0); } }
+  // police station: front office, records, armory, holding cell
+  building(58, 14, 70, 26, 5, B.brick, { face: 'w', doorZ: 19, band: B.sidingBlue, bandY: 5, rows: [2, 3], ruin: .03, door: { style: 'glass', states: ['closed', 'open'] } });
+  signs.push({ text: ['RIVERSIDE', 'POLICE'], x: 57.98, y: GY + 4.2, z: 20, w: 5.6, h: 1.3, ry: -Math.PI / 2, style: 'police' });
+  for (let y = GY + 1; y <= GY + 5; y++) for (let z = 15; z <= 25; z++) set(65, y, z, B.plaster);
+  addDoor(65, GY + 1, 18, 0, 1, 'wood', 'closed', 0); const bk = doors[doors.length - 1]; bk.locked = true;
+  for (const [x, z] of [[60, 16], [60, 22], [63, 16]]) { put('desk', x, z, 0); put('chair', x, z + 1, Math.PI + (hash(x, z, 4) - .5) * .8, { tilt: hash(x, z, 5) < .3 }); }
+  put('filing', 64, 15, 0); put('filing', 63, 25, Math.PI); put('filing', 64, 25, Math.PI, { cond: 4 });
+  decal('board', 61.5, GY + 2.4, 15.02, 0, 2.2, 1.2); deco('litter', 61.5, GY + 1.01, 19.5, 1); deco('litter', 63, GY + 1.01, 21, 3); deco('frame', 59.03, GY + 2.6, 24, Math.PI / 2, { photo: true });
+  put('locker', 69, 16, -Math.PI / 2, { locked: true, cond: 2 }); put('locker', 69, 17, -Math.PI / 2, { locked: true, cond: 3 }); put('shelfunit', 66, 15, 0);
+  deco('evbox', 67.5, GY + 1, 15.6, .1); deco('evbox', 66.4, GY + 1, 19.4, 2.4); deco('evbox', 68.3, GY + 1, 19.5, 1.2);
+  for (let x = 66; x <= 69; x++) fill(x, GY + 1, 21, x, GY + 4, 21, B.bars);
+  fill(67, GY + 1, 24, 68, GY + 1, 25, B.bed); deco('bed', 69, GY + 1, 24, -Math.PI / 2, { cells: [[67, 24], [68, 24], [67, 25], [68, 25]] }); // cot in the cell
+  crate(66, GY + 1, 25); decal('blood', 67.5, GY + 1.012, 22.6, .7, 1, 1.8, { floor: true }); deco('tag', 69.97, GY + 2.6, 23, -Math.PI / 2, { text: 'DAY 9', col: '#2c2a28', w: 1.6, h: .7 });
+  letter(60.5, GY + 1.83, 22.4, .4, 'Duty log, last entry', "0600 - Lost contact with county.\n0815 - Hale and Bennett took unit 2 to check the highway. Not back.\n1100 - Man in cell 1 stopped coughing. Thank God.\n1140 - He's up. He's not right. DO NOT open cell 1.\n\nLocker keys are with me. I'm going home to my kids.\n- Sgt. Reed");
+  // detached garage behind the east houses: half-open roll-up door, workbench, tool wall
+  building(73, 88, 79, 96, 3, B.siding, { face: 'n', floor: B.concrete, rows: [2], ruin: .05 }); for (let z = 90; z <= 92; z++) for (let y = GY + 1; y <= GY + 2; y++) set(73, y, z, 0);
+  deco('rolldoor', 73.15, GY + 2.06, 91.5, Math.PI / 2); put('workbench', 78, 92, -Math.PI / 2); deco('toolwall', 78.97, GY + 1.9, 93, -Math.PI / 2);
+  put('shelfunit', 75, 95, Math.PI); put('shelfunit', 76, 95, Math.PI, { cond: 3 }); deco('gascan', 77.6, GY + 1, 94.8, .3); deco('gascan', 77.9, GY + 1, 89.4, 2); deco('jack', 75.5, GY + 1, 89.6, .4);
+  deco('tyre', 78.3, GY + 1, 89.5, 0); deco('tyre', 78.35, GY + 1.2, 89.5, .5); decal('oil', 76, GY + 1.012, 91.5, .3, 2.4, 1.8, { floor: true }); decal('oil', 74.6, GY + 1.012, 93, 1.3, 1.2, 1, { floor: true });
+  // street furniture (asset list: street objects, store, story)
+  const solidAt = (x, z) => { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, B.collide); };
+  for (const [x, z] of [[41.6, 50.5], [55.4, 84.5], [41.6, 113.5], [55.4, 28.5]]) { deco('hydrant', x, GY + 1, z, hash(x | 0, z | 0) * 6); solidAt(x, z); }
+  for (const [x, z] of [[55.5, 47.5], [41.5, 69.5], [55.5, 118.5], [41.4, 29.5]]) { deco('bin', x, GY + 1, z, hash(z | 0, 3) * .6); solidAt(x, z); }
+  for (const [x, z, ry] of [[41.3, 90.5, Math.PI / 2], [41.3, 106.5, Math.PI / 2], [55.7, 90.5, -Math.PI / 2], [55.7, 108.5, -Math.PI / 2]]) { deco('mailbox', x, GY + 1, z, ry + (hash(z | 0, 5) - .5) * .4); solidAt(x, z); }
+  deco('bench', 41.4, GY + 1, 47, -Math.PI / 2); deco('bench', 55.6, GY + 1, 131, Math.PI / 2); deco('bench', 55.6, GY + 1, 60, Math.PI / 2);
+  for (const [x, z] of [[48.4, 116.4], [49.4, 115.6], [53.2, 124.5], [44.2, 16.2], [47.6, 15.6], [49.2, 16.5], [53, 97]]) deco('cone', x, GY + 1, z, hash(x * 9 | 0, z | 0) * 6);
+  deco('cone', 50.3, GY + 1.17, 113.9, 0, { tip: true });
+  deco('register', 37.5, GY + 2, 42.5, -Math.PI / 2); deco('register', 60.5, GY + 2, 37.5, Math.PI / 2, { cond: 3 });
+  for (const [x, z, ry] of [[41.2, 40.6, .4], [33, 36.5, 1.1], [60.5, 64.5, 2.2], [42, 52.5, -.6]]) deco('cart', x, GY + 1, z, ry);
+  deco('sign', 42.4, GY + 1, 73.4, Math.PI, { kind: 'stop' }); deco('sign', 54.6, GY + 1, 81.6, 0, { kind: 'stop' });
+  deco('sign', 48, GY + 1, 13.4, 0, { kind: 'quar', wide: true }); deco('sign', 56.5, GY + 1, 112.5, -Math.PI / 2, { kind: 'evac' });
+  put('dumpster', 71, 33, Math.PI / 2, { cond: 2 }); put('dumpster', 25, 38, -Math.PI / 2, { cond: 3 }); put('dumpster', 26, 60, -Math.PI / 2, { cond: 1 });
+  deco('bag', 71.4, GY + 1, 36.2, 0); deco('bag', 70.6, GY + 1, 35.6, 2); deco('rubble', 25.6, GY + 1, 41.5, 1);
+  // asset list batch 3: storage, clutter and street objects around town
+  put('cardbox', 28, 31, Math.PI / 2); put('cardbox', 28, 40, Math.PI / 2); put('tote', 36, 44, Math.PI); put('crate2', 28, 43, Math.PI / 2);
+  for (const [x, z, t] of [[33.5, 33.6, 'cans'], [30.5, 36.6, 'cereal'], [34.4, 39.5, 'bottles'], [31.6, 42.5, 'cans'], [35.4, 36.4, 'garbage']]) deco(t, x, GY + 1.01, z, hash(x | 0, z | 0, 5) * 6);
+  decal('papers', 33.5, GY + 1.012, 37.5, .4, 1.6, 1.6, { floor: true }); decal('dirt', 31, GY + 1.011, 33.5, 1, 2.4, 2.4, { floor: true }); for (const [x, z] of [[30, 33], [34, 40], [35, 34]]) if (get(x, GY + 1, z) === 0) set(x, GY + 1, z, B.plant);
+  put('freezer', 67, 41, 0); deco('dishes', 60.5, GY + 2.01, 38.6, 1.57); deco('cereal', 60.5, GY + 2.01, 33.3, 1.57); decal('water', 63, GY + 3.2, 31.02, 0, 2, 1.8); decal('cobweb', 69 - .42, GY + 4.6, 31.03, 0, .9, .9);
+  put('mlocker', 29, 60, Math.PI / 2); put('mlocker', 29, 61, Math.PI / 2, { cond: 3 }); put('crate2', 31, 63, 0); put('crate2', 32, 63, .2); put('tote', 38, 53, Math.PI); put('cardbox', 33, 63, 0);
+  deco('planks', 34, GY + 1.01, 57, .4); decal('rustst', 28.98 + .04, GY + 3.4, 56, Math.PI / 2, 1, 2.4);
+  put('waterheater', 74, 95, Math.PI / 2); put('cardbox', 74, 94, Math.PI / 2); put('crate2', 77, 95, Math.PI);
+  put('mlocker', 59, 25, Math.PI); put('safe', 69, 19, -Math.PI / 2, { locked: true }); put('mcrate', 66, 17, Math.PI / 2); decal('missing', 58.98 + .04, GY + 2.4, 21.5, Math.PI / 2, .7, .7);
+  put('mcrate', 45, 16, 0); put('medcrate', 47, 16, .3); put('mcrate', 53, 15, -.2, { cond: 3 });
+  // street objects: streetlights, traffic lights, bus stop, barriers, booth, boxes, meters, bollards, manholes, drains
+  for (const [z, c] of [[14, 3], [38, 2], [52, 3], [70, 2], [126, 3], [146, 4]]) { deco('slight', 55.6, GY + 1, z + .5, Math.PI, { cond: c }); solidAt(55.6, z + .5); }
+  deco('slight', 52.6, GY + 1.2, 98.5, Math.PI, { cond: 4, tip: true }); deco('slight', 41.4, GY + 1, 60.5, 0, { cond: 3 }); solidAt(41.4, 60.5); deco('slight', 41.4, GY + 1, 120.5, 0, { cond: 2 }); solidAt(41.4, 120.5);
+  deco('tlight', 55.6, GY + 1, 72.6, Math.PI, { cond: 3 }); solidAt(55.6, 72.6); deco('tlight', 41.4, GY + 1, 81.6, 0, { cond: 4 }); solidAt(41.4, 81.6);
+  deco('busstop', 55.8, GY + 1, 100.5, -Math.PI / 2, { cond: 3 }); deco('phone', 59.5, GY + 1, 68.5, -Math.PI / 2, { cond: 3 }); solidAt(59.5, 68.5);
+  for (const [x, z, ry] of [[47, 118.5, .1], [50.5, 30.5, -.2], [45.5, 17.4, 0], [49.8, 17.6, .1]]) { deco('jersey', x, GY + 1, z, ry); solidAt(x - .6, z); solidAt(x + .6, z); }
+  deco('grail', 42.8, GY + 1, 150, Math.PI / 2); deco('grail', 42.8, GY + 1, 152, Math.PI / 2, { cond: 3 }); deco('grail', 53.2, GY + 1, 151, -Math.PI / 2);
+  deco('newsbox', 55.9, GY + 1, 33.5, -Math.PI / 2); solidAt(55.9, 33.5); deco('newsbox', 41.2, GY + 1, 46.2, Math.PI / 2, { cond: 3 }); solidAt(41.2, 46.2); deco('ebox', 56.3, GY + 1, 75.5, -Math.PI / 2); solidAt(56.3, 75.5);
+  for (const z of [32, 36, 40, 55, 61]) { deco('meter', 42.6, GY + 1, z + .5, Math.PI / 2, { cond: 2 + (z & 1) }); }
+  for (const z of [35.5, 39.5]) deco('bollard', 41.7, GY + 1, z, 0); for (const [x, z] of [[61.5, 52.2], [65.5, 52.2], [61.5, 57.8], [65.5, 57.8]]) deco('bollard', x, GY + 1, z, 0);
+  for (const [x, z] of [[47.5, 42.5], [49, 92.5], [47, 130.5], [48.5, 64]]) decal('manhole', x, GY + 1.011, z, hash(x | 0, z | 0) * 6, 1, 1, { floor: true });
+  for (const [x, z, ry] of [[43.25, 58, 0], [52.75, 90, 0], [43.25, 112, 0], [52.75, 44, 0]]) decal('drain', x, GY + 1.012, z, ry, .5, 1, { floor: true });
+  for (const [x, z] of [[56.4, 30.3], [41.3, 67], [70.5, 37.5]]) deco('garbage', x, GY + 1.01, z, hash(x | 0, z | 0, 3) * 6); deco('planks', 41.4, GY + 1.01, 98, 1.2); decal('trail', 52.5, GY + 1.012, 134, .2, .9, 2.8, { floor: true }); decal('burn', 60.5, GY + 1.012, 53.6, .5, 2.2, 2.2, { floor: true });
+  // asset list batch 4: yards, sheds, vehicles, story scenes
+  const yd = (t, x, z, ry = 0, o = {}) => deco(t, x, GY + 1, z, ry, o), ys = (t, x, z, ry = 0, o = {}) => { yd(t, x, z, ry, o); const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, B.collide); };
+  yd('clothesline', 25.6, 90, Math.PI / 2); ys('swing', 25, 95.5, 0, { cond: 3 }); ys('grill', 27.6, 87.4, 1); ys('doghouse', 23.8, 97.4, Math.PI / 2); yd('dogbowl', 25, 97, 0); ys('firewood', 28.3, 93.5, Math.PI / 2); ys('stump', 24, 92.8, .4); yd('flowerpot', 28.4, 88.6, 0); yd('lawnchair', 26.8, 88.8, -2.4, { cond: 3 });
+  fill(22, GY + 1, 104, 25, GY + 3, 107, B.planks); fill(23, GY + 1, 105, 24, GY + 3, 106, 0); fill(21, GY + 4, 103, 26, GY + 4, 108, B.roof); addDoor(25, GY + 1, 105, 0, -1, 'wood', hash(25, 105) < .5 ? 'open' : 'closed');
+  put('crate2', 23, 106, Math.PI / 2); yd('broom', 23.2, 105.1, .3); deco('gascan', 24.4, GY + 1, 106.6, 1); put('cardbox', 23, 105, Math.PI / 2);
+  ys('tramp', 26.8, 110.5, 0, { cond: 3 }); ys('planter', 28.4, 113.5, Math.PI / 2); ys('rainbarrel', 28.4, 102.6, 0); ys('recycle', 28.3, 115.6, Math.PI / 2); yd('gnome', 26, 103.4, .5); ys('birdbath', 24.5, 113, 0);
+  ys('propane', 71, 87.5, Math.PI / 2); ys('rainbarrel', 70.5, 97.6, 0); ys('firewood', 70.4, 95, Math.PI / 2); yd('lawnchair', 71.5, 99.6, 2.2); yd('flowerpot', 70.4, 88.8, 0);
+  ys('swing', 75, 107.5, 0); ys('slide', 72.4, 112.5, Math.PI / 2); yd('clothesline', 78, 113, Math.PI / 2); ys('grill', 70.8, 105.4, 2); ys('patiotable', 73.5, 117, 0); yd('lawnchair', 72.4, 117.3, 1.3); yd('lawnchair', 74.6, 117.6, -1.6, { cond: 3 }); ys('doghouse', 78.6, 118.4, -Math.PI / 2); yd('dogbowl', 77.4, 118, 0);
+  for (const [x0, z0] of HOUSES) { const w = x0 < CX; yd('rocker', w ? 40.4 : 57.7, z0 + 5, w ? Math.PI / 2 : -Math.PI / 2); yd('porchchair', w ? 40.4 : 57.7, z0 + 6.4, w ? Math.PI / 2 + .3 : -Math.PI / 2 - .2, { cond: 2 + (z0 & 1) }); yd('flowerpot', w ? 40.3 : 57.8, z0 + 3.6, 0); }
+  for (let z = 86; z <= 117; z++) { if (hash(z, 21, 5) < .15) continue; yd('picket', 21.5, z + .5, Math.PI / 2, { cond: hash(z, 22) < .3 ? 3 : 2 }); } for (let z = 100; z <= 118; z++) if (hash(z, 80, 5) > .15) yd('picket', 80.5, z + .5, Math.PI / 2, { cond: hash(z, 81) < .3 ? 3 : 2 });
+  for (let x = 22; x <= 28; x++) if (hash(x, 100, 5) > .2) yd('picket', x + .5, 100, 0, { cond: hash(x, 101) < .3 ? 3 : 2 });
+  car(51.4, 138, .25, 'ambulance', { len: 3.6 }); car(45.6, 146, .04, 'bus', { len: 5.4 }); car(52, 77, 1.45, 'suv'); car(33, 75.8, -1.6, 'van', { len: 3.6 }); car(68, 77, 1.3, 'sedan', { flip: true });
+  deco('veh', 46.8, GY + 1, 57.5, .7, { kind: 'moto', tip: true }); deco('veh', 60.5, GY + 1, 121.2, -1.2, { kind: 'moto' }); deco('veh', 41.4, GY + 1, 93.4, 1.6, { kind: 'bike', tip: true }); deco('veh', 41.2, GY + 1, 34.3, 0, { kind: 'bike', tip: true });
+  deco('veh', 64.6, GY + 1.01, 79.6, 2.3, { kind: 'cardoor' }); deco('veh', 71.6, GY + 1.01, 75.2, .5, { kind: 'hood' }); deco('veh', 49.6, GY + 1.01, 72.6, 1.2, { kind: 'bumper' }); deco('veh', 47.2, GY + 1.01, 108.2, .4, { kind: 'cardoor' }); decal('oil', 52.4, GY + 1.012, 77.3, 1.4, 2.4, 1.6, { floor: true });
+  deco('sleeparea', 34.6, GY + 1.01, 60, 0); deco('eradio', 36.6, GY + 1.01, 59.4, -.4); decal('photos', 29.02, GY + 2.4, 59.6, Math.PI / 2, 1.6, 1.5); decal('evacmap', 29.02, GY + 2.4, 57.2, Math.PI / 2, 1, 1);
+  deco('memorial', 56.5, GY + 1.01, 24, -Math.PI / 2); decal('missing', 57.97, GY + 2.2, 23.3, -Math.PI / 2, .7, .7); decal('missing', 57.97, GY + 2.3, 24.6, -Math.PI / 2, .7, .7); deco('ironing', 62, GY + 1, 141.4, .3);
+  // a grave behind the motel, with a note
+  deco('grave', 74, GY + 1, 131, Math.PI / 2); letter(73.3, GY + 1.14, 130.7, .5, 'Note pinned to the cross', "ELLIE\n\nShe was eight. She liked the river and the dog and the stupid songs on the radio.\n\nI couldn't keep her safe. Forgive me.\n\n- S.");
+  letter(37.4, GY + 2.01, 41.2, 1.2, 'IOU on the counter', "IOU\n\n2 cans beans\n1 roll bandages\n1 flashlight battery\n\nWill pay when this is all over. Sorry Mr. Dale.\n\n- R.");
+  letter(64.5, GY + 2.01, 128.4, .4, 'Motel guest book page', "Room 1 - Paid thru Friday\nRoom 2 - Paid thru Friday\nRoom 3 - Sick guest. Do NOT open. Leave food at door.\nRoom 4 - checked out??\n\n(scrawled under it) The one in 3 woke up. He's not sick anymore.");
+  // decay: puddles, stains, soot under the burnt cars, blood trails, glass and rubble along the storefronts
+  for (const [x, z, w, d] of [[46.5, 60, 3, 2], [50.5, 92, 2.4, 1.6], [45, 110, 3.2, 2], [55, 40, 1.6, 1.2], [64, 58, 3, 2.2]]) decal('puddle', x, GY + 1.012, z, hash(x | 0, z | 0) * 6, w, d, { floor: true });
+  decal('soot', 49.6, GY + 1.011, 104, .45, 4.6, 8.4, { floor: true }); decal('soot', 61, GY + 1.011, 77, 1.5, 4.6, 8.4, { floor: true });
+  decal('blood', 57.4, GY + 1.012, 136.4, 1.7, 1.2, 2.6, { floor: true }); decal('blood', 62, GY + 1.012, 36, .3, 1.4, 2.8, { floor: true }); decal('blood', 34, GY + 1.012, 38, 2.2, 1.2, 1.8, { floor: true });
+  decal('soot', 39.98 + .04, GY + 3, 33.5, Math.PI / 2, 2.6, 3.2, { wall: true }); decal('stain', 27 - .02, GY + 4, 34, -Math.PI / 2, 3, 3);
+  for (let z = 31; z <= 44; z += 2.6) deco('glass', 41 + hash(z | 0, 8) * .8, GY + 1.01, z, hash(z | 0, 9) * 6);
+  for (let i = 0; i < 26; i++) { const x = hash(i, 71) < .5 ? 40 + hash(i, 72) * 3 : 54 + hash(i, 72) * 3, z = 4 + hash(i, 73) * 150; if (get(Math.floor(x), GY + 1, Math.floor(z)) === 0) deco(hash(i, 74) < .7 ? 'litter' : 'rubble', x, GY + 1.01, z, hash(i, 75) * 6); }
+  // telephone poles along the west sidewalk
+  for (let z = 6; z < D; z += 13) { fill(41, GY + 1, z, 41, GY + 9, z, B.log); poles.push([41.5, GY + 9.6, z + .5]); }
+  // trees and grass
+  for (let i = 0; i < 260; i++) { const x = Math.floor(hash(i, 1) * W), z = Math.floor(hash(i, 2) * D);
+    if ((x > 22 && x < 81) || get(x, GY + 1, z) !== 0) continue; tree(x, z); }
+  for (const [x, z] of [[24, 50], [24, 76], [75, 90], [76, 30], [23, 120], [77, 120]]) if (get(x, GY + 1, z) === 0) tree(x, z);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const t = get(x, GY, z); if (get(x, GY + 1, z) !== 0) continue;
+    const near = Math.abs(x - CX) < 12 ? .45 : .3;
+    if ((t === B.grass && hash(x, z, 8) < near) || (t === B.dead && hash(x, z, 8) < .22)) set(x, GY + 1, z, B.plant); }
+  // overgrowth on the road: overlay on the asphalt block + one grass plant block above (each block clears on its own)
+  for (let z = 0; z < D; z++) for (let x = R0; x <= R1; x++) { if (x === CX || get(x, GY + 1, z) !== 0) continue;
+    const h = hash(x * 13, z * 7), patch = vn(x * .35 + 7, z * .22); let o = -1;
+    if (x === R0 && h < .7) o = 2; else if (x === R1 && h < .7) o = 3; else if (patch > .72) o = [8, 9, 10, 11][Math.floor(h * 4)];
+    else if (patch > .64) o = [5, 1, 6][Math.floor(h * 3)]; else if (crack[z * W + x] === 2 && h < .6) o = 7; else if (h < .05) o = [0, 1, 5][Math.floor(h * 60) % 3];
+    if (o >= 0) { ovl[z * W + x] = o; const p = o === 2 || o === 3 ? .55 : o >= 8 ? .3 : .12; if (o !== 6 && o !== 1 && hash(x, z, 33) < p) set(x, GY + 1, z, B.plant); } }
+  placeDisplays();
+}
+
+// ---- meshing ----
+let L = {}; // layer names -> index (set by init)
+const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8 };
+function layerFor(id, face, x, y, z) {
+  const d = DEF[id]; let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
+  if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];
+    return L[n.slice(0, -1) + (1 + Math.floor(hash(x, z, y) * variants[n]))]; }
+  return L[n];
+}
+// face table: axis d, sign s, u/v axes chosen so u x v = +d
+const AX = [[1, 2], [2, 0], [0, 1]];
+const FACES = []; for (let d = 0; d < 3; d++) for (const s of [1, -1]) FACES.push({ d, s, u: AX[d][0], v: AX[d][1] });
+// face index for texture: 0 +x,1 -x,2 +y(top),3 -y,4 +z,5 -z
+const AOC = [.42, .6, .8, 1];
+const occ = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].opaque ? 1 : 0; };
+export function buildChunk(cx, cz) {
+  const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], n: [], i: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], n: [], i: [] };
+  const x0 = cx * CS, z0 = cz * CS; const P = [0, 0, 0], Q = [0, 0, 0];
+  for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
+    const id = get(x, y, z); if (!id || DEF[id].hidden) continue; const df = DEF[id];
+    if (df.plant) { addPlant(C, x, y, z); continue; }
+    const T = df.cutout ? C : O;
+    FACES.forEach((f, fi) => {
+      P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
+      if (nb && (DEF[nb].opaque || (df.cutout && nb === id))) return;
+      const layer = layerFor(id, fi, x, y, z); const base = T.p.length / 3; const ao = [];
+      const corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
+      for (const [cu, cv] of corners) {
+        Q[0] = x; Q[1] = y; Q[2] = z; if (f.s > 0) Q[f.d] += 1; Q[f.u] += cu; Q[f.v] += cv; T.p.push(Q[0], Q[1], Q[2]);
+        P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const du = cu ? 1 : -1, dv = cv ? 1 : -1;
+        const s1 = occ(P[0] + (f.u === 0 ? du : 0), P[1] + (f.u === 1 ? du : 0), P[2] + (f.u === 2 ? du : 0));
+        const s2 = occ(P[0] + (f.v === 0 ? dv : 0), P[1] + (f.v === 1 ? dv : 0), P[2] + (f.v === 2 ? dv : 0));
+        const cc = occ(P[0] + (f.u === 0 ? du : 0) + (f.v === 0 ? dv : 0), P[1] + (f.u === 1 ? du : 0) + (f.v === 1 ? dv : 0), P[2] + (f.u === 2 ? du : 0) + (f.v === 2 ? dv : 0));
+        const a = s1 && s2 ? 0 : 3 - (s1 + s2 + cc); ao.push(a); const k = df.cutout ? 1 : AOC[a]; T.c.push(k, k, k);
+        // texture coords: tops use world x/z, sides use horizontal/vertical so images stay upright
+        let tu, tv; const wx = Q[0] - x, wy = Q[1] - y, wz = Q[2] - z;
+        if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = wy; } else { tu = f.s > 0 ? wx : 1 - wx; tv = wy; }
+        T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
+        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 ? -1 : 0);
+        const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
+      }
+      if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    });
+  }
+  return [geo(O), geo(C)];
+}
+function addPlant(T, x, y, z) {
+  const ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = L['plant' + k];
+  const h = .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
+  const tint = .85 + hash(x, z, 1) * .3;
+  for (const [ax, az] of [[.45, .45], [.45, -.45]]) { const b = T.p.length / 3;
+    T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
+    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tint, tint, tint); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); }
+    T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+}
+function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(T.uv, 2));
+  g.setAttribute('aL', new THREE.Float32BufferAttribute(T.l, 1)); g.setAttribute('aO', new THREE.Float32BufferAttribute(T.o, 1)); g.setAttribute('aD', new THREE.Float32BufferAttribute(T.dc, 1));
+  g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
+export function setLayers(names) { L = names; }
+
+// ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.
+export function raycast(o, d, max, pred = id => id !== 0 && id !== B.collide) {
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z); const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
+  const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z);
+  let tx = (sx > 0 ? x + 1 - o.x : o.x - x) * tdx, ty = (sy > 0 ? y + 1 - o.y : o.y - y) * tdy, tz = (sz > 0 ? z + 1 - o.z : o.z - z) * tdz; let nx = 0, ny = 0, nz = 0, t = 0;
+  while (t <= max) { const id = get(x, y, z); if (pred(id)) return { x, y, z, nx, ny, nz, dist: t, id };
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; nx = -sx; ny = nz = 0; } else if (ty < tz) { y += sy; t = ty; ty += tdy; ny = -sy; nx = nz = 0; } else { z += sz; t = tz; tz += tdz; nz = -sz; nx = ny = 0; } }
+  return null;
+}

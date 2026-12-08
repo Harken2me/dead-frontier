@@ -1,0 +1,80 @@
+// Clock, sun and sky colours, quests, XP and passing rain.
+// Part of the split of the old single main.js. Load order matters: this file runs right after the one imported first.
+import '../core/viewmodel.js';
+import * as THREE from 'three';
+import { state } from '../core/state.js';
+import { $, clamp, lerp, rnd, sm } from '../core/util.js';
+import { hemi, scene, skyU, sun, vmHemi, vmSun } from '../core/render.js';
+import { signMeshes } from '../world/scenery.js';
+import { P } from './player.js';
+import { att, toast } from '../ui/hud.js';
+import { sfx } from '../core/audio.js';
+import { closeOv, openOv } from '../ui/overlays.js';
+
+// ---------- survival, time, quests ----------
+state.clock = 18 * 60 + 20; state.day = 1;
+const stats = { crates: 0, placed: 0, kills: 0, noteRead: false, sleptOnce: false };
+const QUEST = [ { t: 'Read the note in your motel room', done: () => stats.noteRead },
+  { t: () => `Search supply crates (${Math.min(stats.crates, 3)}/3)`, done: () => stats.crates >= 3 },
+  { t: () => `Build a shelter: place blocks (${Math.min(stats.placed, 20)}/20)`, done: () => stats.placed >= 20 },
+  { t: 'Make it to morning', done: () => state.day > 1 && state.clock > 6 * 60 } ];
+let questDone = [false, false, false, false];
+function drawQuest() { const ul = $('ql'); ul.innerHTML = ''; let shown = 0;
+  QUEST.forEach((q, i) => { const max = innerHeight < 430 ? 2 : 3; if (shown >= max) return; if (questDone[i] && QUEST.slice(i + 1).some(d => !d) && max < 3) return;
+    const li = document.createElement('li'); li.textContent = typeof q.t === 'function' ? q.t() : q.t; if (questDone[i]) li.className = 'done'; ul.appendChild(li); shown++; }); }
+// quest tracker: collapsible (saved per device); the header opens the Quests screen
+let qMinOn = false;
+try { qMinOn = localStorage.getItem('df_qmin') === '1'; } catch (_) {}
+function setQMin(on) { qMinOn = on; $('quest').classList.toggle('min', on); try { localStorage.setItem('df_qmin', on ? '1' : '0'); } catch (_) {} }
+const QUEST_INFO = { title: 'Civilization Ended', desc: 'You woke up in a roadside motel outside Riverside with a fever that should have killed you. Someone left a note. Find out what is left of the town, gather what you can and get through your first night.' };
+function openQuests() { state.invTab = 'quest'; closeOv('inv', true); closeOv('craftOv', true); drawQuests(); openOv('questOv'); }
+function drawQuests() { document.querySelectorAll('.bagTabs button').forEach(b => b.classList.toggle('on', b.dataset.t === 'quest')); const firstOpen = questDone.findIndex(d => !d);
+  const done = questDone.filter(Boolean).length, all = done === QUEST.length;
+  $('qList').innerHTML = `<div class="qcard"><h3><svg viewBox="0 0 24 24"><path d="M12 1.5l10.5 10.5L12 22.5 1.5 12z" fill="none" stroke="#e8a54b" stroke-width="2"/><path d="M12 6.5v7" stroke="#e8a54b" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.6" fill="#e8a54b"/></svg>${QUEST_INFO.title}</h3><div class="tags" style="margin-bottom:6px"><span class="tag c" style="background:${all ? '#7fb069' : '#e8a54b'}">${all ? 'Complete' : 'Main story · active'}</span><span class="tag">${done} / ${QUEST.length} done</span></div><p>${QUEST_INFO.desc}</p>
+    ${QUEST.map((q, i) => `<div class="qobj${questDone[i] ? ' done' : ''}${i === firstOpen ? ' cur' : ''}"><i></i><span>${typeof q.t === 'function' ? q.t() : q.t}</span><b>+50 XP</b></div>`).join('')}</div>
+    <div class="qcard" style="opacity:.75"><h3 style="font-size:15px;color:#cbbfa9">More to come</h3><p style="margin:0">Side jobs and faction work will show up here as you meet people.</p></div>`;
+  const note = document.querySelector('#noteOv .note');
+  $('qDet').innerHTML = stats.noteRead ? `<div class="dSec">The note from the motel</div><div class="qnote">${[...note.querySelectorAll('p')].map(p => p.textContent).join('\n\n')}</div>` : `<div class="dEmpty"><div>You haven't read the note yet.<br>It is on the crate by the motel bed.</div></div>`; }
+$('questClose').onclick = () => closeOv('questOv');
+$('quest').classList.toggle('min', qMinOn);
+$('qMin').addEventListener('pointerdown', e => { e.stopPropagation(); e.preventDefault(); setQMin(!qMinOn); });
+$('qHead').addEventListener('pointerdown', e => { if (e.target.closest('#qMin')) return; e.preventDefault(); openQuests(); });
+function checkQuest() { let ch = false; QUEST.forEach((q, i) => { if (!questDone[i] && q.done()) { questDone[i] = true; ch = true; addXP(50); toast('Objective complete'); sfx.pickup(); } }); if (ch || Math.random() < .05) drawQuest(); }
+function addXP(n) { n = Math.round(n * (1 + .08 * att('understanding'))); P.xp += n; while (P.xp >= P.lv * 100) { P.xp -= P.lv * 100; P.lv++; toast('Level ' + P.lv); } $('lv').textContent = 'Lv. ' + P.lv; $('xpb').style.width = (P.xp / (P.lv * 100) * 100) + '%'; $('xpt').textContent = `${P.xp} / ${P.lv * 100} XP`; }
+function sunState() { const h = state.clock / 60; const f = (h - 5.5) / 14.25; const el = Math.sin(Math.PI * clamp(f, -.2, 1.2)) * 55 * (f < 0 || f > 1 ? 1 : 1); const az = lerp(Math.PI * .85, -Math.PI * .18, clamp(f, 0, 1));
+  const e = el * Math.PI / 180; return { el, dir: new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az)).normalize() }; }
+const C = (r, g, b) => new THREE.Color(r, g, b);
+const PAL = { day: [C(.2, .34, .62), C(.5, .62, .8), C(.78, .78, .76)], gold: [C(.13, .13, .26), C(.62, .32, .30), C(.95, .48, .24)], dusk: [C(.04, .05, .12), C(.2, .12, .2), C(.36, .18, .14)], night: [C(.008, .01, .025), C(.015, .022, .045), C(.035, .045, .075)] };
+const mixPal = (a, b, t) => a.map((c, i) => c.clone().lerp(b[i], t));
+function applyTime() { const { el, dir } = sunState(); let p;
+  if (el > 12) p = mixPal(PAL.gold, PAL.day, sm(12, 30, el)); else if (el > 0) p = PAL.gold.map(c => c.clone()); else if (el > -7) p = mixPal(PAL.gold, PAL.dusk, sm(0, -7, el)); else p = mixPal(PAL.dusk, PAL.night, sm(-7, -14, el));
+  const night = sm(-3, -12, el); skyU.uZen.value.copy(p[0]); skyU.uMid.value.copy(p[1]); skyU.uHor.value.copy(p[2]); skyU.uNight.value = night; skyU.uSunVis.value = sm(-3, 1, el);
+  skyU.uSun.value.copy(dir); scene.fog.color.copy(p[2]).multiplyScalar(.82); scene.fog.density = lerp(.016, .028, night);
+  const sunUp = sm(-1, 4, el); const moonDir = dir.clone().negate(); moonDir.y = Math.abs(moonDir.y) + .5; moonDir.normalize();
+  const L = sunUp > .01 ? dir : moonDir; sun.userData.dir = L.clone().multiplyScalar(80);
+  sun.intensity = sunUp * lerp(3.4, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35; sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
+  hemi.intensity = lerp(.85, .14, night) + sm(15, 40, el) * .3; hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7);
+  vmHemi.intensity = lerp(1.2, .25, night); vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * .45;
+  for (const s of signMeshes) if (s.material.emissiveIntensity > 0) s.material.emissiveIntensity = 1.2 + Math.sin(performance.now() / 90) * (rnd() < .02 ? 1.2 : .15);
+  const hh = Math.floor(state.clock / 60) % 24, mm = Math.floor(state.clock % 60); $('time').textContent = `${(hh % 12) || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
+  $('day').textContent = `Day ${state.day}`; $('temp').textContent = `${Math.round(lerp(74, 56, night))}°F`; $('sunic').style.opacity = el > 0 ? 1 : .35; return night; }
+// ---------- weather: passing rain ----------
+state.rain = 0; state.rainTgt = 0; let weatherT = 150 + rnd() * 200;
+const RN = 1400;
+const rainPos = new Float32Array(RN * 6), rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+const rainMat = new THREE.LineBasicMaterial({ color: 0xa8b4c0, transparent: true, opacity: 0, fog: true });
+const rainL = new THREE.LineSegments(rainGeo, rainMat);
+rainL.frustumCulled = false;
+scene.add(rainL);
+const drops = Array.from({ length: RN }, () => [(rnd() - .5) * 44, rnd() * 26, (rnd() - .5) * 44]);
+function updateWeather(dt) { weatherT -= dt; if (weatherT <= 0) { const was = state.rainTgt; state.rainTgt = was ? 0 : (rnd() < .65 ? .55 + rnd() * .45 : 0); weatherT = state.rainTgt ? 70 + rnd() * 120 : 160 + rnd() * 260;
+    if (!was && state.rainTgt && state.playing) toast('It is starting to rain'); }
+  state.rain += (state.rainTgt - state.rain) * Math.min(1, dt * .25); if (state.rain < .01 && !state.rainTgt) { rainL.visible = false; if (sfx.rainG) sfx.rainG.gain.value = 0; return; }
+  rainL.visible = true; rainMat.opacity = .45 * state.rain; scene.fog.density += state.rain * .02; hemi.intensity *= 1 - state.rain * .35; sun.intensity *= 1 - state.rain * .65; if (sfx.rainG) sfx.rainG.gain.value = state.rain * .16;
+  const n = Math.floor(RN * state.rain), px = P.pos.x, py = P.pos.y, pz = P.pos.z;
+  for (let i = 0; i < RN; i++) { const d = drops[i], o = i * 6; if (i >= n) { rainPos[o + 1] = rainPos[o + 4] = -999; continue; } d[1] -= dt * 19; if (d[1] < -4) { d[1] = 22; d[0] = (rnd() - .5) * 44; d[2] = (rnd() - .5) * 44; }
+    const x = px + d[0], y = py + d[1], z = pz + d[2]; rainPos[o] = x; rainPos[o + 1] = y; rainPos[o + 2] = z; rainPos[o + 3] = x + .05; rainPos[o + 4] = y + .55; rainPos[o + 5] = z + .03; }
+  rainGeo.attributes.position.needsUpdate = true; }
+
+export { stats, questDone, drawQuest, openQuests, checkQuest, addXP, applyTime, updateWeather };
