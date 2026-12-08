@@ -176,12 +176,27 @@ function worldMat(cutout) {
   return m;
 }
 const matO = worldMat(false), matC = worldMat(true);
-const chunks = new Map();
+// Chunk meshes stream around the camera (Phase A3): only chunks within the view distance get a mesh, nearest first, a few per frame,
+// and chunks a ring past it are dropped and their geometry freed. Edits to a chunk that has no mesh need nothing: it is meshed fresh
+// from the blocks when you come back. View distance (in 16-block chunks) is a setting; fog hides the edge.
+const chunks = new Map(); // "cx,cz" -> { ms: [opaque, cutout], cx, cz }
 const NX = W / CS, NZ = D / CS;
-function rebuild(cx, cz) { if (cx < 0 || cz < 0 || cx >= NX || cz >= NZ) return; const k = cx + ',' + cz; const old = chunks.get(k);
-  if (old) { old.forEach(m => { scene.remove(m); m.geometry.dispose(); }); }
+let viewR = 6, lastC = '';
+const inPlot = (cx, cz) => cx >= 0 && cz >= 0 && cx < NX && cz < NZ;
+function dropChunk(k) { const c = chunks.get(k); if (!c) return; c.ms.forEach(m => { scene.remove(m); m.geometry.dispose(); }); chunks.delete(k); }
+function rebuild(cx, cz, force = false) { if (!inPlot(cx, cz)) return; const k = cx + ',' + cz; if (!force && !chunks.has(k)) return; dropChunk(k);
   const [go, gc] = Wd.buildChunk(cx, cz); const mo = new THREE.Mesh(go, matO), mc = new THREE.Mesh(gc, matC);
-  mo.castShadow = mo.receiveShadow = true; mc.receiveShadow = true; scene.add(mo, mc); chunks.set(k, [mo, mc]); }
+  mo.castShadow = mo.receiveShadow = true; mc.receiveShadow = true; scene.add(mo, mc); chunks.set(k, { ms: [mo, mc], cx, cz }); }
+const rebuildLoaded = () => { for (const c of [...chunks.values()]) rebuild(c.cx, c.cz, true); };
+// nearest-first build order within radius r, as offsets (cached per radius)
+const ORDER = new Map(); const orderFor = r => { let o = ORDER.get(r); if (!o) { o = []; for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dz * dz <= r * r + r) o.push([dx, dz, dx * dx + dz * dz]); o.sort((a, b) => a[2] - b[2]); ORDER.set(r, o); } return o; };
+// build up to `budget` missing chunks around (px, pz); all = build every one now (loading screens). Returns how many are still missing.
+function streamChunks(px, pz, budget = 2, all = false) { const ccx = Math.floor(px / CS), ccz = Math.floor(pz / CS), key = ccx + ',' + ccz, r = viewR;
+  if (key !== lastC) { lastC = key; const lim = (r + 1) * (r + 1) + r + 1; for (const [k, c] of [...chunks]) { const dx = c.cx - ccx, dz = c.cz - ccz; if (dx * dx + dz * dz > lim) dropChunk(k); } }
+  let built = 0, missing = 0; for (const [dx, dz] of orderFor(r)) { const cx = ccx + dx, cz = ccz + dz; if (!inPlot(cx, cz) || chunks.has(cx + ',' + cz)) continue; if (all || built < budget || dx * dx + dz * dz <= 2) { rebuild(cx, cz, true); built++; } else missing++; } // your own chunk and its neighbours never wait
+  return missing; }
+function setViewDist(n) { viewR = Math.max(2, Math.min(32, n | 0)); lastC = ''; }
+const chunkStats = () => ({ loaded: chunks.size, viewR, total: NX * NZ });
 const dirty = new Set();
 const markDirty = (x, z) => { const cx = Math.floor(x / CS), cz = Math.floor(z / CS); dirty.add(cx + ',' + cz);
   if (x % CS === 0) dirty.add((cx - 1) + ',' + cz); if (x % CS === CS - 1) dirty.add((cx + 1) + ',' + cz); if (z % CS === 0) dirty.add(cx + ',' + (cz - 1)); if (z % CS === CS - 1) dirty.add(cx + ',' + (cz + 1)); };
@@ -197,4 +212,4 @@ scene.add(far);
 
 export { gradeU };
 export { canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
-  rebuild, dirty, markDirty };
+  rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };

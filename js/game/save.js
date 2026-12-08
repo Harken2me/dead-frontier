@@ -4,7 +4,7 @@ import './loop.js';
 import * as Wd from '../world.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp } from '../core/util.js';
-import { NX, NZ, camera, canvas, composer, flash, rebuild, renderer, scene, vmCam } from '../core/render.js';
+import { NX, NZ, camera, canvas, composer, flash, rebuild, rebuildLoaded, renderer, scene, vmCam } from '../core/render.js';
 import { dKey, doorMap, doorVisual } from '../world/doors.js';
 import { centerOf, furnMap, furnVisual, syncFurn, syncFurniture } from '../world/furniture.js';
 import { noteMesh } from '../world/decor.js';
@@ -67,7 +67,7 @@ function applySave(s) { const pairs = (arr, f) => { for (let i = 0; i < arr.leng
     Wd.loot.clear(); s.loot.forEach(k => Wd.loot.add(k));
     (s.dl || []).forEach((v, i) => { if (Wd.doors[i]) Wd.doors[i].locked = !!v; });
     s.doors.forEach((st, i) => { const d = Wd.doors[i]; if (!d || st === d.state) return; if (st === 'gone') { doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); scene.remove(d.g); d.state = 'gone'; } else { d.state = st; doorVisual(d); } });
-    for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) rebuild(cx, cz); computeTops(); syncFurn();
+    rebuildLoaded(); computeTops(); syncFurn();
     if (s.fu) JSON.parse(s.fu).forEach(([cd, cl, ry, cells, car, tl, pt = -1, lk = 0, vv = -1], i) => { const f = Wd.furniture[i]; if (!f) return; f.locked = !!lk; if (vv >= 0 && vv !== f.v) { f.v = vv; furnVisual(f); } if (cd === (f.cond ?? 2) && !cl && ry === f.ry && JSON.stringify(cells) === JSON.stringify(f.cells) && !car && !!tl === !!f.tilt && pt === (f.paint ?? -1)) return; f.paint = pt;
       f.cells.forEach(([x, y, z]) => furnMap.delete(x + ',' + y + ',' + z)); f.cond = cd; f.clean = !!cl; f.ry = ry; f.tilt = !!tl; f.cells = cells; [f.x, f.y, f.z] = centerOf(f, cells);
       if (car) { P.carry = f; furnVisual(f); } else if (cells.every(([x, y, z]) => get(x, y, z) === B.furn)) { cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); furnVisual(f); } });

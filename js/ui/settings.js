@@ -4,7 +4,7 @@ import './craft.js';
 import * as Wd from '../world.js';
 import { state, hooks } from '../core/state.js';
 import { $, isTouch } from '../core/util.js';
-import { applyQuality, canvas } from '../core/render.js';
+import { applyQuality, canvas, setViewDist } from '../core/render.js';
 import { drawHotbar } from './icons.js';
 import { P } from '../game/player.js';
 import { toast } from './hud.js';
@@ -14,7 +14,7 @@ import { saveGame } from '../game/save.js';
 import { applyGore } from '../world/decor.js';
 
 // ---------- settings (saved on this device) ----------
-const SET_DEF = { look: 1, aimLook: .6, invertY: false, btnScale: 1, btnAlpha: 1, fov: 72, vol: .55, sfxOn: true, quest: true, minimap: true, shake: true, autoAimOff: true, gore: 3, bob: true, vignette: true, lensDirt: true, darkInside: true, layout: {} };
+const SET_DEF = { look: 1, aimLook: .6, invertY: false, btnScale: 1, btnAlpha: 1, fov: 72, vol: .55, sfxOn: true, quest: true, minimap: true, shake: true, autoAimOff: true, gore: 3, bob: true, vignette: true, lensDirt: true, darkInside: true, view: 0, layout: {} }; // view 0 = by device (6 chunks on touch, 8 on desktop)
 const SET = (() => { try { return { ...SET_DEF, ...JSON.parse(localStorage.getItem('df_settings') || '{}') }; } catch (_) { return { ...SET_DEF }; } })();
 hooks.SET = SET;
 const saveSet = () => { try { localStorage.setItem('df_settings', JSON.stringify(SET)); } catch (_) {} };
@@ -36,7 +36,7 @@ function drawSettings() { document.querySelectorAll('#setTabs button').forEach(b
     sec('Touch buttons'); slider('btnScale', 'Button size', 'Scales every on-screen button', .7, 1.4, .05, pct); slider('btnAlpha', 'Button opacity', '', .3, 1, .05, pct);
     buttons('Button layout', 'Drag any button to where your thumbs want it, and resize each one', [['Edit layout', () => startHudEdit(), 'p'], ['Reset', () => { SET.layout = {}; applySettings(); saveSet(); toast('Button layout reset'); }]]);
     toggle('autoAimOff', 'Stop aiming when switching', 'The aim toggle turns off when you change to something that is not a gun'); }
-  if (setTab === 'graphics') { sec('Display'); slider('fov', 'Field of view', 'How wide you see', 60, 95, 1, v => Math.round(v) + '°'); buttons('Quality', 'Phone runs faster on weaker devices', [['High', () => { if (!state.quality) { state.quality = 1; applyQuality(); } drawSettings(); }, state.quality ? 'on' : ''], ['Phone', () => { if (state.quality) { state.quality = 0; applyQuality(); } drawSettings(); }, state.quality ? '' : 'on']]); toggle('shake', 'Camera shake', 'When you get hit or fire big guns'); 
+  if (setTab === 'graphics') { sec('Display'); slider('fov', 'Field of view', 'How wide you see', 60, 95, 1, v => Math.round(v) + '°'); buttons('Quality', 'Phone runs faster on weaker devices', [['High', () => { if (!state.quality) { state.quality = 1; applyQuality(); } drawSettings(); }, state.quality ? 'on' : ''], ['Phone', () => { if (state.quality) { state.quality = 0; applyQuality(); } drawSettings(); }, state.quality ? '' : 'on']]); toggle('shake', 'Camera shake', 'When you get hit or fire big guns'); buttons('View distance', 'How far the world is drawn. Shorter runs faster; fog hides the edge', [[4, 'Short'], [6, 'Medium'], [8, 'Far'], [12, 'Very far']].map(([n, l]) => [l, () => { SET.view = n; saveSet(); setViewDist(n); drawSettings(); }, (SET.view || (isTouch ? 6 : 8)) === n ? 'on' : ''])); 
     sec('Camera'); toggle('bob', 'Head bob', 'The view rises and falls as you walk'); toggle('vignette', 'Vignette', 'Darker screen edges, like a real lens'); toggle('lensDirt', 'Lens smudges', 'Faint smudges that light up when you look at something bright');
     sec('Lighting'); toggle('darkInside', 'Dark interiors', 'Deep inside buildings it gets truly dark; bring a light');
     sec('Blood & Gore'); const GL = ['Off', 'Low', 'Medium', 'Full'], GH = ['No blood, no severed limbs. Skeletons and story evidence still show.', 'A little blood, limbs drop out of sight', 'Blood and severed limbs, cleaned up sooner', 'Everything'];
