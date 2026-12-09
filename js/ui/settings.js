@@ -21,7 +21,7 @@ const saveSet = () => { try { localStorage.setItem('df_settings', JSON.stringify
 const lookMul = () => SET.look * (state.aiming ? SET.aimLook : 1);
 const TOUCH_IDS = [['stick', 'Joystick'], ['tRun', 'Sprint'], ['tCrouch', 'Crouch'], ['tLight', 'Flashlight'], ['tBag', 'Backpack'], ['tCraft', 'Crafting'], ['tAim', 'Aim'], ['tJump', 'Jump'], ['tAtk', 'Attack / use'], ['tRel', 'Reload'], ['tPlace', 'Place block'], ['tMelee', 'Quick melee'], ['tSwap', 'Switch weapon']];
 function applySettings() { for (const [id] of TOUCH_IDS) { const el = $(id), L = SET.layout[id] || [0, 0, 1]; el.style.translate = `calc(${L[0]}px * var(--k)) calc(${L[1]}px * var(--k))`; el.style.scale = (L[2] * SET.btnScale).toFixed(3); }
-  $('touch').style.opacity = SET.btnAlpha; $('quest').style.display = SET.quest ? '' : 'none'; $('mapw').style.display = SET.minimap ? '' : 'none'; if (master) master.gain.value = SET.sfxOn ? SET.vol : 0; if (state.gore !== SET.gore) { state.gore = SET.gore; applyGore(); } }
+  $('touch').style.opacity = SET.btnAlpha; $('quest').style.display = SET.quest && (Wd.spawns.note || state.studio) ? '' : 'none'; $('mapw').style.display = SET.minimap ? '' : 'none'; if (master) master.gain.value = SET.sfxOn ? SET.vol : 0; if (state.gore !== SET.gore) { state.gore = SET.gore; applyGore(); } }
 let setTab = 'controls';
 function openSettings(tab) { if (tab) setTab = tab; drawSettings(); openOv('setOv'); }
 function drawSettings() { document.querySelectorAll('#setTabs button').forEach(b => b.classList.toggle('on', b.dataset.s === setTab)); const L = $('setL'); L.innerHTML = '';

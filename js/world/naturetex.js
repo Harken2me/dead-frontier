@@ -11,6 +11,13 @@ function vnoise(cells) { const g = Array.from({ length: cells * cells }, r), out
     out[y * S + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; } return out; }
 // tileable fractal noise: big soft blotches + mid + fine
 const fbm = (w = [.5, .3, .2], c = [4, 8, 16]) => { const ns = c.map(vnoise), out = new Float32Array(S * S); for (let i = 0; i < S * S; i++) { let v = 0; for (let k = 0; k < ns.length; k++) v += ns[k][i] * w[k]; out[i] = v; } return out; };
+// stretched tileable value noise: cx cells across, cy cells down (bark fibres, rock bedding)
+function vnoise2(cx, cy) { const g = Array.from({ length: cx * cy }, r), out = new Float32Array(S * S);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const fx = x * cx / S, fy = y * cy / S, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty), x1 = (x0 + 1) % cx, y1 = (y0 + 1) % cy, a = g[y0 * cx + x0], b = g[y0 * cx + x1], c = g[y1 * cx + x0], d = g[y1 * cx + x1];
+    out[y * S + x] = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy; } return out; }
+const at = (n, x, y) => n[(((Math.round(y) % S) + S) % S) * S + (((Math.round(x) % S) + S) % S)];
+const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 function img(fn) { const d = new Uint8ClampedArray(S * S * 4); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const c = fn(x, y, y * S + x); const i = (y * S + x) * 4; d[i] = cl(c[0]); d[i + 1] = cl(c[1]); d[i + 2] = cl(c[2]); d[i + 3] = c[3] === undefined ? 255 : c[3]; } return d; }
 // colour from a smooth palette ramp (no hard steps), with per-pixel jitter like the v2 tiles
 const ramp = (stops, t) => { t = Math.max(0, Math.min(1, t)) * (stops.length - 1); const i = Math.min(stops.length - 2, Math.floor(t)); return mix(stops[i], stops[i + 1], t - i); };
@@ -35,88 +42,161 @@ N.claySide = () => { const n = fbm(); return img((x, y, i) => { const band = Mat
 N.tilled = () => { const t = N.soilDark(); return img((x, y, i) => { const k = i * 4, row = y % 16, ridge = row < 9; let c = [t[k] + (ridge ? 16 : -6), t[k + 1] + (ridge ? 12 : -6), t[k + 2] + (ridge ? 8 : -4)];
   if (ridge && r() < .05) c = jit([150, 128, 84], 16); return c; }); };
 // --- grass tops (side faces reuse grassSide built from these) ---
-N.meadow = () => ground([[72, 90, 40], [92, 108, 48], [112, 122, 58], [134, 132, 70]], { speck: [[.07, [148, 140, 84]], [.08, [56, 72, 30]], [.05, [104, 124, 52]], [.008, [176, 166, 124]]] }); // blades and seed heads like the v2 grass
-N.patchy = () => { const g = ground([[58, 76, 34], [72, 90, 40], [86, 102, 46], [100, 112, 52]], { speck: [[.03, [48, 62, 28]]] }), d = N.dryDirt(), m = vnoise(4), m2 = vnoise(8);
-  return img((x, y, i) => { const k = i * 4, v = m[i] * .7 + m2[i] * .3; if (v > .6 + (r() - .5) * .08) return [d[k] * .9, d[k + 1] * .9, d[k + 2] * .9]; return [g[k], g[k + 1], g[k + 2]]; }); };
+// meadow and patchy grass are built FROM Lucas's v2 grass tiles (passed in), so they share their exact grain and palette
+N.meadow = (g, dry) => { const m = vnoise(4), m2 = vnoise(8), sd = vnoise(16); // uncut field: the v2 grass drifting into his dry grass, a few seed heads
+  return img((x, y, i) => { const k = i * 4, t = Math.max(0, Math.min(1, (m[i] * .7 + m2[i] * .3 - .38) * 1.6)) * .55; let c = mix([g[k], g[k + 1], g[k + 2]], [dry[k], dry[k + 1], dry[k + 2]], t);
+    c = [c[0] * 1.04 + 4, c[1] * 1.03 + 3, c[2] * .96]; if (sd[i] > .66 && r() < .05) c = mix(c, [176, 164, 118], .55); return c; }); };
+N.patchy = (g, dirt) => { const m = vnoise(4), m2 = vnoise(8), m3 = vnoise(16); // worn ground: bare dirt showing through the v2 grass, grass edges shading the dirt
+  return img((x, y, i) => { const k = i * 4, v = m[i] * .6 + m2[i] * .3 + m3[i] * .1, th = .6; if (v > th) { const e = Math.min(1, (v - th) * 14); const c = [dirt[k], dirt[k + 1], dirt[k + 2]];
+      return shade(c, .78 + e * .14); } if (v > th - .03 && r() < .5) return shade([g[k], g[k + 1], g[k + 2]], .86); return [g[k], g[k + 1], g[k + 2]]; }); };
 // --- forest floors ---
 const LEAF_COLS = [[112, 64, 32], [132, 80, 36], [96, 52, 28], [150, 104, 48], [120, 92, 52], [86, 60, 34], [140, 60, 34]];
-N.litter = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base);
-  for (let n = 0; n < 150; n++) { const cx = r() * 64, cy = r() * 64, a = r() * Math.PI, L = 3 + r() * 3.5, W = 1.4 + r() * 1.6, c = LEAF_COLS[Math.floor(r() * LEAF_COLS.length)], dk = .75 + r() * .35;
-    for (let yy = -5; yy <= 5; yy++) for (let xx = -5; xx <= 5; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a); if ((u / L) ** 2 + (v / W) ** 2 > 1) continue;
-      const px = (Math.floor(cx + xx) + 64) % 64, py = (Math.floor(cy + yy) + 64) % 64, k = (py * 64 + px) * 4, vein = Math.abs(v) < .5 ? .82 : 1, j = (r() - .5) * 12;
-      d[k] = cl(c[0] * dk * vein + j); d[k + 1] = cl(c[1] * dk * vein + j); d[k + 2] = cl(c[2] * dk * vein + j); } } return d; };
-N.needles = () => { const base = ground([[58, 40, 26], [74, 52, 32], [88, 62, 38]], {}), d = new Uint8ClampedArray(base);
-  for (let n = 0; n < 300; n++) { const x0 = r() * 64, y0 = r() * 64, a = r() * Math.PI * 2, L = 3 + r() * 4, g = r(), c = g < .7 ? [104 + g * 30, 70 + g * 16, 40 + g * 10] : [80 + g * 20, 60 + g * 10, 38];
-    for (let t = 0; t < L; t++) { const px = (Math.floor(x0 + Math.cos(a) * t) + 64) % 64, py = (Math.floor(y0 + Math.sin(a) * t) + 64) % 64, k = (py * 64 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; } }
-  for (let n = 0; n < 3; n++) { const cx = 6 + r() * 52, cy = 6 + r() * 52; for (let yy = -3; yy <= 3; yy++) for (let xx = -2; xx <= 2; xx++) { if ((xx / 2.4) ** 2 + (yy / 3.4) ** 2 > 1) continue; const k = ((Math.floor(cy + yy)) * 64 + Math.floor(cx + xx)) * 4, s = (xx + yy) % 2 ? 0 : 16; d[k] = 92 + s; d[k + 1] = 62 + s; d[k + 2] = 36 + s; } } // pinecones
+N.litter = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), dens = vnoise(4); // last autumn's leaves, settled and half rotted into the soil
+  const put = (px, py, c, a) => { const k = (py * 64 + px) * 4; d[k] = cl(d[k] + (c[0] - d[k]) * a); d[k + 1] = cl(d[k + 1] + (c[1] - d[k + 1]) * a); d[k + 2] = cl(d[k + 2] + (c[2] - d[k + 2]) * a); };
+  for (let n = 0; n < 190; n++) { const cx = r() * 64, cy = r() * 64; if (at(dens, cx, cy) < .3 && r() < .6) continue; const a = r() * Math.PI, L = 1.8 + r() * 2.6, W = .9 + r() * 1.2, c = mix(LEAF_COLS[Math.floor(r() * LEAF_COLS.length)], [70, 54, 38], .25 + r() * .35), op = .72 + r() * .28, rot = r() < .3;
+    for (let yy = -4; yy <= 4; yy++) for (let xx = -4; xx <= 4; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a); if ((u / L) ** 2 + (v / W) ** 2 > 1) continue; if (rot && r() < .35) continue; // rotted leaves have holes
+      const vein = Math.abs(v) < .45 ? .84 : 1, j = (r() - .5) * 10; put((Math.floor(cx + xx) + 64) % 64, (Math.floor(cy + yy) + 64) % 64, [c[0] * vein + j, c[1] * vein + j, c[2] * vein + j], op); } }
+  for (let t = 0; t < 3; t++) { let x = r() * 64, y = r() * 64, a = r() * 6.28; for (let q = 0; q < 8 + r() * 8; q++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .3; put(((Math.floor(x) % 64) + 64) % 64, ((Math.floor(y) % 64) + 64) % 64, [74, 58, 42], .9); } } // twigs
   return d; };
-N.moss = () => ground([[46, 66, 28], [60, 84, 34], [78, 100, 40], [98, 118, 50]], { c: [6, 12, 32], w: [.4, .35, .25], speck: [[.08, [116, 132, 58]], [.06, [36, 50, 24]], [.01, [140, 120, 70]]] });
+N.needles = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), dens = vnoise(6); // fallen needles matted over the soil, thicker in drifts
+  for (let n = 0; n < 300; n++) { const x0 = r() * 64, y0 = r() * 64, dv = at(dens, x0, y0); if (r() > dv * 1.2) continue; const a = r() * Math.PI * 2, L = 2 + r() * 4, g = r(), c = mix(g < .75 ? [118 + g * 26, 80 + g * 14, 46 + g * 8] : [92, 72, 48], [60, 46, 32], .25 + r() * .3);
+    for (let t = 0; t < L; t++) { const px = (Math.floor(x0 + Math.cos(a) * t) + 64) % 64, py = (Math.floor(y0 + Math.sin(a) * t) + 64) % 64, k = (py * 64 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; } }
+  if (r() < .6) { const cx = 6 + r() * 52, cy = 6 + r() * 52; for (let yy = -3; yy <= 3; yy++) for (let xx = -2; xx <= 2; xx++) { if ((xx / 2.4) ** 2 + (yy / 3.4) ** 2 > 1) continue; const k = ((Math.floor(cy + yy)) * 64 + Math.floor(cx + xx)) * 4, sv = (xx + yy) % 2 ? 0 : 14; d[k] = 92 + sv; d[k + 1] = 64 + sv; d[k + 2] = 40 + sv; } } // the odd pinecone
+  return d; };
+N.moss = () => ground([[46, 66, 28], [60, 84, 34], [78, 100, 40], [98, 118, 50]], { c: [6, 12, 32], w: [.4, .35, .25], speck: [[.04, [104, 122, 54]], [.03, [42, 58, 26]], [.006, [140, 120, 70]]], j: 12 });
 // --- rock ---
-N.limestone = () => { const n = fbm([.5, .3, .2], [4, 8, 32]), b = vnoise(4);
-  return img((x, y, i) => { const strata = Math.floor((y + b[i] * 10) / 11), t = (strata % 2 ? .08 : 0) + n[i] * .8; let c = jit(ramp([[134, 130, 118], [158, 154, 140], [176, 172, 158], [190, 186, 170]], t), 10);
-    if (Math.abs(((y + b[i] * 10) % 11) - 10.5) < .6) c = [c[0] * .72, c[1] * .72, c[2] * .72]; if (r() < .015) c = [96, 92, 84]; return c; }); };
-N.limestoneTop = () => ground([[140, 136, 122], [160, 156, 142], [178, 174, 160]], { speck: [[.02, [110, 106, 96]]] });
-N.rock = () => { const n = fbm([.5, .3, .2], [4, 8, 32]), cr = vnoise(5), cr2 = vnoise(9);
-  return img((x, y, i) => { let c = jit(ramp([[70, 70, 68], [86, 86, 84], [102, 100, 96], [118, 116, 110]], n[i] * 1.1), 10);
-    if (Math.abs(cr[i] - .5) < .014 || Math.abs(cr2[i] - .5) < .01) c = [40, 40, 40]; return c; }); };
-N.mossRockSide = () => { const rk = N.rock(), m = N.moss(), n = vnoise(8);
-  return img((x, y, i) => { const k = i * 4, edge = 10 + n[x] * 14 + (n[i] > .6 ? 10 : 0); return y < edge || (n[i] > .72 && r() < .8) ? [m[k], m[k + 1], m[k + 2]] : [rk[k], rk[k + 1], rk[k + 2]]; }); };
+// --- rock (exposed Kentucky limestone: pale buff-grey beds of uneven thickness, rounded weathered edges, joints offset bed to bed,
+// solution pits, rust and water stains running down, lichen; fieldstone: rounded grey-brown stone with mineral grain, no drawn lines) ---
+N.limestone = () => { const warp = vnoise2(3, 2), tone = fbm([.5, .3, .2], [4, 8, 32]), grain = vnoise(32), stain = vnoise2(12, 2), lich = vnoise(8), pits = vnoise(16), pit2 = vnoise(32), rec = vnoise(4);
+  const beds = []; let y0 = 0; while (y0 < 64) { const h = 8 + Math.floor(r() * 11); beds.push([y0, Math.min(64, y0 + h), r(), r()]); y0 += h; }
+  if (beds.length > 1 && beds[beds.length - 1][1] - beds[beds.length - 1][0] < 6) { beds[beds.length - 2][1] = 64; beds.pop(); }
+  return img((x, y, i) => { const yy = y + (warp[i] - .5) * 6; let b = beds[0]; for (const q of beds) if (yy >= q[0]) b = q; const t = (yy - b[0]) / (b[1] - b[0]), h = b[1] - b[0];
+    // each bed its own tone (some buff, some grey); softer beds weather back and sit in shadow under the harder bed above
+    let c = ramp([[120, 116, 104], [142, 138, 124], [160, 154, 138], [176, 170, 152]], tone[i] * .8 + b[2] * .35 + (grain[i] - .5) * .35);
+    if (b[3] > .6) c = mix(c, [150, 136, 112], .25); const soft = b[2] < .35;
+    const under = (yy - b[0]); if (under < (soft ? 4 : 2.2)) c = shade(c, .7 + under / (soft ? 4 : 2.2) * .3); // shadow under the overhang
+    if (b[1] - yy < 1.6 && rec[i] > .35) c = shade(c, 1.12); // worn, lit lip at the top of the bed below
+    if (pits[i] > .74 && pit2[i] > .5) c = shade(c, pits[i] > .8 ? .66 : .84); // solution pits and vugs
+    const st = stain[i]; if (st > .72) c = mix(c, [124, 98, 70], (st - .72) * 1.5); else if (st < .18) c = mix(c, [84, 84, 80], (.18 - st) * 2.2); // rust and dark water streaks
+    if (lich[i] > .76 && r() < .5) c = mix(c, r() < .8 ? [166, 170, 146] : [176, 168, 120], .45);
+    return jit(c, 7); }); };
+N.limestoneTop = () => { const tone = fbm([.5, .3, .2], [3, 8, 32]), cr = cells(5, 1, 1), lich = vnoise(8), part = vnoise(6);
+  return img((x, y, i) => { let c = ramp([[128, 122, 108], [150, 144, 128], [168, 162, 146], [182, 176, 160]], tone[i] * 1.1); const e = cr.e[i];
+    if (e < .5 && part[i] > .55) c = shade(c, .82); else if (e < 1.6 && part[i] > .55) c = shade(c, .95); if (r() < .02) c = shade(c, .82); if (lich[i] > .75 && r() < .5) c = mix(c, [160, 164, 132], .5); return jit(c, 8); }); }; // flat bedding plane with a few weathered joints
+N.rock = () => { const tone = fbm([.45, .35, .2], [3, 8, 32]), grain = vnoise(32), sh = vnoise(4), fr = cells(6, 1, 1.4), lich = vnoise(8);
+  return img((x, y, i) => { let c = ramp([[78, 76, 72], [96, 92, 86], [114, 108, 98], [132, 124, 112]], tone[i] * 1.05 + (grain[i] - .5) * .35);
+    c = shade(c, .86 + sh[i] * .28); if (r() < .05) c = mix(c, r() < .5 ? [170, 164, 150] : [56, 52, 48], .6); // feldspar flecks and dark mica
+    const e = fr.e[i]; if (e < .45 && fr.id[i] > .6) c = shade(c, .82); else if (e < 1.2 && fr.id[i] > .6) c = shade(c, 1.04); // a few healed fractures, lighter rim
+    if (lich[i] > .78 && r() < .45) c = mix(c, [146, 152, 124], .4); return jit(c, 6); }); };
+N.mossRockSide = () => { const rk = N.rock(), m = N.moss(), n = vnoise(8), d = vnoise(16), drip = vnoise2(16, 2);
+  return img((x, y, i) => { const k = i * 4, edge = 6 + n[x] * 12 + d[i] * 6 + (drip[i] > .6 ? (drip[i] - .6) * 60 : 0); // moss creeps down from the top, further in the damp streaks
+    if (y < edge) return [m[k], m[k + 1], m[k + 2]]; if (y < edge + 2) return shade([m[k], m[k + 1], m[k + 2]], .7); if (n[i] > .76 && r() < .7) return [m[k], m[k + 1], m[k + 2]]; return [rk[k], rk[k + 1], rk[k + 2]]; }); };
+
+
+
+
 // --- loose ---
 N.sand = () => ground([[156, 138, 100], [170, 152, 112], [184, 166, 124], [196, 180, 138]], { c: [4, 16, 32], speck: [[.05, [208, 194, 156]], [.03, [130, 114, 84]], [.01, [96, 86, 70]]], j: 14 });
 N.wetSand = () => ground([[106, 94, 70], [120, 106, 80], [134, 120, 92]], { speck: [[.04, [150, 136, 106]], [.02, [84, 74, 56]]] });
-N.pebbles = () => { const base = N.riverMud(), d = new Uint8ClampedArray(base);
-  for (let n = 0; n < 70; n++) { const cx = r() * 64, cy = r() * 64, rx = 1.5 + r() * 2.8, ry = rx * (.6 + r() * .4), g = 96 + r() * 70, tint = [g, g * (.96 + r() * .06), g * (.9 + r() * .08)];
-    for (let yy = -4; yy <= 4; yy++) for (let xx = -5; xx <= 5; xx++) { const q = (xx / rx) ** 2 + (yy / ry) ** 2; if (q > 1) continue; const px = (Math.floor(cx + xx) + 64) % 64, py = (Math.floor(cy + yy) + 64) % 64, k = (py * 64 + px) * 4, sh = yy < 0 ? 14 : yy > ry * .5 ? -22 : 0;
-      d[k] = cl(tint[0] + sh); d[k + 1] = cl(tint[1] + sh); d[k + 2] = cl(tint[2] + sh); } } return d; };
+N.pebbles = () => { const base = N.riverMud(), d = new Uint8ClampedArray(base), cl2 = vnoise(4); // river gravel: mixed sizes and colours, clustered, many half buried in silt
+  const cols = [[128, 124, 116], [150, 144, 132], [112, 106, 98], [160, 146, 120], [126, 104, 84], [96, 94, 92], [176, 170, 156]];
+  for (let n = 0; n < 240; n++) { const cx = r() * 64, cy = r() * 64; if (r() > .35 + at(cl2, cx, cy)) continue; const rx = .8 + Math.pow(r(), 2.2) * 4.2, ry = rx * (.55 + r() * .4), a = r() * Math.PI, tint = shade(cols[Math.floor(r() * cols.length)], .85 + r() * .25), bury = r() < .45 ? -ry * (.1 + r() * .5) : 99;
+    for (let yy = -5; yy <= 5; yy++) for (let xx = -5; xx <= 5; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a), q = (u / rx) ** 2 + (v / ry) ** 2; if (q > 1 || yy < bury) continue;
+      const px = (Math.floor(cx + xx) + 64) % 64, py = (Math.floor(cy + yy) + 64) % 64, k = (py * 64 + px) * 4, lit = yy < -ry * .3 ? 1.14 : yy > ry * .4 ? .78 : 1, edge = q > .7 ? .9 : 1;
+      d[k] = cl(tint[0] * lit * edge + (r() - .5) * 8); d[k + 1] = cl(tint[1] * lit * edge + (r() - .5) * 8); d[k + 2] = cl(tint[2] * lit * edge + (r() - .5) * 8); }
+    const sy = Math.floor(cy + ry + 1), sk = ((((sy % 64) + 64) % 64) * 64 + ((Math.floor(cx) % 64) + 64) % 64) * 4; d[sk] *= .75; d[sk + 1] *= .75; d[sk + 2] *= .75; } // contact shadow
+  return d; };
 // --- burned land (the fires of the collapse) ---
 N.ash = () => ground([[70, 68, 64], [92, 90, 86], [112, 110, 104], [134, 132, 126]], { w: [.45, .3, .25], speck: [[.025, [40, 38, 36]], [.03, [150, 146, 138]], [.01, [52, 40, 30]]] }); // pale wood ash with charcoal bits
-N.scorched = () => { const g = N.patchy(), n = vnoise(6); return img((x, y, i) => { const k = i * 4, v = n[i]; if (v > .55) return jit([40 + v * 30, 38 + v * 26, 32 + v * 22], 12); return [g[k] * .62, g[k + 1] * .6, g[k + 2] * .5]; }); };
+N.scorched = (dead) => { const n = vnoise(6), n2 = vnoise(16); return img((x, y, i) => { const k = i * 4, v = n[i] * .75 + n2[i] * .25; // burned field: blackened stubble, ash, a little green coming back
+  if (v > .58) return jit([46 + v * 30, 44 + v * 26, 40 + v * 22], 10); if (v < .22 && r() < .7) return [70 + r() * 20, 92 + r() * 20, 40]; const c = [dead[k], dead[k + 1], dead[k + 2]]; return shade(mix(c, [34, 30, 26], .55 + v * .3), 1); }); };
 // --- trees ---
 // tileable Voronoi cells (sx, sy stretch the cells): returns per pixel [edge distance, cell id]
 function cells(count, sx = 1, sy = 1) { const pts = Array.from({ length: count }, () => [r() * 64, r() * 64, r()]), e = new Float32Array(S * S), id = new Float32Array(S * S);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { let a = 1e9, b = 1e9, ia = 0; for (const p of pts) for (let ox = -64; ox <= 64; ox += 64) for (let oy = -64; oy <= 64; oy += 64) {
       const d = Math.hypot((x - p[0] - ox) * sx, (y - p[1] - oy) * sy); if (d < a) { b = a; a = d; ia = p[2]; } else if (d < b) b = d; }
     e[y * S + x] = b - a; id[y * S + x] = ia; } return { e, id }; }
-N.bark = (base, o = {}) => { // bark plates: stretched cells, dark furrows between them, worn lighter plate faces
-  const { e, id } = cells(o.n || 26, o.sx || 1, o.sy || .3), m = vnoise(16), f = vnoise(32); return img((x, y, i) => { const k = .62 + id[i] * .28 + f[i] * .2;
-    let c = jit([base[0] * k, base[1] * k, base[2] * k], 9); if (e[i] < (o.gap || 1.4)) c = jit([base[0] * .32, base[1] * .32, base[2] * .32], 6); else if (e[i] < (o.gap || 1.4) * 1.9) c = [c[0] * .78, c[1] * .78, c[2] * .78];
-    if (o.lich && m[i] > .76 && e[i] > 2 && r() < .75) c = jit([120, 128, 100], 10); return c; }); };
-N.birch = () => { const n = vnoise(8); return img((x, y, i) => { const mark = (Math.abs(Math.sin(y * .45 + n[i] * 3)) > .93 && (x + Math.floor(y / 5) * 7) % 23 < 9) || r() < .012;
-  if (mark) return jit([34, 32, 30], 8); return jit([206, 202, 190], 12 + n[i] * 12); }); };
-N.birchTop = () => img((x, y) => { const d = Math.hypot(x - 31.5, y - 31.5); if (d > 28) return jit([200, 196, 184], 10); const ring = Math.sin(d * 1.1) * 10; return jit([186 + ring, 164 + ring, 120 + ring * .8], 6); });
-N.logTop = (rim, core) => img((x, y) => { const d = Math.hypot(x - 31.5, y - 31.5); if (d > 28) return jit(rim, 10); const ring = Math.sin(d * .95) * 11; return jit([core[0] + ring, core[1] + ring, core[2] + ring * .8], 5); });
-N.deadLog = () => N.bark([138, 132, 122], { n: 12, sx: 1, sy: .12, gap: .3, lich: true }); // grey weathered standing dead wood, smooth with long splits
-N.charred = () => { const { e, id } = cells(30, 1, .8); return img((x, y, i) => { // alligator-checked charcoal, cold: black blocks, silvery sheen on the raised faces
-  if (e[i] < 1.3) return jit([6, 6, 6], 3); const sh = e[i] > 3 ? id[i] * 34 : 0; return jit([22 + sh, 21 + sh, 22 + sh * 1.05], 7); }); };
-N.leaves = (cols, hole = .22, o = {}) => { // clumped foliage: leaf clusters with shade inside, gaps only between clumps
-  const d = new Uint8ClampedArray(S * S * 4), cov = vnoise(8);
-  for (let n = 0; n < 1100; n++) { const cx = r() * 64, cy = r() * 64; if (cov[(Math.floor(cy) * 64 + Math.floor(cx))] < hole * 1.6 && r() < .8) continue;
-    const a = r() * Math.PI, L = 1.6 + r() * 1.6, Wd = .9 + r() * .8, depth = r(), fall = o.fall && cov[(Math.floor(cy) * 64 + Math.floor(cx))] > o.fall;
-    const c = fall ? (r() < .5 ? [168, 82, 30] : [190, 120, 40]) : ramp(cols, depth); const lit = .7 + depth * .45;
-    for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a); if ((u / L) ** 2 + (v / Wd) ** 2 > 1) continue;
-      const px = (Math.floor(cx + xx) + 64) % 64, py = (Math.floor(cy + yy) + 64) % 64, k = (py * 64 + px) * 4, e = yy < 0 ? 1.1 : .9, j = (r() - .5) * 10;
+// bark: fibre field = ridges running up the trunk, warped so the grooves wander, split and join. Grooves are dark but never black outlines.
+// o.cx ridges across, o.cy how often they break, o.deep groove depth, o.plates cross-breaks (pine), o.shag peeling strips (hickory)
+N.bark = (base, o = {}) => { const v = vnoise2(o.cx || 7, o.cy || 2), w = vnoise2(2, 3), fib = vnoise2(32, 3), lich = vnoise(8), tone = vnoise(4), br = vnoise2(6, 8);
+  return img((x, y, i) => { const per = 64 / (o.cx || 7), wx = x + (w[i] - .5) * (o.warp || 14) + (v[i] - .5) * per * .9, f = ((wx / per) % 1 + 1) % 1; let ridge = 1 - Math.abs(f * 2 - 1); // braided vertical ridges: 1 on top, 0 in grooves
+    if (ridge < (o.groove || .3) && br[i] > (o.bridge || .78)) ridge = (o.groove || .3) + .1; // grooves bridged here and there
+    const g = o.groove || .3; let k = ridge < g ? .42 + (ridge / g) * .3 * (1 - (o.deep || .65) * .4) : .78 + Math.pow((ridge - g) / (1 - g), o.sharp || .8) * .32; // narrow grooves, flat-topped ridges if (o.plates && Math.abs(br[i] - .5) < .035 && ridge > .25) k *= .62; // plates broken across
+    k *= .88 + (fib[i] - .5) * .3 + tone[i] * .14 + (r() - .5) * .08; let c = shade(base, k);
+    if (ridge > .78) c = mix(c, o.ridgeCol || [base[0] * 1.25, base[1] * 1.22, base[2] * 1.18], .35); // worn, paler ridge faces
+    if (o.shag && ridge > .5 && fib[i] > .6) c = mix(c, [158, 146, 128], .4); else if (o.shag && ridge > .5 && fib[i] > .56) c = shade(c, .7); // loose shaggy strips lifting off
+    if (o.lich && lich[i] > .74 && ridge > .4 && r() < .7) c = mix(c, r() < .8 ? [126, 134, 104] : [170, 160, 92], .55);
+    if (o.moss && lich[i] < .2 && ridge < .5) c = mix(c, [58, 78, 36], .55); return jit(c, 7); }); };
+N.plates = (base, o = {}) => { const { e, id } = cells(o.n || 22, 1, o.sy || .7), w = vnoise(8), fl = vnoise2(16, 4); // pine: irregular flaky plates, deep brown cracks between
+  return img((x, y, i) => { const k = e[i]; if (k < (o.gap || .8)) return jit(shade(base, .56 + w[i] * .1), 6); let c = shade(base, .8 + id[i] * .3 + (fl[i] - .5) * .2);
+    if (k < (o.gap || .8) * 2.2) c = shade(c, .84); if (fl[i] > .7) c = mix(c, o.flake || [176, 132, 104], .35); return jit(c, 7); }); };
+N.birch = () => { const n = vnoise(8), len = vnoise2(2, 16), peel = vnoise2(4, 8), tone = vnoise(4);
+  return img((x, y, i) => { let c = ramp([[186, 182, 170], [206, 202, 190], [222, 218, 206]], tone[i] + (n[i] - .5) * .3);
+    const lent = len[i] > .62 && Math.abs(((y + Math.floor(x / 11) * 3) % 7) - 3) < .6; if (lent) c = shade(c, .55 + (1 - len[i]) * .4); // thin horizontal lenticels
+    if (peel[i] > .76) c = mix([206, 186, 160], [188, 164, 140], (peel[i] - .76) * 3); else if (peel[i] > .74) c = shade(c, .78); // peeling curls show warm inner bark
+    if (n[i] > .84 && r() < .5) c = shade(c, .55); // dark rough patch near an old branch
+    return jit(c, 6); }); };
+// log end: growth rings slightly off-centre and wobbly, drying cracks from the pith, bark ring at the edge
+N.logTop = (bark, core, o = {}) => { const ox = 31.5 + (r() - .5) * 6, oy = 31.5 + (r() - .5) * 6, wob = vnoise(6), cr = Array.from({ length: 1 + Math.floor(r() * 3) }, () => [r() * 6.28, 6 + r() * 12]);
+  return img((x, y, i) => { const dx = x - ox, dy = y - oy, d = Math.hypot(dx, dy) * (1 + (wob[i] - .5) * .12), a = Math.atan2(dy, dx);
+    if (d > 29) return jit(bark, 10); if (d > 27) return jit(shade(bark, 1.25), 8);
+    const ring = Math.pow(Math.abs(Math.sin(d * (o.ring || .55))), 6); let c = mix(core, shade(core, .72), ring * .8); if (d < 2.5) c = shade(core, .7);
+    if (o.heart && d < 15) c = mix(c, o.heart, .55); for (const [ca, cl2] of cr) if (Math.abs(((a - ca + 9.42) % 6.28) - 3.14) < .045 && d < cl2 && d > 3) c = shade(c, .68);
+    if (o.grey) c = mix(c, [134, 128, 118], .55); return jit(c, 5); }); };
+N.birchTop = () => N.logTop([206, 202, 190], [196, 172, 128]);
+N.deadLog = () => { const b = N.bark([128, 120, 108], { cx: 10, cy: 2, groove: .25, deep: .4, warp: 5, lich: true }), g = vnoise2(28, 2), hole = vnoise2(3, 1);
+  return img((x, y, i) => { const k = i * 4; if (hole[i] > .58) { const t = g[i]; return jit(mix([156, 148, 134], [104, 96, 86], Math.pow(t, 1.5)), 5); } // bark gone: silver-grey bare wood, long grain
+    if (hole[i] > .55) return [b[k] * .7, b[k + 1] * .7, b[k + 2] * .7]; return [b[k], b[k + 1], b[k + 2]]; }); };
+N.charred = () => { const { e, id } = cells(34, 1, .6), v = vnoise(8); return img((x, y, i) => { // cold alligator-checked charcoal; edges of each check catch a silvery sheen
+  const k = e[i]; if (k < .9) return jit([14, 13, 13], 4); const top = k < 2.2 ? 1.35 : 1, b = 26 + id[i] * 20 + v[i] * 14; return jit([b * top, b * top, b * top * 1.04], 6); }); };
+
+
+
+
+
+
+N.leaves = (cols, hole = .22, o = {}) => { // foliage: a few large openings (cov mask), solid shaded canopy elsewhere, leaf clusters lit from above on top. No pinholes.
+  const d = new Uint8ClampedArray(S * S * 4), cov = vnoise(4), cov2 = vnoise(8), C = i => cov[i] * .7 + cov2[i] * .3, th = hole, lf = o.leaf || [1.6, 1.6, .9, .8];
+  for (let i = 0; i < S * S; i++) if (C(i) > th) { const sh = .5 + Math.min(1, (C(i) - th) * 3) * .15; d[i * 4] = cols[0][0] * sh; d[i * 4 + 1] = cols[0][1] * sh; d[i * 4 + 2] = cols[0][2] * sh; d[i * 4 + 3] = 255; } // inner canopy in shade
+  for (let n = 0; n < (o.n || 900); n++) { const cx = r() * 64, cy = r() * 64, ci = (Math.floor(cy) * 64 + Math.floor(cx)); if (C(ci) < th - .06) continue; // clusters may spill a little past the opening edge
+    const a = r() * Math.PI, L = lf[0] + r() * lf[1], Wd = lf[2] + r() * lf[3], depth = Math.min(1, r() * .6 + (C(ci) - th) * 1.4), fall = o.fall && cov2[ci] > o.fall;
+    const c = fall ? (r() < .5 ? [160, 84, 36] : [178, 116, 44]) : ramp(cols, depth); const lit = .72 + depth * .4;
+    for (let yy = -4; yy <= 4; yy++) for (let xx = -4; xx <= 4; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a); if ((u / L) ** 2 + (v / Wd) ** 2 > 1) continue;
+      const px = (Math.floor(cx + xx) + 64) % 64, py = (Math.floor(cy + yy) + 64) % 64, k = (py * 64 + px) * 4, e = yy < 0 ? 1.08 : .92, j = (r() - .5) * 8;
       d[k] = cl(c[0] * lit * e + j); d[k + 1] = cl(c[1] * lit * e + j); d[k + 2] = cl(c[2] * lit * e + j * .8); d[k + 3] = 255; } }
-  for (let i = 0; i < S * S; i++) if (!d[i * 4 + 3] && cov[i] > hole * 1.6 + .15 && r() < .85) { const g = cov[i]; d[i * 4] = cols[0][0] * .6; d[i * 4 + 1] = cols[0][1] * .6; d[i * 4 + 2] = cols[0][2] * .6; d[i * 4 + 3] = 255; } // shadowed inner canopy
-  for (let t = 0; t < 3; t++) { let x = r() * 64, y = r() * 64, a = r() * 6.28; for (let q = 0; q < 14; q++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .4; const k = ((((Math.floor(y) % 64) + 64) % 64) * 64 + (((Math.floor(x) % 64) + 64) % 64)) * 4; d[k] = 58; d[k + 1] = 46; d[k + 2] = 34; d[k + 3] = 255; } } // twigs
+  for (let t = 0; t < 2; t++) { let x = r() * 64, y = r() * 64, a = r() * 6.28; for (let q = 0; q < 14; q++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .4; const k = ((((Math.floor(y) % 64) + 64) % 64) * 64 + (((Math.floor(x) % 64) + 64) % 64)) * 4; if (!d[k + 3]) { d[k] = 66; d[k + 1] = 52; d[k + 2] = 38; d[k + 3] = 255; } } } // branch seen through a gap
+  for (let i = 0; i < S * S; i++) if (d[i * 4 + 3]) { let nb = 0; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) nb += d[((((i >> 6) + dy + 64) % 64) * 64 + (((i & 63) + dx + 64) % 64)) * 4 + 3] ? 1 : 0; if (nb <= 1) d[i * 4 + 3] = 0; } // drop lone pixels that shimmer at a distance
   return d; };
-N.needleLeaves = () => { const d = N.leaves([[16, 34, 24], [24, 46, 30], [34, 58, 36]], .3); // pine boughs: dark clumps, then needle sprays over them
+N.needleLeaves = () => { const d = N.leaves([[16, 34, 24], [24, 46, 30], [34, 58, 36]], .32, { leaf: [1, 1, .6, .4] }); // pine boughs: dark clumps, then needle sprays over them
   for (let n = 0; n < 500; n++) { const x0 = r() * 64, y0 = r() * 64, k0 = (Math.floor(y0) * 64 + Math.floor(x0)) * 4; if (!d[k0 + 3]) continue; const a = (r() - .5) * 2.4 + (r() < .5 ? 0 : Math.PI), L = 2 + r() * 3, g = r(), c = [30 + g * 26, 56 + g * 30, 36 + g * 18];
     for (let t = 0; t < L; t++) { const px = (Math.floor(x0 + Math.cos(a) * t) + 64) % 64, py = (Math.floor(y0 + Math.sin(a) * t * .5 + t * .4) + 64) % 64, k = (py * 64 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = 255; } } return d; };
 // --- plants: cross-quad sprites, base at the bottom edge ---
 function sprite(draw) { const d = new Uint8ClampedArray(S * S * 4); const put = (x, y, c) => { x = Math.round(x); y = Math.round(y); if (x < 0 || x > 63 || y < 0 || y > 63) return; const k = (y * 64 + x) * 4; d[k] = cl(c[0]); d[k + 1] = cl(c[1]); d[k + 2] = cl(c[2]); d[k + 3] = 255; }; draw(put); return d; }
 const blade = (put, x, h, lean, c, w = 1, curl = 0) => { for (let j = 0; j < h; j++) { const t = j / h, px = x + lean * j + curl * t * t * h, sh = .75 + .25 * t; for (let q = 0; q < (t < .6 ? w : 1); q++) put(px + q, 63 - j, [c[0] * sh, c[1] * sh, c[2] * sh]); } };
-N.tallGrass = () => sprite(put => { for (let i = 0; i < 30; i++) { const g = r(); blade(put, 4 + r() * 56, 26 + r() * 37, (r() - .5) * .5, [70 + g * 60, 86 + g * 44, 36 + g * 20], 2, (r() - .5) * .3); } }); // meadow, seed heads lighter
+// a grass clump: blades fan out from a tight base, wider and darker low down, tips catching the light
+const clump = (put, cx, n, hMin, hMax, colf, o = {}) => { for (let i = 0; i < n; i++) { const x = cx + (r() - .5) * (o.spread || 18), h = hMin + r() * (hMax - hMin), lean = (x - cx) / 40 + (r() - .5) * .35, c = colf(r());
+    blade(put, x, h, lean, c, h > 30 ? 2 : 1, (r() - .5) * (o.curl || .3)); if (o.seed && r() < o.seed) for (let j = 0; j < 6; j++) put(x + lean * (h + j) + (j % 2), 63 - h - j, o.seedCol || [176, 160, 110]); } };
+N.tallGrass = () => sprite(put => { for (let c = 0; c < 3; c++) clump(put, 12 + c * 20 + (r() - .5) * 8, 16, 22, 60, g => [58 + g * 50, 80 + g * 40, 30 + g * 18]); });
+N.seedGrass = () => sprite(put => { for (let c = 0; c < 3; c++) clump(put, 12 + c * 20 + (r() - .5) * 8, 14, 28, 62, g => [84 + g * 50, 96 + g * 36, 42 + g * 18], { seed: .45 }); });
+N.dryGrass = () => sprite(put => { for (let c = 0; c < 3; c++) clump(put, 12 + c * 20 + (r() - .5) * 8, 14, 16, 46, g => g < .25 ? [90, 104, 48] : [150 + g * 36, 130 + g * 28, 80 + g * 16], { curl: .8 }); });
 N.fern = () => sprite(put => { for (let f = 0; f < 6; f++) { const bx = 32 + (r() - .5) * 20, ang = -Math.PI / 2 + (f - 2.5) * .4, L = 34 + r() * 22, g = r();
   for (let t = 0; t < L; t++) { const s = t / L, px = bx + Math.cos(ang) * t + s * s * 14 * Math.sign(Math.cos(ang) || 1), py = 63 - Math.sin(-ang) * t + s * s * 10; put(px, py, [60, 84, 34]);
     if (t % 2 === 0) { const lw = (1 - s) * 7 + 1; for (let q = 1; q < lw; q++) { put(px + q * .7, py - q * .5 + q * .3, [70 + g * 30, 100 + g * 30, 40]); put(px - q * .7, py - q * .5 + q * .3, [64 + g * 30, 94 + g * 30, 38]); } } } } });
 N.reeds = () => sprite(put => { for (let i = 0; i < 16; i++) { const x = 6 + r() * 52, h = 40 + r() * 23, g = r(); blade(put, x, h, (r() - .5) * .14, [96 + g * 40, 110 + g * 30, 60 + g * 20], 2);
   if (r() < .45) for (let j = 0; j < 9; j++) { put(x + (h - 14 + j) * 0 + 0, 63 - (h - 14 + j), [86, 54, 30]); put(x + 1, 63 - (h - 14 + j), [74, 46, 26]); } } }); // cattail heads
-N.deadWheat = () => sprite(put => { for (let i = 0; i < 26; i++) { const x = 3 + r() * 58, h = 22 + r() * 30, lean = (r() - .3) * 1.1, g = r(); blade(put, x, h, lean, [150 + g * 30, 124 + g * 24, 76 + g * 14], 1);
-  if (r() < .6) for (let j = 0; j < 7; j++) put(x + lean * (h + j) + 1, 63 - h - j, [120 + g * 20, 96 + g * 16, 58]); } }); // flattened, bleached, heads drooping
-N.deadCorn = () => sprite(put => { for (let s = 0; s < 4; s++) { const x = 8 + s * 15 + (r() - .5) * 6, h = 48 + r() * 15, lean = (r() - .5) * .25, g = r(); blade(put, x, h, lean, [138 + g * 20, 118 + g * 16, 76], 2);
-  for (let l = 0; l < 5; l++) { const y0 = 8 + l * 9 + r() * 3, dir = (l + s) % 2 ? 1 : -1, L = 12 + r() * 10, c = [124 + r() * 30, 104 + r() * 22, 64 + r() * 10];
-    for (let t = 0; t < L; t++) { const px = x + lean * y0 + dir * t * .9, py = 63 - y0 - t * .5 + t * t * .1; put(px, py, c); if (t < L * .6) put(px, py + 1, [c[0] * .8, c[1] * .8, c[2] * .8]); } }
-  if (r() < .8) { const yy = 24 + r() * 10; for (let j = 0; j < 9; j++) { put(x + 2 + lean * yy, 63 - yy - j, [168, 146, 94]); put(x + 3 + lean * yy, 63 - yy - j, [146, 126, 80]); } put(x + 2 + lean * yy, 63 - yy - 9, [96, 80, 56]); } } }); // dry stalks, torn leaves, a husk left on
+N.deadWheat = () => sprite(put => { // unharvested wheat, a year or more dead: bleached stalks, heavy heads drooping, some flattened by storms
+  for (let i = 0; i < 24; i++) { const x = 3 + r() * 58, lodged = r() < .25, h = lodged ? 14 + r() * 14 : 34 + r() * 24, lean = lodged ? (r() < .5 ? -1 : 1) * (1 + r()) : (r() - .5) * .3, g = r(), c = [158 + g * 30, 136 + g * 24, 86 + g * 14];
+    blade(put, x, h, lean, shade(c, .9), 1, lodged ? 0 : (r() - .5) * 4); const hx = x + lean * h + (lodged ? 0 : (r() - .5) * 4);
+    for (let j = 0; j < 9; j++) { const dx = lodged ? j * Math.sign(lean) : (j * .35) * (r() < .5 ? 1 : .2), y = 63 - h - (lodged ? 0 : 9 - j); put(hx + dx, y, j % 2 ? [128, 106, 66] : [148, 124, 78]); put(hx + dx + 1, y, [120, 98, 60]); }
+    if (r() < .5) { const lx = x + lean * h * .4; for (let t = 0; t < 7; t++) put(lx + t * (r() < .5 ? 1 : -1) * .9, 63 - h * .4 + t * .5, [170, 150, 104]); } } // a curled leaf
+  for (let i = 0; i < 4; i++) blade(put, 4 + r() * 56, 8 + r() * 16, (r() - .5) * .6, [70 + r() * 20, 92, 40], 1); }); // weeds already pushing through
+N.deadCorn = () => sprite(put => { // standing dead corn: thick jointed stalk, broad leaves with a pale midrib drooping and torn, tassel, an ear in its husk
+  for (let s = 0; s < 2; s++) { const x = 20 + s * 24 + (r() - .5) * 8, h = 54 + r() * 9, lean = (r() - .5) * .18, bent = r() < .25, g = r();
+    for (let j = 0; j < h; j++) { const px = x + lean * j + (bent && j > h * .6 ? (j - h * .6) * .8 : 0); const c = j % 9 === 0 ? [112, 92, 60] : [150 + g * 20, 128 + g * 16, 84]; put(px, 63 - j, c); put(px + 1, 63 - j, shade(c, .8)); if (j < 10) put(px - 1, 63 - j, shade(c, .7)); }
+    for (let l = 0; l < 5; l++) { const y0 = 12 + l * 8 + r() * 3, dir = (l + s) % 2 ? 1 : -1, L = 16 + r() * 10, tear = r() < .4 ? L * (.4 + r() * .4) : L, c = [130 + r() * 34, 108 + r() * 24, 66 + r() * 12];
+      for (let t = 0; t < tear; t++) { const px = x + lean * y0 + dir * t * .9, py = 63 - y0 - t * .7 + t * t * .075, wdt = Math.max(1, Math.round(4 * (1 - t / L) * Math.min(1, (t + 1) / 3))); for (let q = 0; q < wdt; q++) put(px, py + q, q === 0 ? [176, 160, 118] : shade(c, 1 - q * .08)); if (r() < .06) put(px, py + wdt, [96, 78, 52]); } }
+    for (let t = 0; t < 7; t++) { const tx = x + lean * h + (bent ? (h * .4) * .8 : 0); put(tx + (t - 3) * .8, 63 - h - 1 - Math.abs(t - 3) * .6, [168, 140, 92]); put(tx + (t - 3) * 1.4, 63 - h + 2 + Math.abs(t - 3), [150, 124, 80]); } // tassel
+    if (r() < .85) { const ey = 26 + r() * 8, ex = x + lean * ey + 2; for (let j = 0; j < 11; j++) for (let q = 0; q < 3; q++) put(ex + q + j * .15, 63 - ey - j, q === 1 ? [184, 164, 112] : [156, 136, 90]); put(ex + 2, 63 - ey - 12, [100, 80, 52]); put(ex + 3, 63 - ey - 13, [90, 70, 46]); } } }); // ear with silk
 N.weeds = () => sprite(put => { for (let p = 0; p < 7; p++) { const bx = 6 + r() * 52, h = 14 + r() * 30, g = r(); blade(put, bx, h, (r() - .5) * .2, [62, 88, 34], 1);
   for (let l = 0; l < h / 6; l++) { const y = 63 - 4 - l * 6, w = 4 + r() * 5, dir = l % 2 ? 1 : -1; for (let q = 0; q < w; q++) for (let qq = 0; qq < 3 - q / w * 2; qq++) put(bx + dir * q, y - qq + q * .2, [68 + g * 40, 96 + g * 30, 36]); }
   if (r() < .4) put(bx, 63 - h - 1, [210, 196, 80]); } }); // broadleaf weeds, the odd yellow flower
@@ -129,32 +209,69 @@ N.mushrooms = () => sprite(put => { for (let m = 0; m < 6; m++) { const x = 10 +
 N.sapling = () => sprite(put => { const x = 31, h = 50; for (let j = 0; j < h; j++) { put(x, 63 - j, [86, 66, 46]); if (j < 20) put(x + 1, 63 - j, [74, 56, 40]); }
   for (let b = 0; b < 26; b++) { const y = 63 - 22 - r() * 34, dx = (r() - .5) * 26, g = r(); for (let k = 0; k < 5; k++) for (let q = 0; q < 4; q++) put(x + dx + q - 2 + (r() - .5), y + k - 2, [56 + g * 30, 86 + g * 30, 34 + g * 10]); } });
 N.deadBush = () => sprite(put => { for (let c = 0; c < 10; c++) { let x = 32 + (r() - .5) * 14, y = 63, a = -Math.PI / 2 + (r() - .5) * 1.6; for (let t = 0; t < 22 + r() * 18; t++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .5; put(x, y, [96, 82, 66]); if (r() < .15) put(x + 1, y, [120, 104, 84]); } } });
-N.ivy = (dens = 1) => { const d = new Uint8ClampedArray(S * S * 4), put = (x, y, c) => { x = ((Math.round(x) % 64) + 64) % 64; y = ((Math.round(y) % 64) + 64) % 64; const k = (y * 64 + x) * 4; d[k] = cl(c[0]); d[k + 1] = cl(c[1]); d[k + 2] = cl(c[2]); d[k + 3] = 255; };
-  const leaf = (lx, ly, sz, c) => { // three-lobed ivy leaf, lit from above, darker vein
-    const a = r() * 6.28; for (let yy = -sz; yy <= sz; yy++) for (let xx = -sz; xx <= sz; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a), rr = Math.hypot(u, v), th = Math.atan2(v, u);
-      if (rr > sz * (.62 + .38 * Math.abs(Math.cos(th * 1.5)))) continue; const sh = (yy < 0 ? 1.12 : .88) * (Math.abs(v) < .5 ? .8 : 1); put(lx + xx, ly + yy, [c[0] * sh, c[1] * sh, c[2] * sh]); } };
-  const vines = Math.round(6 * dens); for (let v = 0; v < vines; v++) { let x = r() * 64, y = r() * 64, a = Math.PI / 2 + (r() - .5) * .6; for (let t = 0; t < 70 + r() * 40; t++) { x += Math.cos(a) * .9; y += Math.sin(a) * .9; a += (r() - .5) * .45 + (Math.PI / 2 - a) * .05; put(x, y, [76, 62, 44]);
-    if (r() < .35 * dens + .1) { const g = r(), age = r() < .12 ? 1 : 0, c = age ? [110, 96, 50] : [34 + g * 40, 58 + g * 40, 24 + g * 16]; leaf(x + (r() - .5) * 6, y + (r() - .5) * 5, 2 + r() * 2.2, c); } } } return d; };
+// shrubs: a rounded mass of leaf clusters on short woody stems, darker inside and below, gaps where the light gets through
+const bush = (put, cols, o = {}) => { for (let c = 0; c < 6; c++) { let x = 32 + (r() - .5) * 10, y = 63, a = -Math.PI / 2 + (r() - .5) * 1.4; for (let t = 0; t < 16; t++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .3; put(x, y, [84, 66, 48]); } }
+  const cx = 32, cy = o.cy || 34, rx = o.rx || 28, ry = o.ry || 24; for (let n = 0; n < (o.n || 260); n++) { const a = r() * 6.28, d = Math.sqrt(r()), px = cx + Math.cos(a) * rx * d, py = cy + Math.sin(a) * ry * d; if (py > 60) continue;
+    const depth = (cy - py) / ry * .5 + .5 - d * .2, c = ramp(cols, Math.max(0, Math.min(1, depth + (r() - .5) * .3))), sz = 1.4 + r() * 1.8, ang = r() * 3.14;
+    for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const u = xx * Math.cos(ang) + yy * Math.sin(ang), v = -xx * Math.sin(ang) + yy * Math.cos(ang); if ((u / sz) ** 2 + (v / (sz * .6)) ** 2 > 1) continue; put(px + xx, py + yy, shade(c, yy < 0 ? 1.08 : .9)); }
+    if (o.berry && r() < o.berry) { const bc = r() < .6 ? [36, 16, 30] : [120, 24, 30]; put(px, py, bc); put(px + 1, py, bc); put(px, py + 1, shade(bc, .8)); } } };
+N.shrub = () => sprite(put => bush(put, [[30, 46, 20], [46, 66, 26], [64, 84, 32], [84, 100, 40]]));
+N.berryBush = () => sprite(put => { bush(put, [[30, 44, 22], [44, 62, 28], [60, 78, 32]], { berry: .14, n: 220 }); for (let c = 0; c < 5; c++) { let x = 32 + (r() - .5) * 40, y = 63, a = -Math.PI / 2 + (r() - .5) * 2; for (let t = 0; t < 30; t++) { x += Math.cos(a); y += Math.sin(a) * .8; a += .04 * Math.sign(x - 32); put(x, y, [86, 46, 40]); } } }); // arching canes
+N.dryShrub = () => sprite(put => bush(put, [[88, 70, 42], [116, 94, 54], [140, 118, 70], [92, 100, 50]], { n: 170 }));
+N.under = () => sprite(put => { bush(put, [[26, 40, 20], [40, 58, 24], [58, 76, 30]], { rx: 30, ry: 28, cy: 36, n: 300 }); for (let i = 0; i < 5; i++) blade(put, 6 + r() * 52, 30 + r() * 30, (r() - .5) * .3, [56, 80, 32], 2); });
+N.cropWeeds = () => sprite(put => { // abandoned field: a few dead crop stalks, weeds and grass taking the rows back, bare patches between
+  for (let i = 0; i < 8; i++) { const x = 4 + r() * 56, h = 30 + r() * 26, g = r(); blade(put, x, h, (r() - .5) * .5, [150 + g * 30, 128 + g * 24, 80], 1); for (let j = 0; j < 6; j++) put(x + (r() - .5), 63 - h - j, [130, 108, 68]); }
+  for (let c = 0; c < 2; c++) clump(put, 10 + r() * 44, 10, 14, 40, g => [56 + g * 50, 80 + g * 36, 30 + g * 16]);
+  for (let p = 0; p < 3; p++) { const bx = 6 + r() * 52, h = 14 + r() * 22; blade(put, bx, h, 0, [62, 88, 34], 1); for (let l = 0; l < h / 6; l++) for (let q = 0; q < 5; q++) put(bx + (l % 2 ? q : -q), 63 - 4 - l * 6 + q * .2, [70 + r() * 30, 98, 38]); } });
+// ivy pieces: stems cross block edges at fixed spots (x 14, 37, 52 top/bottom; y 20, 44 left/right) so stacked pieces join up.
+// kind: dense | sparse | patch | climb | base (grows from the ground) | top (vine ends) | hang (from a roof edge) | spread (sideways) | dead
+const IVX = [14, 37, 52], IVY = [20, 44];
+N.ivy = (kind = 'dense') => { const d = new Uint8ClampedArray(S * S * 4), put = (x, y, c, wrap = true) => { x = Math.round(x); y = Math.round(y); if (wrap) { x = ((x % 64) + 64) % 64; y = ((y % 64) + 64) % 64; } else if (x < 0 || x > 63 || y < 0 || y > 63) return;
+    const k = (y * 64 + x) * 4; d[k] = cl(c[0]); d[k + 1] = cl(c[1]); d[k + 2] = cl(c[2]); d[k + 3] = 255; };
+  const dead = kind === 'dead', wrapX = kind === 'dense' || kind === 'sparse' || kind === 'dead' || kind === 'spread';
+  const leafCol = () => { const g = r(); if (dead) return r() < .7 ? [104 + g * 30, 76 + g * 20, 44] : [70, 56, 40]; return r() < .08 ? [118, 98, 48] : [30 + g * 40, 54 + g * 42, 22 + g * 16]; };
+  const leaf = (lx, ly, sz, c) => { const a = r() * 6.28; for (let yy = -sz; yy <= sz; yy++) for (let xx = -sz; xx <= sz; xx++) { const u = xx * Math.cos(a) + yy * Math.sin(a), v = -xx * Math.sin(a) + yy * Math.cos(a), rr = Math.hypot(u, v), th = Math.atan2(v, u);
+      if (rr > sz * (.62 + .38 * Math.abs(Math.cos(th * 1.5)))) continue; const sh = (yy < 0 ? 1.12 : .88) * (Math.abs(v) < .5 ? .8 : 1); put(lx + xx, ly + yy, shade(c, sh), wrapX); } };
+  // a stem from (x,y) heading a, length n; leaf chance p (may vary along the stem via pf(t))
+  const stem = (x, y, a, n, pf, steer = .05, tgt = a) => { for (let t = 0; t < n; t++) { x += Math.cos(a) * .9; y += Math.sin(a) * .9; a += (r() - .5) * .35 + (tgt - a) * steer; put(x, y, dead ? [92, 76, 58] : [78, 62, 44], wrapX);
+      if (r() < pf(t / n, y)) leaf(x + (r() - .5) * 5, y + (r() - .5) * 4, 1.8 + r() * 2.2, leafCol()); } };
+  const UP = -Math.PI / 2, DOWN = Math.PI / 2;
+  if (kind === 'dense' || kind === 'dead') for (let v = 0; v < 8; v++) stem(r() * 64, r() * 64, DOWN + (r() - .5) * .6, 80 + r() * 40, () => dead ? .22 : .5, .05, DOWN);
+  else if (kind === 'sparse') for (let v = 0; v < 4; v++) stem(r() * 64, r() * 64, DOWN + (r() - .5) * .8, 70, () => .2, .05, DOWN);
+  else if (kind === 'patch') for (let v = 0; v < 5; v++) stem(32 + (r() - .5) * 10, 34 + (r() - .5) * 10, r() * 6.28, 14 + r() * 14, () => .55, 0);
+  else if (kind === 'climb') for (const x0 of IVX) stem(x0, 64, UP, 74, () => .38, .2, UP); // through-stems bottom to top
+  else if (kind === 'base') { for (const x0 of IVX) stem(x0, 64, UP, 74, (t) => .75 - t * .45, .2, UP); for (let v = 0; v < 6; v++) stem(r() * 64, 63, UP + (r() - .5) * 1.4, 20 + r() * 20, () => .7, .02); } // thick at the ground
+  else if (kind === 'top') for (const x0 of IVX) stem(x0, 64, UP + (r() - .5) * .4, 22 + r() * 30, (t) => .5 - t * .3, .02); // stems end in this block
+  else if (kind === 'hang') { for (let v = 0; v < 10; v++) stem(r() * 64, 0, DOWN, 14 + Math.pow(r(), 1.5) * 46, (t) => .6 - t * .4, .3, DOWN); for (let x = 0; x < 64; x += 2) leaf(x, 1 + r() * 4, 2 + r() * 2, leafCol()); } // spills over a roof edge
+  else if (kind === 'spread') for (const y0 of IVY) stem(0, y0, 0, 74, () => .45, .15, 0);
+  return d; };
 
 // add every layer: (add(name, data), layers, names) as in textures.js; grass-style side faces come from mk.side(top)
-export function natureLayers(add, sideFrom) {
-  seed = 4242;
-  for (let i = 1; i <= 3; i++) add('soilDark' + i, N.soilDark()); for (let i = 1; i <= 2; i++) add('dryDirt' + i, N.dryDirt());
-  for (let i = 1; i <= 2; i++) add('mud' + i, N.mud()); add('riverMud', N.riverMud()); add('clay', N.clay()); add('claySide', N.claySide()); add('tilled', N.tilled());
-  const meadow = []; for (let i = 1; i <= 3; i++) { const t = N.meadow(); meadow.push(t); add('meadow' + i, t); } add('meadowSide', sideFrom(meadow[0]));
-  const patchy = []; for (let i = 1; i <= 3; i++) { const t = N.patchy(); patchy.push(t); add('patchy' + i, t); } add('patchySide', sideFrom(patchy[0]));
-  for (let i = 1; i <= 3; i++) add('litter' + i, N.litter()); for (let i = 1; i <= 3; i++) add('needles' + i, N.needles());
-  const moss = []; for (let i = 1; i <= 2; i++) { const t = N.moss(); moss.push(t); add('moss' + i, t); } add('mossSide', sideFrom(moss[0]));
-  add('limestone', N.limestone()); add('limestoneTop', N.limestoneTop()); add('rock', N.rock()); add('mossRockSide', N.mossRockSide());
-  for (let i = 1; i <= 2; i++) add('sand' + i, N.sand()); add('wetSand', N.wetSand()); add('pebbles', N.pebbles());
-  for (let i = 1; i <= 2; i++) add('ash' + i, N.ash()); for (let i = 1; i <= 2; i++) add('scorched' + i, N.scorched());
-  add('oakBark', N.bark([96, 82, 66], { n: 34, sy: .22, gap: .55, lich: true })); add('oakTop', N.logTop([78, 64, 50], [156, 120, 76]));
-  add('mapleBark', N.bark([116, 108, 98], { n: 40, sy: .45, gap: .8 })); add('birchBark', N.birch()); add('birchTop', N.birchTop());
-  add('pineBark', N.bark([136, 82, 54], { n: 16, sy: .6, gap: 1.8 })); add('pineTop', N.logTop([92, 52, 36], [178, 140, 88]));
-  add('deadBark', N.deadLog()); add('deadTop', N.logTop([112, 106, 98], [140, 128, 112])); add('charred', N.charred());
-  add('oakLeaves', N.leaves([[34, 52, 22], [48, 66, 28], [62, 80, 32], [78, 92, 38]])); add('mapleLeaves', N.leaves([[38, 60, 24], [54, 76, 30], [70, 90, 34]], .2, { fall: .78 }));
-  add('birchLeaves', N.leaves([[70, 90, 36], [90, 108, 44], [112, 124, 52]], .3)); add('pineLeaves', N.needleLeaves()); add('willowLeaves', N.leaves([[74, 96, 50], [92, 112, 60], [108, 126, 70]], .34));
-  add('deadLeaves', N.leaves([[90, 70, 44], [110, 84, 50], [128, 100, 60]], .42));
-  add('pTallGrass', N.tallGrass()); add('pTallGrass2', N.tallGrass()); add('pFern', N.fern()); add('pReeds', N.reeds()); add('pDeadWheat', N.deadWheat()); add('pDeadCorn', N.deadCorn());
-  add('pWeeds', N.weeds()); add('pThorns', N.thorns()); add('pFlowers', N.flowers()); add('pMushrooms', N.mushrooms()); add('pSapling', N.sapling()); add('pDeadBush', N.deadBush()); add('ivy1', N.ivy(1)); add('ivy2', N.ivy(1.2)); add('ivy3', N.ivy(.8));
+export function natureLayers(add, sideFrom, get) {
+  seed = 4242; const many = (name, n, fn) => { const out = []; for (let i = 1; i <= n; i++) { const t = fn(i); out.push(t); add(name + i, t); } return out; };
+  // ground: several variants each so neighbouring blocks read as one material without repeating (VARIANTS in world.js must match)
+  many('soilDark', 6, N.soilDark); many('dryDirt', 6, N.dryDirt); many('mud', 6, N.mud); many('riverMud', 4, N.riverMud); many('clay', 4, N.clay); add('claySide', N.claySide()); add('tilled', N.tilled());
+  const meadow = many('meadow', 8, i => N.meadow(get('grass' + i), get('dead' + (1 + (i + 2) % 6)))); add('meadowSide', sideFrom(meadow[0]));
+  const dirt = Array.from({ length: 8 }, () => N.dryDirt()), patchy = many('patchy', 8, i => N.patchy(get('grass' + (1 + (i + 4) % 8)), dirt[i - 1])); add('patchySide', sideFrom(patchy[0]));
+  many('litter', 8, N.litter); many('needles', 6, N.needles);
+  const moss = many('moss', 4, N.moss); add('mossSide', sideFrom(moss[0]));
+  many('limestone', 4, N.limestone); many('limestoneTop', 3, N.limestoneTop); many('rock', 6, N.rock); many('mossRockSide', 4, N.mossRockSide);
+  many('sand', 6, N.sand); many('wetSand', 4, N.wetSand); many('pebbles', 6, N.pebbles);
+  many('ash', 4, N.ash); many('scorched', 6, i => N.scorched(get('dead' + (1 + (i - 1) % 6))));
+add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich: true, moss: true })); add('oakTop', N.logTop([84, 74, 62], [176, 140, 96], { heart: [140, 96, 60] }));
+  add('mapleBark', N.bark([116, 108, 98], { cx: 11, cy: 3, groove: .22, deep: .4, warp: 5 })); add('birchBark', N.birch()); add('birchTop', N.birchTop());
+  add('pineBark', N.plates([138, 84, 58], { n: 56, gap: .6, sy: .6 })); add('pineTop', N.logTop([110, 64, 44], [196, 156, 104], { ring: .8, heart: [170, 120, 70] }));
+  add('willowBark', N.bark([96, 88, 74], { cx: 12, cy: 6, groove: .4, deep: .9, warp: 14 })); add('hickoryBark', N.bark([118, 112, 104], { cx: 9, cy: 2, groove: .28, warp: 4, shag: true, lich: true }));
+  add('deadBark', N.deadLog()); add('deadTop', N.logTop([118, 110, 100], [150, 140, 124], { grey: true })); add('charred', N.charred());
+  const OAK = [[34, 52, 22], [48, 66, 28], [62, 80, 32], [78, 92, 38]], MAPLE = [[38, 60, 24], [54, 76, 30], [70, 90, 34], [86, 100, 40]], BIRCH = [[70, 90, 36], [90, 108, 44], [112, 124, 52]], HICK = [[56, 76, 28], [76, 96, 36], [98, 114, 46]];
+  // dense versions for crowns, thin versions for crown edges and young or dying trees
+  add('oakLeaves', N.leaves(OAK, .2)); add('oakThin', N.leaves(OAK, .5, { n: 600 })); add('mapleLeaves', N.leaves(MAPLE, .2, { fall: .8, leaf: [1.8, 1.8, 1.2, 1] })); add('mapleThin', N.leaves(MAPLE, .5, { n: 600, fall: .78, leaf: [1.8, 1.8, 1.2, 1] }));
+  add('birchLeaves', N.leaves(BIRCH, .3, { leaf: [1.2, 1.2, .9, .6] })); add('birchThin', N.leaves(BIRCH, .54, { n: 600, leaf: [1.2, 1.2, .9, .6] })); add('pineLeaves', N.needleLeaves());
+  add('willowLeaves', N.leaves([[74, 96, 50], [92, 112, 60], [108, 126, 70]], .34, { leaf: [2.4, 2, .5, .4] })); add('hickoryLeaves', N.leaves(HICK, .24, { leaf: [2.2, 1.6, .8, .5] })); add('hickoryThin', N.leaves(HICK, .52, { n: 600, leaf: [2.2, 1.6, .8, .5] }));
+  add('deadLeaves', N.leaves([[90, 70, 44], [110, 84, 50], [128, 100, 60]], .46, { n: 650 }));
+  const pv = (name, n, fn) => { for (let i = 1; i <= n; i++) add(name + i, fn()); }; // sprite variants: world.js picks one per block (PLV)
+  pv('pTallGrass', 4, N.tallGrass); pv('pSeedGrass', 3, N.seedGrass); pv('pDryGrass', 3, N.dryGrass); pv('pFern', 3, N.fern); pv('pReeds', 3, N.reeds); pv('pDeadWheat', 3, N.deadWheat); pv('pDeadCorn', 3, N.deadCorn);
+  pv('pWeeds', 4, N.weeds); pv('pThorns', 3, N.thorns); pv('pFlowers', 4, N.flowers); pv('pMushrooms', 4, N.mushrooms); pv('pSapling', 3, N.sapling); pv('pDeadBush', 3, N.deadBush);
+  pv('pShrub', 3, N.shrub); pv('pBerryBush', 2, N.berryBush); pv('pDryShrub', 2, N.dryShrub); pv('pUnder', 3, N.under); pv('pCropWeeds', 3, N.cropWeeds);
+  for (let i = 1; i <= 3; i++) add('ivy' + i, N.ivy('dense')); for (const k of ['sparse', 'patch', 'climb', 'base', 'top', 'hang', 'spread', 'dead']) for (let i = 1; i <= 2; i++) add('ivy_' + k + i, N.ivy(k));
 }

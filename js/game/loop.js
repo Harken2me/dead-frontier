@@ -7,7 +7,7 @@ import { updateLights } from '../world/decor.js';
 import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
-import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sun, streamChunks } from '../core/render.js';
+import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sky, sun, streamChunks } from '../core/render.js';
 import { siren } from '../world/scenery.js';
 import { toggleDoor, updateDoors } from '../world/doors.js';
 import { endTask, startTask, task, taskVM, updateTask } from './tasks.js';
@@ -136,7 +136,7 @@ function update(dt) {
   updateDoors(dt); updateCarry(); candleL.intensity = 2 + Math.sin(U.uTime.value * 9) * .25 + Math.sin(U.uTime.value * 23) * .15; sirenT += dt; const on = Math.floor(sirenT * 3) % 2; for (const [r, b] of siren) { r.material.emissiveIntensity = on ? 3 : 0; b.material.emissiveIntensity = on ? 0 : 3; }
   // shadows follow the player, snapped to texels to avoid shimmer
   const sd = sun.userData.dir || new THREE.Vector3(0, 80, 0), snap = 72 / sun.shadow.mapSize.x; const cx = Math.round(P.pos.x / snap) * snap, cz = Math.round(P.pos.z / snap) * snap;
-  sun.target.position.set(cx, GY, cz); sun.position.set(cx + sd.x, GY + sd.y, cz + sd.z);
+  const gy = Math.max(GY, Math.round(P.pos.y) - 2); sun.target.position.set(cx, gy, cz); sun.position.set(cx + sd.x, gy + sd.y, cz + sd.z); sky.position.copy(camera.position); // sky dome and shadow box follow the player (hills sit far above GY)
   // HUD
   hudT -= dt; if (hudT <= 0) { hudT = .15; drawBars(); if (!state.studio) checkQuest(); }
   state.autoT -= dt; if (state.autoT <= 0) { state.autoT = 45; saveGame(); }
@@ -153,7 +153,7 @@ let unlT = 0;
 function unloadTick(dt) { if ((unlT += dt) < 2) return; unlT = 0; const keep = chunkStats().viewR + 2, pts = [[P.pos.x, P.pos.z], [camera.position.x, camera.position.z]];
   for (const z of zombies) if (!z.dead) pts.push([z.pos.x, z.pos.z]); for (const a of animals) if (a.pos) pts.push([a.pos.x, a.pos.z]);
   for (const r of hooks.remoteTargets ? hooks.remoteTargets() : []) if (r.p) pts.push([r.p.x, r.p.z]); Wd.unloadFar(pts, keep); }
-function questTarget() { if (state.studio) return null; if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
+function questTarget() { if (state.studio || !Wd.spawns.note) return null; if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
   for (const k of Wd.loot) { const [x, , z] = k.split(',').map(Number); const d = Math.hypot(x - P.pos.x, z - P.pos.z); if (d < bd) { bd = d; best = [x + .5, z + .5]; } } return best; } return null; }
 window.__dbg = { useItem, zLabel, worlds: () => state.worldList, cur: () => state.curWorld, saveGame, openSettings, startHudEdit, SET, openInv, openCraft, tapSlot, drawBag, give, startTask, endTask, getTask: () => task && { label: task.label, t: task.t, dur: task.dur }, animals, spawnAnimal, harvestCarcass, lookCarcass, interactAnimal, lookAnimal, adoptMenu, dogMenu, hurtAnimal, WITEMS, dropItem, lookWItem, placeSpot, pickWItem, iconFor, lookBody, searchBody, CONT, shots, explode, spits, ZTYPES, GUNS, fire: () => { const k = cur()?.k; if (GUNS[k]) fire(k, GUNS[k]); }, reload, setAim(v) { state.aiming = v; }, rollLoot, equip, unequip, lookOf, ARMOR, openInv, setTab(t) { state.invTab = t; }, zombies, hurtZombie, rayZombie, makeZombie, gibs, act: id => doAction(id), carry: () => P.carry && P.carry.name, P, CONT, openTrunk, nearTrunk, cars: Wd.cars, furniture: Wd.furniture, prompt: () => promptText(), save: () => saveGame(true), snap: () => snapshot(), rain(v) { state.rain = state.rainTgt = v; }, give, craft: () => drawCraft(), doors: Wd.doors, toggleDoor, tp(x, y, z, yaw, pitch = 0) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; }, set t(v) { state.clock = v; }, zombies, get target() { return state.target; }, stats, slots, set mouse(v) { state.mouseL = v; }, place: () => placeBlock(), shoot: () => attack(0, true), sel: i => { state.sel = i; drawHotbar(); }, ix: () => interact(), makeZombie };
 

@@ -211,5 +211,5 @@ far.receiveShadow = true;
 scene.add(far);
 
 export { gradeU };
-export { canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
+export { sky, far, canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
   rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };

@@ -1,6 +1,7 @@
 // Voxel props: cars, doors, awnings, wall units, debris. Built from small voxel grids
 // (10 cm for cars, 1/16 m for doors) so they read as detailed voxel models next to the 1 m world blocks.
 import * as THREE from 'three';
+import { wildModel, WILD_LOOKS } from './world/wildprops.js';
 
 // ---- tiny deterministic noise ----
 const h3 = (x, y, z, s = 0) => { let h = (x * 374761393 + y * 1103515245 + z * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -925,7 +926,7 @@ export const HOSP_PROPS = {
   pchart: { name: 'Patient chart (clipboard)', mount: 'surface', read: true } };
 export const READABLE = t => t === 'letter' || !!HOSP_PROPS[t]?.read;
 const P_W = [214, 212, 204], P_STEEL = [168, 170, 170], P_DK = [36, 36, 38], P_BLD = [92, 24, 20];
-function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); if (SCENE_PROPS.has(type)) return sceneProp(type, seed, cond, v); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (WILD_LOOKS[type] !== undefined) { const L = WILD_LOOKS[type], n = L ? L.length : 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return wildModel(type, seed, lk, voxMesh, h3); } if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); if (SCENE_PROPS.has(type)) return sceneProp(type, seed, cond, v); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const look = (n) => v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   switch (type) {
     case 'curtain': { const lk = look(3), F = [[150, 176, 170], [176, 166, 140], [140, 158, 180]][Math.floor(r(1) * 3)], b = [[0, 37, 1, 15, 37, 2, P_STEEL], [0, 38, 1, 0, 38, 2, P_STEEL], [15, 38, 1, 15, 38, 2, P_STEEL]];
@@ -1850,3 +1851,9 @@ Object.assign(HOSP_PROPS, { ctscan: { name: 'CT scanner', mount: 'floor', set: '
   transformer: { name: 'Transformer', mount: 'floor', set: 'plant', solid: true }, fueltank: { name: 'Diesel day tank', mount: 'floor', set: 'plant', solid: true }, exptank: { name: 'Expansion vessel', mount: 'floor', set: 'plant', solid: true },
   bmspanel: { name: 'Building controls panel', mount: 'wall', d: 7, set: 'plant', looks: ['Door shut', 'Door gone, wiring showing'] } });
 Object.assign(HOSP_PROPS, { shaft: { name: 'Light shaft (window sunlight)', mount: 'wall', back0: true, toFloor: true, set: 'lightfx', looks: ['Window beam', 'Narrow beam', 'Through blinds', 'Wide beam'] } });
+// Phase B1.1 natural objects (models in world/wildprops.js); studio section "Natural objects". solid = blocks the cells it lies in.
+Object.assign(HOSP_PROPS, { fallenlog: { name: 'Fallen tree trunk', mount: 'floor', set: 'wild', solid: true, looks: WILD_LOOKS.fallenlog }, branch: { name: 'Fallen branch', mount: 'floor', set: 'wild', looks: WILD_LOOKS.branch },
+  deadfall: { name: 'Pile of fallen branches', mount: 'floor', set: 'wild', looks: WILD_LOOKS.deadfall }, treestump: { name: 'Tree stump', mount: 'floor', set: 'wild', solid: true, looks: WILD_LOOKS.treestump },
+  boulder: { name: 'Boulder', mount: 'floor', set: 'wild', solid: true, looks: WILD_LOOKS.boulder }, roots: { name: 'Exposed roots', mount: 'floor', set: 'wild', looks: WILD_LOOKS.roots },
+  driftwood: { name: 'Driftwood', mount: 'floor', set: 'wild', looks: WILD_LOOKS.driftwood }, pinecones: { name: 'Pinecones', mount: 'floor', set: 'wild' }, stones: { name: 'Loose stones', mount: 'floor', set: 'wild', looks: WILD_LOOKS.stones },
+  mosspatch: { name: 'Moss patch', mount: 'floor', set: 'wild', looks: WILD_LOOKS.mosspatch }, shelffungi: { name: 'Shelf fungi (on trunks and logs)', mount: 'wall', d: 4, set: 'wild', looks: WILD_LOOKS.shelffungi } });
