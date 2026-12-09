@@ -199,14 +199,14 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'remains') { m = remainsModel(o, sd); }
   else if (o.type === 'skull' || o.type === 'bones' || o.type === 'bonepile') { m = boneModel(o.type, sd); m.castShadow = false; }
   else if (o.type === 'shaft') { m = lightShaft(o, sd); }
-  else if (o.type === 'mtree') { m = treeVisual(o); }
+  else if (o.type === 'mtree' || o.type.startsWith('mt_')) { m = treeVisual(o); }
   else if (o.type === 'mist') { m = mistVisual(o, sd); }
   else if (SMALL.has(o.type)) { m = smallProp(o.type, sd, o.cond ?? 2, o.v, o.text); if (o.tip) m.rotation.z = Math.PI / 2; if (['rubble', 'glass', 'litter', 'clothes', 'towel', 'letter', 'planks', 'ctiles', 'drywall', 'books', 'meal', 'dishes', 'cans', 'shoes', 'wires', 'dogbowl', 'tp', 'toycar', 'cake', 'papers', 'medwaste', 'pillspill', 'gowns', 'ivbag'].includes(o.type)) m.castShadow = false; if (o.tip) { const g = new THREE.Group(); g.add(m); m = g; } }
   else if (o.type === 'candle') { m = candle(); candleL.position.set(o.x, o.y + .35, o.z); scene.add(candleL); }
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type) && o.type !== 'mtree') addContact(m, o.x, o.y, o.z); } }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type) && o.type !== 'mtree' && !o.type.startsWith('mt_')) addContact(m, o.x, o.y, o.z); } }
 function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }

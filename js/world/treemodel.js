@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { matTO as matO, matTC as matC } from '../core/render.js';
 import * as OAK from '../data/trees/oak_master.js';
+import { genTree, MT_LOOKS } from './treegen.js';
 
 export const TREE_MODELS = { oak_master: OAK };
 const cache = new Map(); // model -> decoded + prepared grids; key -> geometry
@@ -26,6 +27,7 @@ function vnoise(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi =
   for (let k = 0; k < 8; k++) { const dx = k & 1, dy = (k >> 1) & 1, dz = k >> 2; a += hsh(xi + dx, yi + dy, zi + dz, s) * (dx ? u : 1 - u) * (dy ? v : 1 - v) * (dz ? w : 1 - w); } return a; }
 
 // connected pieces of material m (6 neighbours); returns component id per cell (0 = none) and the count
+const isW = v => v === 1 || v === 3; // 3 = bare splintered wood at a break
 function components(T, test) { const { g, nx, ny, nz } = T, lab = new Int32Array(g.length), st = []; let n = 0;
   for (let i = 0; i < g.length; i++) { if (!test(g[i]) || lab[i]) continue; n++; lab[i] = n; st.push(i);
     while (st.length) { const j = st.pop(), x = j % nx, y = ((j / nx) | 0) % ny, z = (j / (nx * ny)) | 0;
@@ -34,25 +36,25 @@ function components(T, test) { const { g, nx, ny, nz } = T, lab = new Int32Array
 // keep only leaf clumps that touch wood through a face
 function dropLoose(T) { const { g, nx, ny, nz } = T, { lab, n } = components(T, v => v === 2), ok = new Uint8Array(n + 1);
   for (let i = 0; i < g.length; i++) { if (g[i] !== 2) continue; const x = i % nx, y = ((i / nx) | 0) % ny, z = (i / (nx * ny)) | 0;
-    for (const [dx, dy, dz] of N6) { const a = x + dx, b = y + dy, c = z + dz; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue; if (g[(c * ny + b) * nx + a] === 1) { ok[lab[i]] = 1; break; } } }
+    for (const [dx, dy, dz] of N6) { const a = x + dx, b = y + dy, c = z + dz; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue; if (isW(g[(c * ny + b) * nx + a])) { ok[lab[i]] = 1; break; } } }
   let removed = 0; for (let i = 0; i < g.length; i++) if (g[i] === 2 && !ok[lab[i]]) { g[i] = 0; removed++; } return removed; }
-export function validate(T) { const w = components(T, v => v === 1), all = components(T, v => v > 0); let wood = 0, leaf = 0, loose = 0;
+export function validate(T) { const w = components(T, isW), all = components(T, v => v > 0); let wood = 0, leaf = 0, loose = 0;
   const { g, nx, ny, nz } = T, lw = components(T, v => v === 2), touch = new Uint8Array(lw.n + 1);
-  for (let i = 0; i < g.length; i++) { if (g[i] === 1) wood++; else if (g[i] === 2) { leaf++; const x = i % nx, y = ((i / nx) | 0) % ny, z = (i / (nx * ny)) | 0;
-    for (const [dx, dy, dz] of N6) { const a = x + dx, b = y + dy, c = z + dz; if (a >= 0 && b >= 0 && c >= 0 && a < nx && b < ny && c < nz && g[(c * ny + b) * nx + a] === 1) { touch[lw.lab[i]] = 1; break; } } } }
+  for (let i = 0; i < g.length; i++) { if (isW(g[i])) wood++; else if (g[i] === 2) { leaf++; const x = i % nx, y = ((i / nx) | 0) % ny, z = (i / (nx * ny)) | 0;
+    for (const [dx, dy, dz] of N6) { const a = x + dx, b = y + dy, c = z + dz; if (a >= 0 && b >= 0 && c >= 0 && a < nx && b < ny && c < nz && isW(g[(c * ny + b) * nx + a])) { touch[lw.lab[i]] = 1; break; } } } }
   for (let k = 1; k <= lw.n; k++) if (!touch[k]) loose++;
   return { wood, leaf, woodPieces: w.n, pieces: all.n, leafClumps: lw.n, looseClumps: loose, overlap: 0 }; } // one material per cell, so overlap is impossible by construction
 
 // foliage: the reference crown is a dense mass; cut scalloped lobes and small openings into its surface (several cells deep where
 // the noise says so), so it reads as clusters of leaves with sky between them, like the target art. Wood is never touched.
-function shapeFoliage(T) { const { g, nx, ny, nz } = T; let cut = 0;
-  for (let pass = 0; pass < 3; pass++) { const kill = [];
+function shapeFoliage(T, passes = 3, tufts = true) { const { g, nx, ny, nz } = T; let cut = 0;
+  for (let pass = 0; pass < passes; pass++) { const kill = [];
     for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const i = (z * ny + y) * nx + x; if (g[i] !== 2) continue;
       let open = 0; for (const [dx, dy, dz] of N6) if (!g[((z + dz) * ny + y + dy) * nx + x + dx]) open++; if (!open) continue;
       const lobes = vnoise(x / 6.5, y / 6.5, z / 5.5, 11) * .45 + vnoise(x / 3.6, y / 3.6, z / 3, 14) * .3 + vnoise(x / 2.2, y / 2.2, z / 2.2, 12) * .25; /* big lobes, 45 cm sub-clusters, small edges */ // big lobes plus small leaf-clump edges
       if (lobes < .36 + pass * .03 || (open >= 3 && hsh(x, y, z, 13) < .35)) kill.push(i); }
     for (const i of kill) g[i] = 0; cut += kill.length; }
-  cut += dropLoose(T);
+  cut += dropLoose(T); if (!tufts) return cut;
   // leaf-cluster edges: small notches and single tufts on the open surface break the smooth outline into the pixel clusters of the
   // target art. A tuft is always grown from a leaf cell into the open air next to it, so it stays attached.
   const add = [], notch = [];
@@ -67,29 +69,37 @@ function shapeFoliage(T) { const { g, nx, ny, nz } = T; let cut = 0;
 // how open each leaf cell is to the sky and the sides (0 deep inside the crown, 1 on the sunny outside)
 function exposure(T) { const { g, nx, ny, nz } = T, e = new Float32Array(g.length), D = [[0, 0, 1], [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (z * ny + y) * nx + x; if (!g[i]) continue; let free = 0;
-    for (const [dx, dy, dz] of D) { let ok = 1; for (let s = 1; s <= 7; s++) { const a = x + dx * s, b = y + dy * s, c = z + dz * s; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) break; if (g[(c * ny + b) * nx + a] === 2 && s > 2 || g[(c * ny + b) * nx + a] === 1 && s > 1) { ok = 0; break; } } free += ok * (dz ? 1.3 : .8); }
+    for (const [dx, dy, dz] of D) { let ok = 1; for (let s = 1; s <= 7; s++) { const a = x + dx * s, b = y + dy * s, c = z + dz * s; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) break; if (g[(c * ny + b) * nx + a] === 2 && s > 2 || isW(g[(c * ny + b) * nx + a]) && s > 1) { ok = 0; break; } } free += ok * (dz ? 1.3 : .8); }
     /* leaf clusters lit on top, shaded underneath: count leaf cells straight above (within 75 cm) */ let up = 0; if (g[i] === 2) for (let s = 1; s <= 6; s++) { if (z + s >= nz) break; const v = g[((z + s) * ny + y) * nx + x]; if (v === 2) up++; else if (!v) break; }
     e[i] = Math.min(1, free / 7) * .68 + (1 - up / 6) * .32; }
   return e; }
 // bark grain: the main axis of the wood around each cell (0 east-west, 1 north-south, 2 up)
 function grain(T) { const { g, nx, ny, nz } = T, ax = new Uint8Array(g.length).fill(2), R = 3;
-  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (z * ny + y) * nx + x; if (g[i] !== 1) continue; let sx = 0, sy = 0, sz = 0, n = 0, mx = 0, my = 0, mz = 0;
-    for (let c = -R; c <= R; c++) for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const X = x + a, Y = y + b, Z = z + c; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz || g[(Z * ny + Y) * nx + X] !== 1) continue; n++; mx += a; my += b; mz += c; sx += a * a; sy += b * b; sz += c * c; }
+  for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (z * ny + y) * nx + x; if (!isW(g[i])) continue; let sx = 0, sy = 0, sz = 0, n = 0, mx = 0, my = 0, mz = 0;
+    for (let c = -R; c <= R; c++) for (let b = -R; b <= R; b++) for (let a = -R; a <= R; a++) { const X = x + a, Y = y + b, Z = z + c; if (X < 0 || Y < 0 || Z < 0 || X >= nx || Y >= ny || Z >= nz || !isW(g[(Z * ny + Y) * nx + X])) continue; n++; mx += a; my += b; mz += c; sx += a * a; sy += b * b; sz += c * c; }
     if (n < 4) continue; sx = sx / n - (mx / n) ** 2; sy = sy / n - (my / n) ** 2; sz = sz / n - (mz / n) ** 2; ax[i] = sz >= sx * .8 && sz >= sy * .8 ? 2 : sx >= sy ? 0 : 1; }
   return ax; }
-function prepare(name) { let P = cache.get(name); if (P) return P; const T = decode(TREE_MODELS[name]); const before = validate(T), lobes = shapeFoliage(T), after = validate(T);
-  P = { T, e: exposure(T), ax: grain(T), report: { before, foliageCut: lobes, after } }; cache.set(name, P); return P; }
-export const treeReport = name => prepare(name).report;
+// name: a fixed model ('oak_master') or a generated one 'gen|species|size|damage|seed' (treegen.js)
+function prepare(name) { let P = cache.get(name); if (P) return P; let T, mat = { bark: 'oakBarkM', leaf: 'oakLeafVox', top: 'oakTop' }, carve = 3, gen = null;
+  if (name.startsWith('gen|')) { const [, sp, size, dmg, sd] = name.split('|'); gen = genTree(sp, size, dmg, +sd); T = { ...gen.T, g: gen.T.g.slice() }; mat = { bark: gen.bark, leaf: gen.leaf, top: gen.top }; carve = gen.carve; }
+  else T = decode(TREE_MODELS[name]);
+  const before = validate(T), lobes = carve ? shapeFoliage(T, carve, true) : dropLoose(T), after = validate(T);
+  P = { T, mat, e: exposure(T), ax: grain(T), report: { before, foliageCut: lobes, after, joined: gen ? gen.joined : 0, genMs: gen ? gen.ms : 0 } }; cache.set(name, P); return P; }
+// which model a placed tree uses: 'mtree' = the fixed reference oak; 'mt_<species>' = generated, the look picks size and damage
+export { MT_LOOKS };
+export function treeModelOf(o) { if (!o.type || !o.type.startsWith('mt_')) return { name: o.model || 'oak_master', bare: o.v === 1 };
+  const L = MT_LOOKS[o.v | 0] || MT_LOOKS[0]; return { name: ['gen', o.type.slice(3), L[0], L[1], ((o.sd | 0) % 4 + 4) % 4].join('|'), bare: !!L[3], leaf: L[4] }; }
+export const treeReport = name => prepare(typeof name === 'string' ? name : treeModelOf(name).name).report;
 
 // downsampled occupancy for distant views: a cell is wood if any wood falls in it, else leaf if enough leaves do
 function coarse(T, f) { const nx = Math.ceil(T.nx / f), ny = Math.ceil(T.ny / f), nz = Math.ceil(T.nz / f), g = new Uint8Array(nx * ny * nz), cnt = new Uint16Array(g.length);
-  for (let z = 0; z < T.nz; z++) for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const v = T.g[(z * T.ny + y) * T.nx + x]; if (!v) continue; const j = (((z / f) | 0) * ny + ((y / f) | 0)) * nx + ((x / f) | 0); if (v === 1) g[j] = 1; else cnt[j]++; }
+  for (let z = 0; z < T.nz; z++) for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const v = T.g[(z * T.ny + y) * T.nx + x]; if (!v) continue; const j = (((z / f) | 0) * ny + ((y / f) | 0)) * nx + ((x / f) | 0); if (isW(v)) g[j] = g[j] === 1 ? 1 : v; else cnt[j]++; }
   const need = Math.max(1, (f * f * f) / 5); for (let j = 0; j < g.length; j++) if (!g[j] && cnt[j] >= need) g[j] = 2;
   return { g, nx, ny, nz, vs: T.vs * f, off: [Math.floor(T.off[0] / f), Math.floor(T.off[1] / f), Math.floor(T.off[2] / f)] }; }
 
 // ---- meshing ----
 // faces between occupied cells are hidden; equal faces in a plane merge into rectangles (same material, shade step and grain)
-function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerNames(), barkL = Lr[opt.bark || 'oakBarkM'] ?? Lr.oakBark, leafL = Lr[opt.leaf || 'oakLeafVox'] ?? Lr.oakLeaves;
+function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerNames(), barkL = Lr[opt.bark || 'oakBarkM'] ?? Lr.oakBark, topL = Lr[opt.top || 'oakTop'] ?? barkL, leafL = Lr[opt.leaf || 'oakLeafVox'] ?? Lr.oakLeaves;
   const e = opt.e, ax = opt.ax, lift = opt.lift, wood = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] }, leaf = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] };
   const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? 0 : g[(z * ny + y) * nx + x];
   for (let d = 0; d < 3; d++) for (const s of [1, -1]) { const u = (d + 1) % 3, v = (d + 2) % 3, dimA = [nx, ny, nz];
@@ -112,12 +122,12 @@ function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerN
     if (m === 2) { const ex = shade / 15, t = Math.max(0, ex - .55) / .45; /* deep olive inside the crown, warm yellow-green on the sunny tips */ col = [.46 + ex * .5 + t * .28, .54 + ex * .52 + t * .2, .44 + ex * .2 - t * .12]; if (d === 2 && s < 0) col = col.map(c => c * .72); }
     else { const foot = shade >= 16; col = foot ? [.95, 1.1, .74] : [1.18, 1.1, 1]; if (d === 2 && s < 0) col = col.map(c => c * .8); }
     for (const [ca, cb] of cs) { const q = [0, 0, 0]; q[d] = p + (s > 0 ? 1 : 0); q[u] = ca; q[v] = cb; const wx = (q[0] + off[0]) * vs, wy = (q[1] + off[1]) * vs, wz = (q[2] + off[2]) * vs;
-      let yy = wz; if (lift && m === 1) yy += lift(wx, wy, wz);
+      let yy = wz; if (lift && isW(m)) yy += lift(wx, wy, wz);
       T2.p.push(wx, yy, -wy); T2.n.push(gn[0], gn[1], gn[2]); T2.c.push(col[0], col[1], col[2]);
       // world-repeat texture, 1 m per tile; bark grain follows the limb: v runs along the limb axis
       let tu, tv; if (d === 2) { tu = wx; tv = wy; } else if (d === 0) { tu = wy; tv = wz; } else { tu = wx; tv = wz; }
-      if (m === 1 && gr !== 2) { if (d === 2) { tu = gr === 0 ? wy : wx; tv = gr === 0 ? wx : wy; } else if (d !== gr) { tu = wz; tv = gr === 0 ? wx : wy; } }
-      if (m === 2) { tu *= 2; tv *= 2; } /* leaf texture at 50 cm so single leaves show on 12.5 cm cells */ T2.uv.push(tu, tv); T2.l.push(m === 2 ? leafL : barkL); T2.e.push(m === 2 ? -1 : -.6); /* bark: a little light bounced from the ground and leaves, so shaded trunks stay brown */ }
+      if (isW(m) && gr !== 2) { if (d === 2) { tu = gr === 0 ? wy : wx; tv = gr === 0 ? wx : wy; } else if (d !== gr) { tu = wz; tv = gr === 0 ? wx : wy; } }
+      if (m === 2) { tu *= 2; tv *= 2; } /* leaf texture at 50 cm so single leaves show on 12.5 cm cells */ T2.uv.push(tu, tv); T2.l.push(m === 2 ? leafL : m === 3 ? topL : barkL); T2.e.push(m === 2 ? -1 : -.6); /* bark: a little light bounced from the ground and leaves, so shaded trunks stay brown */ }
     if (s > 0) T2.i.push(base, base + 1, base + 2, base, base + 2, base + 3); else T2.i.push(base, base + 2, base + 1, base, base + 3, base + 2); }
   const mk = T2 => { const gg = new THREE.BufferGeometry(); if (!T2.p.length) return gg; const n = T2.p.length / 3;
     gg.setAttribute('position', new THREE.Float32BufferAttribute(T2.p, 3)); gg.setAttribute('normal', new THREE.Float32BufferAttribute(T2.n, 3)); gg.setAttribute('color', new THREE.Float32BufferAttribute(T2.c, 3));
@@ -137,13 +147,13 @@ function rootLift(o) { const g0 = groundAt(o.x, o.z, o.y); const memo = new Map(
 function groundAt(x, z, y0) { const X = Math.floor(x), Z = Math.floor(z); for (let y = Math.floor(y0) + 4; y > Math.floor(y0) - 6; y--) { const id = Wd.get(X, y, Z); if (id && Wd.DEF[id].solid && !Wd.DEF[id].plant && Wd.DEF[id].nat !== 'leaf') return y + (Wd.halfAt(X, y, Z) ? .5 : 1); } return y0; }
 
 // the placed tree: LOD group (full detail near, 25 cm and 50 cm occupancy further out). Geometry is shared by every copy on flat ground.
-export function treeVisual(o) { const name = o.model || 'oak_master', P = prepare(name), bare = o.v === 1, lift = rootLift(o), key = name + (bare ? ':bare' : '');
+export function treeVisual(o) { const { name, bare, leaf } = treeModelOf(o), P = prepare(name), lift = rootLift(o), key = name + (bare ? ':bare' : '') + (leaf ? ':' + leaf : '');
   const lvl = (f, dist) => { const k = key + ':' + f + (lift ? ':' + o.x + ',' + o.z : ''); let G = cache.get(k);
-    if (!G) { const T = f === 1 ? P.T : coarse(P.T, f); G = buildGeo(T, { e: f === 1 ? P.e : null, ax: f === 1 ? P.ax : null, noLeaf: bare, lift }); if (!lift) cache.set(k, G); }
+    if (!G) { const T = f === 1 ? P.T : coarse(P.T, f); G = buildGeo(T, { e: f === 1 ? P.e : null, ax: f === 1 ? P.ax : null, noLeaf: bare, lift, ...P.mat, ...(leaf ? { leaf } : {}) }); if (!lift) cache.set(k, G); }
     const grp = new THREE.Group(), mw = new THREE.Mesh(G.wood, matO), ml = new THREE.Mesh(G.leaf, matC); mw.castShadow = mw.receiveShadow = true; ml.receiveShadow = true; ml.castShadow = f <= 2; grp.add(mw, ml); return [grp, dist]; };
   const lod = new THREE.LOD(); for (const [m, d] of [lvl(1, 0), lvl(2, 38), lvl(4, 90)]) lod.addLevel(m, d); lod.userData.tree = name; return lod; }
 // 1 m cells the trunk and the thick limb bases really fill (for walking into the tree); the crown stays walk-through
-export function treeSolidCells(o) { const { T } = prepare(o.model || 'oak_master'), { g, nx, ny, nz, vs, off } = T, per = Math.round(1 / vs), cnt = new Map(), c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0);
-  for (let z = 0; z < nz; z++) { const wz = (z + off[2] + .5) * vs; if (wz < 0 || wz > 4) continue; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { if (g[(z * ny + y) * nx + x] !== 1) continue;
+export function treeSolidCells(o) { const { T } = prepare(treeModelOf(o).name), { g, nx, ny, nz, vs, off } = T, per = Math.round(1 / vs), cnt = new Map(), c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0);
+  for (let z = 0; z < nz; z++) { const wz = (z + off[2] + .5) * vs; if (wz < 0 || wz > 4) continue; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { if (!isW(g[(z * ny + y) * nx + x])) continue;
     const wx = (x + off[0] + .5) * vs, wy = (y + off[1] + .5) * vs, X = Math.floor(o.x + wx * c - wy * s), Z = Math.floor(o.z - wx * s - wy * c), Y = Math.floor(o.y + wz), k = X + ',' + Y + ',' + Z; cnt.set(k, (cnt.get(k) || 0) + 1); } }
   const out = []; for (const [k, n] of cnt) if (n >= per * per * per * .12) out.push(k.split(',').map(Number)); return out; }

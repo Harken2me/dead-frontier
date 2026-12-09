@@ -2,6 +2,7 @@
 // (10 cm for cars, 1/16 m for doors) so they read as detailed voxel models next to the 1 m world blocks.
 import * as THREE from 'three';
 import { wildModel, WILD_LOOKS } from './world/wildprops.js';
+import { MSPECIES, MT_LOOKS } from './world/treegen.js';
 
 // ---- tiny deterministic noise ----
 const h3 = (x, y, z, s = 0) => { let h = (x * 374761393 + y * 1103515245 + z * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -1856,4 +1857,5 @@ Object.assign(HOSP_PROPS, { fallenlog: { name: 'Fallen tree trunk', mount: 'floo
   deadfall: { name: 'Pile of fallen branches', mount: 'floor', set: 'wild', looks: WILD_LOOKS.deadfall }, treestump: { name: 'Tree stump', mount: 'floor', set: 'wild', solid: true, looks: WILD_LOOKS.treestump },
   boulder: { name: 'Boulder', mount: 'floor', set: 'wild', solid: true, looks: WILD_LOOKS.boulder }, roots: { name: 'Exposed roots', mount: 'floor', set: 'wild', looks: WILD_LOOKS.roots },
   driftwood: { name: 'Driftwood', mount: 'floor', set: 'wild', looks: WILD_LOOKS.driftwood }, pinecones: { name: 'Pinecones', mount: 'floor', set: 'wild' }, stones: { name: 'Loose stones', mount: 'floor', set: 'wild', looks: WILD_LOOKS.stones },
-  mosspatch: { name: 'Moss patch', mount: 'floor', set: 'wild', looks: WILD_LOOKS.mosspatch }, mtree: { name: 'Master oak (reference tree, 16 m)', mount: 'floor', set: 'wild', looks: ['With leaves', 'Bare (structure only)'], cellsFn: 'tree' }, shelffungi: { name: 'Shelf fungi (on trunks and logs)', mount: 'wall', d: 4, set: 'wild', looks: WILD_LOOKS.shelffungi } });
+  mosspatch: { name: 'Moss patch', mount: 'floor', set: 'wild', looks: WILD_LOOKS.mosspatch }, mtree: { name: 'Master oak (reference tree, 16 m)', mount: 'floor', set: 'wild', looks: ['With leaves', 'Bare (structure only)'], cellsFn: 'tree' },
+  ...Object.fromEntries(Object.entries(MSPECIES).map(([k, S]) => ['mt_' + k, { name: S.name + ' (master tree)', mount: 'floor', set: 'wild', looks: MT_LOOKS.filter(L => !L[4] || k === 'maple').map(L => L[2]), cellsFn: 'tree' }])), shelffungi: { name: 'Shelf fungi (on trunks and logs)', mount: 'wall', d: 4, set: 'wild', looks: WILD_LOOKS.shelffungi } });

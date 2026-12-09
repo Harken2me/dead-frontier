@@ -281,6 +281,10 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
     return img((x, y, i) => { const k = e[i]; if (k < 1.3) return jit(shade([72, 58, 46], .66 + w[i] * .2), 5); let c = shade([128, 108, 86], .72 + id[i] * .36 + (fl[i] - .5) * .26);
       if (k < 2.4) c = shade(c, .78); else if (k > 5) c = shade(c, 1.08); if (fl[i] > .68) c = mix(c, [150, 140, 122], .35); if (lich[i] > .78) c = mix(c, [118, 128, 92], .45); else if (lich[i] < .18) c = mix(c, [64, 82, 40], .4); return jit(c, 8); }); })());
   add('oakLeafVox', N.leaves(OAK, -1, { n: 1500, leaf: [1.2, 1.3, .8, .7] })); // master trees: dense leaf clusters for 12.5 cm leaf voxels (no see-through holes)
+  /* master trees: dense leaf-voxel textures per species */
+  add('mapleLeafVox', N.leaves(MAPLE, -1, { n: 1500, leaf: [1.6, 1.6, 1.1, .9] })); add('mapleAutumnVox', N.leaves(AUT, -1, { n: 1500, leaf: [1.6, 1.6, 1.1, .9] }));
+  add('birchLeafVox', N.leaves(BIRCH, -1, { n: 1400, leaf: [1.1, 1.1, .8, .6] })); add('hickoryLeafVox', N.leaves(HICK, -1, { n: 1400, leaf: [2, 1.5, .8, .5] }));
+  add('willowLeafVox', N.leaves([[66, 86, 46], [80, 100, 54], [94, 112, 62]], -1, { n: 1600, leaf: [2.4, 1.8, .5, .4] })); add('pineNeedleVox', N.leaves([[30, 52, 34], [40, 66, 42], [54, 82, 50]], -1, { n: 1700, leaf: [2.2, 1, .4, .3] }));
   add('mapleGreen', N.leaves(MAPLE, .2, { leaf: [1.8, 1.8, 1.2, 1] })); add('mapleGreenThin', N.leaves(MAPLE, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1] }));
   add('mapleAutumn', N.leaves(AUT, .22, { leaf: [1.8, 1.8, 1.2, 1], fall: .62 })); add('mapleAutumnThin', N.leaves(AUT, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1], fall: .6 }));
   add('birchLeaves', N.leaves(BIRCH, .3, { leaf: [1.2, 1.2, .9, .6] })); add('birchThin', N.leaves(BIRCH, .54, { n: 600, leaf: [1.2, 1.2, .9, .6] })); add('pineLeaves', N.needleLeaves());
