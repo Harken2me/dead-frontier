@@ -59,14 +59,22 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   $('load').textContent = ''; if (isTouch) { $('keys').style.display = 'none'; $('touchHelp').style.display = ''; } const pb = $('play'); pb.disabled = false; $('loadB').disabled = false;
   // hold the start until the ground and the trees around the player are built (they stream in over a few seconds, more on
   // phones), behind a plain cover with progress. A real loading screen comes later; this one gives up after 60 s.
+  const TIPS = ['Search every building. Ammunition, water and medicine never stay plentiful for long.', 'Keep an eye out for medical supplies. They can be rare, but they keep you alive.',
+    'More infected roam at night. Find somewhere safe before dark.', 'Noise carries. Gunshots and a falling tree can draw the infected to you.',
+    'Chop a notch on the side you want a tree to fall, then cut from the other side.', 'A crowbar opens locked car trunks, safes and boarded doors.',
+    'Eat and drink before it gets urgent. A hungry survivor works slower.', 'A bed lets you sleep through the night and wake up rested.',
+    'Buck a felled trunk into logs, then clear the branches for sticks.', 'Carrying too much slows you down. Leave what you can come back for.'];
+  // hold the start until the ground and the trees around the player are built (they stream in over a few seconds, more on
+  // phones), behind Lucas's loading screen with a live bar and tips. Gives up after 60 s.
   const waitWorld = () => new Promise(res => { if (STUDIO) return res(); let cov = $('wload'); if (!cov) { cov = document.createElement('div'); cov.id = 'wload';
-      cov.style.cssText = 'position:fixed;inset:0;z-index:60;background:#0e0a08;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#e8dcc4;font:600 16px system-ui,sans-serif';
-      cov.innerHTML = '<div id="wloadT">Building the world…</div><div style="width:min(320px,70vw);height:8px;border-radius:4px;background:#2a211a;overflow:hidden"><div id="wloadB" style="height:100%;width:0;background:#e8a54b;transition:width .2s"></div></div>'; document.body.appendChild(cov); }
-    cov.style.display = 'flex'; state.worldLoading = true; const t0 = performance.now(), n0 = forestStats().ticks; let most = 1, calm = 0;
-    const step = () => { const missing = streamChunks(P.pos.x, P.pos.z, 3), fs = forestStats(), left = missing + fs.pendingNear; /* trees further out than 80 m fill in during play */ most = Math.max(most, left);
-      const pct = Math.round(100 * (1 - left / most)); $('wloadB').style.width = pct + '%'; $('wloadT').textContent = `Building the world… ${pct}%`;
+      cov.innerHTML = '<div class="wlBg"></div><div class="wlArt"><img src="tex/loading.jpg" alt=""><div class="wlBar"><div id="wloadB"></div></div><div id="wloadT" class="wlTip"></div></div>'; document.body.appendChild(cov); }
+    let tip = Math.floor(Math.random() * TIPS.length), tipT = 0; const showTip = () => { $('wloadT').innerHTML = '<i>Tip:</i> ' + TIPS[tip % TIPS.length]; tip++; }; showTip();
+    cov.style.display = 'block'; state.worldLoading = true; const t0 = performance.now(), n0 = forestStats().ticks; let most = 1, calm = 0, shown = 0;
+    const step = () => { const missing = streamChunks(P.pos.x, P.pos.z, 3), fs = forestStats(), left = missing + fs.pendingNear; /* trees further out than 80 m fill in during play */ const counted = fs.trees === 0 || fs.ticks > n0; /* the forest has looked at what it still needs */ if (counted) most = Math.max(most, left);
+      if (counted) shown = Math.max(shown, Math.min(97, Math.round(100 * (1 - left / most)))); $('wloadB').style.width = shown + '%'; /* the bar never goes backwards */
+      if (performance.now() - tipT > 6500) { if (tipT) showTip(); tipT = performance.now(); }
       calm = left === 0 && (fs.trees === 0 || fs.ticks > n0 + 2) ? calm + 1 : 0; /* nothing left for a few frames in a row: the worker has caught up */
-      if (calm > 10 || performance.now() - t0 > 60000) { cov.style.display = 'none'; state.worldLoading = false; res(); } else requestAnimationFrame(step); };
+      if (calm > 10 || performance.now() - t0 > 60000) { $('wloadB').style.width = '100%'; setTimeout(() => { cov.style.display = 'none'; state.worldLoading = false; res(); }, 250); } else requestAnimationFrame(step); };
     requestAnimationFrame(step); });
   const startGame = async () => { await waitWorld(); setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } };

@@ -5,7 +5,7 @@ await wait(1500); await ev(() => sessionStorage.setItem('df_boot_gen', 'foothill
 await p.waitForFunction(() => !document.getElementById('play').disabled && window.__dbg, null, { timeout: 300000 }); await wait(1000);
 await p.click('#play'); await wait(500); await p.fill('#wName', 'Load'); await p.selectOption('#wGen', 'foothills_test'); await p.click('#wCreate'); await wait(2000);
 if (await ev(() => document.getElementById('charOv').classList.contains('show'))) await p.click('#ccGo');
-const t0 = Date.now(); const seen = await ev(() => { const c = document.getElementById('wload'); return c && c.style.display !== 'none' ? document.getElementById('wloadT').textContent : null; }); ok('cover', seen);
+const t0 = Date.now(); const seen = await ev(() => { const c = document.getElementById('wload'); return c && c.style.display !== 'none' ? document.getElementById('wloadT').textContent : null; }); ok('cover', seen); await wait(3000); await p.screenshot({ path: '/tmp/wt/wload_cover_' + (process.env.TAG || 'd') + '.png' });
 await p.waitForFunction(() => document.getElementById('wload') && document.getElementById('wload').style.display === 'none', null, { timeout: 120000, polling: 500 });
 ok('started', { s: Math.round((Date.now() - t0) / 1000), cover: await ev(() => document.getElementById('wload').style.display), forest: await ev(async () => (await import('/js/world/forest.js')).forestStats()) });
 await ev(() => { const st = document.createElement('style'); st.textContent = 'body > *:not(#gl) { visibility: hidden !important }'; document.head.appendChild(st); }); await wait(1500); await p.screenshot({ path: '/tmp/wt/wload.png' });
