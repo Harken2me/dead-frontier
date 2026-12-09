@@ -8,7 +8,7 @@ import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
 import { forestTick } from '../world/forest.js';
-import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sky, sun, streamChunks } from '../core/render.js';
+import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sky, sun, streamChunks, waterU } from '../core/render.js';
 import { siren } from '../world/scenery.js';
 import { toggleDoor, updateDoors } from '../world/doors.js';
 import { endTask, startTask, task, taskVM, updateTask } from './tasks.js';
@@ -27,7 +27,7 @@ import { aim, dirV, eyeV, interact, placeBlock, promptText, sel3 } from './inter
 import { CONT, nearTrunk, openTrunk, rollLoot, useItem } from './containers.js';
 import { WITEMS, dropItem, lookWItem, pickWItem, placeSpot, settleWItems } from './worlditems.js';
 import { adoptMenu, animals, dogMenu, harvestCarcass, hurtAnimal, interactAnimal, lookAnimal, lookCarcass, spawnAnimal, updateAnimals } from './creatures.js';
-import { attack, explode, fire, flareAt, flareT, parts, shots, updateBurn, updateShots } from './combat.js';
+import { attack, burst, explode, fire, flareAt, flareT, parts, shots, updateBurn, updateShots } from './combat.js';
 import { reload } from '../ui/input.js';
 import { findPath } from './zpath.js';
 import { drawBag, openInv, tapSlot } from '../ui/bag.js';
@@ -78,7 +78,7 @@ function worldSim(dt, night) {
         if (tg.peer) { if (hooks.hurtRemote) hooks.hurtRemote(tg.peer, base, dx / dist * kb, dz / dist * kb, z.type === 'tank' ? .6 : .3); } else { P.hp -= base * (1 - .05 * att('vitality')) * (1 - ARMOR()); P.hurtT = .3; sfx.hurt(); if (z.type === 'tank') P.hurtT = .6; P.vel.x += dx / dist * kb; P.vel.z += dz / dist * kb; } } } }
     else if (flareT > 0 && z.pos.distanceTo(flareAt) < 30 && z.pos.distanceTo(flareAt) > 1.5) { const fx = flareAt.x - z.pos.x, fz = flareAt.z - z.pos.z, fd = Math.hypot(fx, fz); vx = fx / fd * z.speed; vz = fz / fd * z.speed; }
     else { z.t -= dt; if (z.t <= 0) { z.t = 2 + rnd() * 4; z.dir = rnd() * 6.28; z.idle = rnd() < .4; } if (!z.idle) { vx = Math.cos(z.dir) * .6; vz = Math.sin(z.dir) * .6; } }
-    if (z.stun > 0) { z.stun -= dt; vx *= .1; vz *= .1; } z.parts.body.rotation.x = z.crawl ? 0 : z.lean + (z.stun > 0 ? z.stun : 0) * .55 + (z.scrT > 0 ? .35 : 0); z.parts.head.rotation.x = z.crawl ? -.6 : -z.lean * .6 - (z.scrT > 0 ? .4 : 0);
+    if (z.stun > 0) { z.stun -= dt; vx *= .1; vz *= .1; } if (liq(z.pos.x, z.pos.y + .9, z.pos.z)) { vx *= .5; vz *= .5; } /* infected wade slowly and walk the river bed, they don't swim */ z.parts.body.rotation.x = z.crawl ? 0 : z.lean + (z.stun > 0 ? z.stun : 0) * .55 + (z.scrT > 0 ? .35 : 0); z.parts.head.rotation.x = z.crawl ? -.6 : -z.lean * .6 - (z.scrT > 0 ? .4 : 0);
     z.vel.x = lerp(z.vel.x, vx, clamp(dt * 6, 0, 1)); z.vel.z = lerp(z.vel.z, vz, clamp(dt * 6, 0, 1)); z.vel.y -= 26 * dt;
     const [zbx, zbz] = moveBody(z, .3, 1.8, dt); if ((zbx || zbz) && z.ground) { const fy = Math.floor(z.pos.y); const ax = Math.floor(z.pos.x + Math.sign(vx) * .6), az = Math.floor(z.pos.z + Math.sign(vz) * .6);
       if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az)) z.vel.y = 7.6; else if (z.state === 'wander') z.dir += 2; }
@@ -88,6 +88,14 @@ function worldSim(dt, night) {
   updateAnimals(dt); }
 // standing in or holding a ladder cell (feet or chest height)
 const onLadder = () => { const x = Math.floor(P.pos.x), z = Math.floor(P.pos.z); for (const dy of [.1, 1.1]) { const id = Wd.get(x, Math.floor(P.pos.y + dy), z); if (id && Wd.DEF[id].climb) return true; } return false; };
+// ---- water (Phase B4): wading slows you, deep water means swimming (Space / jump up, crouch dives), and swimming into a bank
+// climbs out. Head under = murky fog and a green-brown tint. No breath limit or drowning yet (planned for later).
+const HIT_WATER = id => id !== 0 && id !== Wd.B.collide;
+const liq = (x, y, z) => Wd.isLiquid(Wd.get(Math.floor(x), Math.floor(y), Math.floor(z)));
+function waterState() { const x = P.pos.x, y = P.pos.y, z = P.pos.z, feet = liq(x, y + .15, z); if (!feet) return null;
+  let cy = Math.floor(y + .15); while (liq(x, cy + 1, z)) cy++; return { feet, waist: liq(x, y + .9, z), chest: liq(x, y + 1.25, z), surf: cy + Wd.WATER_TOP }; }
+const uwTint = document.createElement('div'); uwTint.id = 'uwTint'; uwTint.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .15s;background:radial-gradient(ellipse at 50% 40%, rgba(60,74,44,.28), rgba(18,26,14,.72))';
+document.body.appendChild(uwTint); let wasUnder = false, wasWet = false, wadeT = 0;
 function update(dt) {
   if (hooks.tick) hooks.tick(dt);
   U.uTime.value += dt; const night = applyTime(); updateWeather(dt); updateGibs(dt); settleWItems(dt); updateLights(dt, U.uTime.value);
@@ -99,7 +107,8 @@ function update(dt) {
   const tired = P.sleep < 10 ? .7 : 1, sprint = (keys.ShiftLeft || keys.ShiftRight || state.sprintT) && (mz < -.3 || state.fly); const speed = state.fly ? (sprint ? 16 : 8) * (state.flySpeed || 1) : (state.crouch ? 2.1 : sprint ? 6.4 : 4.1) * tired * (1 + .03 * att('agility')) * (state.studio ? state.flySpeed || 1 : 1); state.eyeH = lerp(state.eyeH, P.sit ? P.sit.eye : state.crouch ? 1.15 : EYE, clamp(dt * 10, 0, 1));
   const AG = GUNS[cur()?.k], sc = state.aiming && AG?.scope; camera.fov = lerp(camera.fov, state.aiming ? (AG ? AG.fov : 46) : SET.fov, clamp(dt * 12, 0, 1)); $('scope').classList.toggle('on', !!(sc && camera.fov < AG.fov + 6)); vm.visible = !(sc && camera.fov < AG.fov + 10); camera.updateProjectionMatrix();
   fwd.set(-Math.sin(P.yaw), 0, -Math.cos(P.yaw)); right.set(Math.cos(P.yaw), 0, -Math.sin(P.yaw));
-  const tx = (right.x * mx - fwd.x * mz) * speed, tz = (right.z * mx - fwd.z * mz) * speed; const acc = P.ground ? 14 : 4;
+  const wS = state.fly || P.sit ? null : waterState(), swim = !!(wS && wS.chest), spd = !wS ? speed : swim ? (sprint ? 3.1 : 2.3) * tired : wS.waist ? speed * .6 : speed * .82; /* wading and swimming */
+  const tx = (right.x * mx - fwd.x * mz) * spd, tz = (right.z * mx - fwd.z * mz) * spd; const acc = swim ? 5 : P.ground ? 14 : 4;
   let bx = 0, bz = 0;
   if (state.fly) { // Developer Studio flight: Space up, C down, no gravity; noclip passes through blocks but stays on the plot
     const vy = ((keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft ? 1 : 0)) * speed * .8; P.vel.x = lerp(P.vel.x, tx, clamp(10 * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(10 * dt, 0, 1)); P.vel.y = lerp(P.vel.y, vy, clamp(10 * dt, 0, 1));
@@ -109,20 +118,31 @@ function update(dt) {
   P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1));
   const lad = onLadder(); if (lad) { // ladders: forward or jump climbs, back or crouch goes down, letting go holds on
     const up = mz < -.3 || keys.Space, down = mz > .3 || state.crouch; P.vel.y = up ? 3.2 : down ? -3.2 : 0; if (up || down) { stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = .38; } } P.ground = false; }
-  else { P.vel.y -= 26 * dt; if (keys.Space && P.ground) { P.vel.y = 8.4; P.ground = false; } }
-  [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt); } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
+  else if (swim) { if (P.climbT > 0) { P.climbT -= dt; P.vel.y = 4.8; } else { const want = keys.Space ? 3.2 : state.crouch ? -2.6 : clamp((wS.surf - (P.pos.y + 1.38)) * 3, -1.2, 1.6); P.vel.y = lerp(P.vel.y, want, clamp(dt * 5, 0, 1)); } P.ground = false; } /* float with the eyes just above the surface */
+  else { P.vel.y -= (wS && wS.waist ? 18 : 26) * dt; if (keys.Space && P.ground) { P.vel.y = wS && wS.waist ? 6.5 : 8.4; P.ground = false; } }
+  [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt);
+  if (swim && (bx || bz) && ml > .3 && !(P.climbT > 0)) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), sy = Math.floor(wS.surf); /* swim into a bank: haul yourself out */
+    if (solid(ax, sy, az) && !solid(ax, sy + 1, az) && !solid(ax, sy + 2, az) || !solid(ax, sy + 1, az) && solid(ax, sy - 1, az) && !solid(ax, sy + 2, az)) P.climbT = .34; }
+  if (!swim) P.climbT = 0;
+  if (wS && !swim && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y); /* wading up a bank: step out without a jump */
+    if (solid(ax, fy, az) && !solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 6.6; } } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
   if (isTouch && !state.fly && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
     if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.4; } // auto-jump on phones
   if (P.pos.y < -5) spawnPlayer();
-  const moving = P.ground && Math.hypot(P.vel.x, P.vel.z) > 1; if (moving) { state.bobT += dt * (sprint ? 12 : 8.5); stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = sprint ? .3 : .42; } }
+  const moving = P.ground && Math.hypot(P.vel.x, P.vel.z) > 1; if (moving) { state.bobT += dt * (sprint ? 12 : 8.5); stepT -= dt; if (stepT <= 0) { if (wS) sfx.wade(wS.waist ? 1 : .5); else sfx.step(); stepT = sprint ? .3 : .42; } }
+  if (swim && Math.hypot(P.vel.x, P.vel.z) > .8) { wadeT -= dt; if (wadeT <= 0) { sfx.swim(); wadeT = .7; } }
+  if (!!wS !== wasWet) { const v = Math.abs(P.vel.y); if (v > 3 || wS) { sfx.splash(Math.min(1, v / 10)); if (v > 4) burst(new THREE.Vector3(P.pos.x, wS ? wS.surf : P.pos.y, P.pos.z), 0x8c907a, 8 + Math.min(14, v * 1.5) | 0, 2 + v * .2); } wasWet = !!wS; }
   const shk = P.hurtT > 0 && SET.shake ? P.hurtT * .25 : 0; camera.position.set(P.pos.x + (rnd() - .5) * shk, P.pos.y + (P.stepOff || 0) + state.eyeH + (moving && SET.bob !== false ? Math.sin(state.bobT) * .045 : 0) + (rnd() - .5) * shk, P.pos.z);
   if (state.hitT > 0) { state.hitT -= dt; if (state.hitT <= 0) $('hitm').style.opacity = 0; } camera.rotation.set(P.pitch, P.yaw, 0);
+  { const cy = camera.position.y, under = liq(camera.position.x, cy, camera.position.z) && (!liq(camera.position.x, cy + 1, camera.position.z) ? cy - Math.floor(cy) < Wd.WATER_TOP : true); /* head under the surface */
+    if (under) { const night = clamp(1 - sun.intensity / 2, 0, .85); scene.fog.color.setRGB(.11, .14, .09).multiplyScalar(1 - night); scene.fog.density = .26; }
+    if (under !== wasUnder) { wasUnder = under; uwTint.style.opacity = under ? 1 : 0; waterU.uUnder.value = under ? 1 : 0; } state.underwater = under; }
   // survival
   if (state.studio && hooks.studioTick) hooks.studioTick(dt); else { const rate = sprint ? 1.6 : 1; const res = 1 - .06 * att('resilience'); P.food = Math.max(0, P.food - dt * .085 * rate * res); P.water = Math.max(0, P.water - dt * .12 * rate * res); P.sleep = Math.max(0, P.sleep - dt * (night > .5 ? .07 : .035));
   if (P.food <= 0 || P.water <= 0) P.hp -= dt * .6; else if (P.food > 55 && P.water > 55 && P.hp < 100) P.hp = Math.min(100, P.hp + dt * .25); }
   P.hurtT = Math.max(0, P.hurtT - dt); $('hurt').style.opacity = P.hurtT > 0 ? .9 : (P.hp < 30 ? .35 : 0); if (P.hp <= 0) { die(); return; }
   // targeting
-  aim(); state.target = Wd.raycast(eyeV, dirV, 5); sel3.visible = !!state.target; if (state.target) sel3.position.set(state.target.x + .5, state.target.y + .5, state.target.z + .5);
+  aim(); state.target = Wd.raycast(eyeV, dirV, 5, state.studio ? HIT_WATER : undefined); /* the studio can aim at water blocks to remove them */ sel3.visible = !!state.target; if (state.target) sel3.position.set(state.target.x + .5, state.target.y + .5, state.target.z + .5);
   if (state.target && isPlant(state.target.id)) { sel3.scale.set(.9, .8, .9); sel3.position.y = state.target.y + .4; } else sel3.scale.set(1, 1, 1);
   state.atkCD -= dt; attack(dt, false);
   const ring = $('ring'); if (state.breakT > 0) { ring.style.display = 'block'; $('ringc').setAttribute('stroke-dashoffset', 119.4 * (1 - state.breakT)); } else ring.style.display = 'none';

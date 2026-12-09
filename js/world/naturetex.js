@@ -58,6 +58,7 @@ N.litter = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), d
       const vein = Math.abs(v) < .45 ? .84 : 1, j = (r() - .5) * 10; put((Math.floor(cx + xx) + 64) % 64, (Math.floor(cy + yy) + 64) % 64, [c[0] * vein + j, c[1] * vein + j, c[2] * vein + j], op); } }
   for (let t = 0; t < 3; t++) { let x = r() * 64, y = r() * 64, a = r() * 6.28; for (let q = 0; q < 8 + r() * 8; q++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .3; put(((Math.floor(x) % 64) + 64) % 64, ((Math.floor(y) % 64) + 64) % 64, [74, 58, 42], .9); } } // twigs
   return d; };
+N.waterIcon = () => { const w = vnoise2(8, 2), f = vnoise(16); return img((x, y, i) => { let c = mix([52, 62, 44], [92, 98, 70], w[i] * .8 + f[i] * .2); if (Math.sin((x + y * .4 + w[i] * 12) * .5) > .93) c = mix(c, [168, 172, 150], .5); return jit(c, 4); }); };
 N.needles = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), dens = vnoise(6); // fallen needles matted over the soil, thicker in drifts
   for (let n = 0; n < 300; n++) { const x0 = r() * 64, y0 = r() * 64, dv = at(dens, x0, y0); if (r() > dv * 1.2) continue; const a = r() * Math.PI * 2, L = 2 + r() * 4, g = r(), c = mix(g < .75 ? [118 + g * 26, 80 + g * 14, 46 + g * 8] : [92, 72, 48], [60, 46, 32], .25 + r() * .3);
     for (let t = 0; t < L; t++) { const px = (Math.floor(x0 + Math.cos(a) * t) + 64) % 64, py = (Math.floor(y0 + Math.sin(a) * t) + 64) % 64, k = (py * 64 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; } }
@@ -298,4 +299,5 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   pv('pTuftPine', 2, () => N.tuft([[16, 34, 24], [24, 46, 30], [34, 58, 36]], { n: 420, sz: 2.2, thin: .3, ry: 18, cy: 44 })); pv('pTuftDead', 2, () => N.tuft([[90, 70, 44], [110, 84, 50], [128, 100, 60]], { n: 120, twigs: 6 }));
   pv('pStrand', 2, () => N.strands([[74, 96, 50], [92, 112, 60], [108, 126, 70]]));
   for (let i = 1; i <= 3; i++) add('ivy' + i, N.ivy('dense')); for (const k of ['sparse', 'patch', 'climb', 'base', 'top', 'hang', 'spread', 'dead']) for (let i = 1; i <= 2; i++) add('ivy_' + k + i, N.ivy(k));
+  add('waterIcon', N.waterIcon()); /* B4: water is drawn by its own surface shader; this is only its icon in menus and the studio. Last, so no earlier texture's random draws move */
 }
