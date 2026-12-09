@@ -49,7 +49,7 @@ function shapeFoliage(T) { const { g, nx, ny, nz } = T; let cut = 0;
   for (let pass = 0; pass < 3; pass++) { const kill = [];
     for (let z = 1; z < nz - 1; z++) for (let y = 1; y < ny - 1; y++) for (let x = 1; x < nx - 1; x++) { const i = (z * ny + y) * nx + x; if (g[i] !== 2) continue;
       let open = 0; for (const [dx, dy, dz] of N6) if (!g[((z + dz) * ny + y + dy) * nx + x + dx]) open++; if (!open) continue;
-      const lobes = vnoise(x / 6.5, y / 6.5, z / 5.5, 11) * .6 + vnoise(x / 2.2, y / 2.2, z / 2.2, 12) * .4; // big lobes plus small leaf-clump edges
+      const lobes = vnoise(x / 6.5, y / 6.5, z / 5.5, 11) * .45 + vnoise(x / 3.6, y / 3.6, z / 3, 14) * .3 + vnoise(x / 2.2, y / 2.2, z / 2.2, 12) * .25; /* big lobes, 45 cm sub-clusters, small edges */ // big lobes plus small leaf-clump edges
       if (lobes < .36 + pass * .03 || (open >= 3 && hsh(x, y, z, 13) < .35)) kill.push(i); }
     for (const i of kill) g[i] = 0; cut += kill.length; }
   cut += dropLoose(T);
@@ -68,7 +68,8 @@ function shapeFoliage(T) { const { g, nx, ny, nz } = T; let cut = 0;
 function exposure(T) { const { g, nx, ny, nz } = T, e = new Float32Array(g.length), D = [[0, 0, 1], [1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
   for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = (z * ny + y) * nx + x; if (!g[i]) continue; let free = 0;
     for (const [dx, dy, dz] of D) { let ok = 1; for (let s = 1; s <= 7; s++) { const a = x + dx * s, b = y + dy * s, c = z + dz * s; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) break; if (g[(c * ny + b) * nx + a] === 2 && s > 2 || g[(c * ny + b) * nx + a] === 1 && s > 1) { ok = 0; break; } } free += ok * (dz ? 1.3 : .8); }
-    e[i] = Math.min(1, free / 7); }
+    /* leaf clusters lit on top, shaded underneath: count leaf cells straight above (within 75 cm) */ let up = 0; if (g[i] === 2) for (let s = 1; s <= 6; s++) { if (z + s >= nz) break; const v = g[((z + s) * ny + y) * nx + x]; if (v === 2) up++; else if (!v) break; }
+    e[i] = Math.min(1, free / 7) * .68 + (1 - up / 6) * .32; }
   return e; }
 // bark grain: the main axis of the wood around each cell (0 east-west, 1 north-south, 2 up)
 function grain(T) { const { g, nx, ny, nz } = T, ax = new Uint8Array(g.length).fill(2), R = 3;
@@ -88,7 +89,7 @@ function coarse(T, f) { const nx = Math.ceil(T.nx / f), ny = Math.ceil(T.ny / f)
 
 // ---- meshing ----
 // faces between occupied cells are hidden; equal faces in a plane merge into rectangles (same material, shade step and grain)
-function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerNames(), barkL = Lr[opt.bark || 'oakBark'], leafL = Lr[opt.leaf || 'oakLeafVox'] ?? Lr.oakLeaves;
+function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerNames(), barkL = Lr[opt.bark || 'oakBarkM'] ?? Lr.oakBark, leafL = Lr[opt.leaf || 'oakLeafVox'] ?? Lr.oakLeaves;
   const e = opt.e, ax = opt.ax, lift = opt.lift, wood = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] }, leaf = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] };
   const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? 0 : g[(z * ny + y) * nx + x];
   for (let d = 0; d < 3; d++) for (const s of [1, -1]) { const u = (d + 1) % 3, v = (d + 2) % 3, dimA = [nx, ny, nz];
@@ -109,7 +110,7 @@ function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerN
     // model axes (x east, y north, z up) -> game (x, y up, -z north)
     const gn = [nrm[0], nrm[2], -nrm[1]]; let col;
     if (m === 2) { const ex = shade / 15, t = Math.max(0, ex - .55) / .45; /* deep olive inside the crown, warm yellow-green on the sunny tips */ col = [.46 + ex * .5 + t * .28, .54 + ex * .52 + t * .2, .44 + ex * .2 - t * .12]; if (d === 2 && s < 0) col = col.map(c => c * .72); }
-    else { const foot = shade >= 16; col = foot ? [1.12, 1.3, .86] : [1.42, 1.32, 1.16]; if (d === 2 && s < 0) col = col.map(c => c * .8); }
+    else { const foot = shade >= 16; col = foot ? [.95, 1.1, .74] : [1.18, 1.1, 1]; if (d === 2 && s < 0) col = col.map(c => c * .8); }
     for (const [ca, cb] of cs) { const q = [0, 0, 0]; q[d] = p + (s > 0 ? 1 : 0); q[u] = ca; q[v] = cb; const wx = (q[0] + off[0]) * vs, wy = (q[1] + off[1]) * vs, wz = (q[2] + off[2]) * vs;
       let yy = wz; if (lift && m === 1) yy += lift(wx, wy, wz);
       T2.p.push(wx, yy, -wy); T2.n.push(gn[0], gn[1], gn[2]); T2.c.push(col[0], col[1], col[2]);

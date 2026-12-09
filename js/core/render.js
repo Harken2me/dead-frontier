@@ -151,6 +151,7 @@ const WEAR_GLSL = `
 const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 }, uAmb: { value: 1 }, uLeaf: { value: .3 } };
 function worldMat(cutout, rep) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, side: cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: cutout ? .5 : 0, transparent: false });
+  m.customProgramCacheKey = () => 'world' + (cutout ? 'C' : 'O') + (rep ? 'R' : ''); /* same onBeforeCompile source for every variant: without this three reuses one program */
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw; uniform float uTime;`)
@@ -163,7 +164,7 @@ function worldMat(cutout, rep) {
       float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
       ${WEAR_GLSL}`)
       .replace('#include <map_fragment>', `
-      vec2 tu = ${rep ? 'fract(vec2(vT.x, -vT.y))' : 'vec2(vT.x, 1. - vT.y)'}; vec4 tc = texture(uT, vec3(tu, floor(vL + .5)));
+      vec2 tu = ${rep ? 'fract(vec2(vT.x, -vT.y))' : 'vec2(vT.x, 1. - vT.y)'}; vec4 tc = ${rep ? 'textureGrad(uT, vec3(tu, floor(vL + .5)), dFdx(vT), dFdy(vT))' : 'texture(uT, vec3(tu, floor(vL + .5)))'};
       ${cutout ? 'if (tc.a < .5) discard;' : ''}
       if (vDc > -.5) { vec4 d = texture(uDec, vec3(tu, vDc)); tc.rgb = mix(tc.rgb, d.rgb, d.a); }
       if (vO > -.5) { vec4 o = texture(uOv, vec3(tu, floor(vO + .5))); tc.rgb = mix(tc.rgb, o.rgb, o.a); }

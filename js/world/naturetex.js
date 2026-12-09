@@ -276,6 +276,10 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   const AUT = [[96, 44, 26], [142, 64, 30], [176, 100, 38], [190, 136, 52]];
   // dense versions for crowns, thin versions for crown edges and young or dying trees
   add('oakLeaves', N.leaves(OAK, .2)); add('oakThin', N.leaves(OAK, .5, { n: 600 })); add('mapleLeaves', N.leaves(MAPLE, .2, { fall: .8, leaf: [1.8, 1.8, 1.2, 1] })); add('mapleThin', N.leaves(MAPLE, .5, { n: 600, fall: .78, leaf: [1.8, 1.8, 1.2, 1] }));
+  /* master oak bark: chunky vertical plates split by deep dark furrows and short cross cracks, for 12.5 cm voxels */
+  add('oakBarkM', (() => { const { e, id } = cells(30, 1, .2), w = vnoise(6), fl = vnoise2(12, 3), lich = vnoise(8);
+    return img((x, y, i) => { const k = e[i]; if (k < 1.3) return jit(shade([72, 58, 46], .66 + w[i] * .2), 5); let c = shade([128, 108, 86], .72 + id[i] * .36 + (fl[i] - .5) * .26);
+      if (k < 2.4) c = shade(c, .78); else if (k > 5) c = shade(c, 1.08); if (fl[i] > .68) c = mix(c, [150, 140, 122], .35); if (lich[i] > .78) c = mix(c, [118, 128, 92], .45); else if (lich[i] < .18) c = mix(c, [64, 82, 40], .4); return jit(c, 8); }); })());
   add('oakLeafVox', N.leaves(OAK, -1, { n: 1500, leaf: [1.2, 1.3, .8, .7] })); // master trees: dense leaf clusters for 12.5 cm leaf voxels (no see-through holes)
   add('mapleGreen', N.leaves(MAPLE, .2, { leaf: [1.8, 1.8, 1.2, 1] })); add('mapleGreenThin', N.leaves(MAPLE, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1] }));
   add('mapleAutumn', N.leaves(AUT, .22, { leaf: [1.8, 1.8, 1.2, 1], fall: .62 })); add('mapleAutumnThin', N.leaves(AUT, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1], fall: .6 }));
