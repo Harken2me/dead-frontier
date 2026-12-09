@@ -8,8 +8,10 @@ await p.waitForFunction(() => !document.getElementById('play').disabled && windo
 await p.click('#play'); await wait(500); await p.fill('#wName', 'B4' + (Date.now() % 1000)); await p.selectOption('#wGen', 'foothills_test'); await p.click('#wCreate'); await wait(2500);
 if (await ev(() => document.getElementById('charOv').classList.contains('show'))) { await p.click('#ccGo'); await wait(2500); }
 await p.waitForFunction(() => window.__wd && __wd.state.playing, null, { timeout: 300000 });
-const SEED = +(process.env.SEED || 20261209);
-ok('gen', await ev(async S => { const M = await import('/js/world/manifest.js'); const t = performance.now(); await M.runGenerator({ gen: 'foothills_test', seed: S }); (await import('/js/core/render.js')).rebuildLoaded(); return Math.round(performance.now() - t); }, SEED));
+// the world the game booted (so cars, props and their visuals are the real ones); SEED=n regenerates another seed instead (props without visuals)
+const SEED = process.env.SEED ? +process.env.SEED : await ev(async () => (await import('/js/core/state.js')).state.manifest.seed >>> 0);
+if (process.env.SEED) ok('gen', await ev(async S => { const M = await import('/js/world/manifest.js'); const t = performance.now(); await M.runGenerator({ gen: 'foothills_test', seed: S }); (await import('/js/core/render.js')).rebuildLoaded(); return Math.round(performance.now() - t); }, SEED));
+ok('seed', SEED);
 ok('water', await ev(async S => { const T = await import('/js/world/terrain.js'), W = __wd.Wd, P = T.planFoothills(S); window.__P = P; const c = [0, 0, 0, 0], leaks = [], steps = { n: 0 };
   for (let z = 0; z < P.D; z++) for (let x = 0; x < P.W; x++) { const L = P.wlev[z * P.W + x]; if (L < 0) continue; for (let y = L; y >= 0; y--) { const id = W.get(x, y, z); if (!W.isLiquid(id)) break; c[W.DEF[id].liquid]++;
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { if (!W.inb(x + a, y, z + b)) continue; const n = W.get(x + a, y, z + b); if (W.isLiquid(n) || W.solid(x + a, y, z + b)) continue;
@@ -18,14 +20,11 @@ ok('water', await ev(async S => { const T = await import('/js/world/terrain.js')
 ok('mesh', await ev(async () => { const W = __wd.Wd; let tris = 0, ms = 0, n = 0, worst = 0; const P = __P; const cx = Math.floor(P.roadX(Math.round(P.riverZ(200))) / 16), cz = Math.floor(P.riverZ(200) / 16);
   for (let a = 0; a < 32; a++) for (let b = 0; b < 32; b++) { let has = false; for (let z = b * 16; z < b * 16 + 16 && !has; z += 4) for (let x = a * 16; x < a * 16 + 16; x += 4) if (P.wlev[z * P.W + x] >= 0) { has = true; break; } if (!has) continue;
     const t = performance.now(), g = W.buildChunk(a, b), d = performance.now() - t; ms += d; worst = Math.max(worst, d); n++; tris += g[2].index ? g[2].index.count / 3 : 0; g.forEach(q => q.dispose()); }
-  return { waterChunks: n, avgMs: +(ms / n).toFixed(1), worstMs: +worst.toFixed(1), waterTris: tris }; }));
-// gameplay: drop into the middle of the river, float, swim to the bank and climb out; drink; dig a trench from the river and watch it fill
-ok('swim', await ev(async () => { const { state } = await import('/js/core/state.js'), PL = await import('/js/game/player.js'), P = PL.P, W = __wd.Wd, Pl = __P, sleep = ms => new Promise(r => setTimeout(r, ms));
-  state.fly = false; state.noclip = false; const x = 200, zc = Math.round(Pl.riverZ(x)); P.pos.set(x + .5, 37.5, zc + .5); P.vel.set(0, 0, 0); P.yaw = 0; P.pitch = 0; await sleep(2500);
-  const float = +P.pos.y.toFixed(2), uw0 = !!state.underwater; PL.keys.KeyC = true; state.crouch = true; await sleep(1200); const dive = +P.pos.y.toFixed(2), uw1 = !!state.underwater; state.crouch = false; PL.keys.KeyC = false; await sleep(2000);
-  // swim north (toward smaller z) to the bank and out
-  P.yaw = 0; PL.keys.KeyW = true; const t0 = performance.now(); let out = null; while (performance.now() - t0 < 25000) { await sleep(250); const f = W.get(Math.floor(P.pos.x), Math.floor(P.pos.y + .15), Math.floor(P.pos.z)); if (!W.isLiquid(f) && P.ground) { out = [+(P.pos.z - zc).toFixed(1), +P.pos.y.toFixed(2), Math.round(performance.now() - t0)]; break; } }
-  PL.keys.KeyW = false; return { WL: 36, float, uw0, dive, uw1, out }; }));
+  let dm = 0, dn = 0, dw = 0; for (let a = 0; a < 32 && dn < 60; a += 3) for (let b = 0; b < 32 && dn < 60; b += 3) { let has = false; for (let z = b * 16; z < b * 16 + 16 && !has; z += 2) for (let x = a * 16; x < a * 16 + 16; x += 2) if (P.wlev[z * P.W + x] >= 0) { has = true; break; } if (has) continue;
+    const t = performance.now(), g = W.buildChunk(a, b), d = performance.now() - t; dm += d; dw = Math.max(dw, d); dn++; g.forEach(q => q.dispose()); }
+  return { waterChunks: n, avgMs: +(ms / n).toFixed(1), worstMs: +worst.toFixed(1), waterTris: tris, dryChunks: dn, dryAvgMs: +(dm / dn).toFixed(1), dryWorstMs: +dw.toFixed(1) }; }));
+// gameplay: drink from the bank; dig a trench from the river and watch it fill; set a block into the water
+/* swimming is checked in test/b4swim.js: on this page (whole map meshed) headless frames are too slow for timed movement */
 ok('drink', await ev(async () => { const I = await import('/js/game/interact.js'), PL = await import('/js/game/player.js'), P = PL.P, W = __wd.Wd, Pl = __P, { camera } = await import('/js/core/render.js'), sleep = ms => new Promise(r => setTimeout(r, ms));
   const x = 200; let z = Math.round(Pl.riverZ(x)) - 9; while (!W.isLiquid(W.get(x, 36, z + 1))) z++; while (W.isLiquid(W.get(x, 36, z))) z--; let top = 60; while (!W.solid(x, top, z)) top--; P.pos.set(x + .5, top + 1, z + .5); P.vel.set(0, 0, 0); P.yaw = Math.PI; P.pitch = -.75; P.water = 30; await sleep(800); I.aim();
   const pr = I.promptText(); const w0 = P.water; I.interact(); return { at: [x, top, z], prompt: pr, water: [w0, Math.round(P.water)] }; }));
@@ -50,7 +49,7 @@ if (!process.env.QUICK) {
   const z200 = await rz(200);
   if (want('river')) await shot('river', 200.5, z200 - 18, 214, z200, 3, -.2);
   if (want('bridge')) await shot('bridge', I.bx - 22, I.bz - 16, I.bx, I.bz, 4, -.22);
-  if (want('car') && I.cars.length) { const [cx, cz] = I.cars[I.cars.length - 1]; await shot('car', cx - 10, cz - 8, cx, cz, 4, -.3); }
+  if (want('car') && I.cars.length) { const [cx, cz] = I.cars[I.cars.length - 1]; await shot('car', cx - 7, cz - 5, cx, cz, 2.5, -.3); }
   for (let k = 0; k < I.creeks.length; k++) { if (!want('creek' + k)) continue; const c = I.creeks[k], m = Math.floor(c.length * .55), [x, z] = c[m], [x2, z2] = c[Math.min(c.length - 1, m + 18)]; await shot('creek' + k, x - (x2 - x) * .4 + 3, z - (z2 - z) * .4 + 3, x2, z2, 3, -.35); }
   if (want('pond') && I.pond) await shot('pond', I.pond.x - 16, I.pond.z - 12, I.pond.x, I.pond.z, 3, -.22);
   if (want('swamp') && I.sw) await shot('swamp', I.sw[0] - 9, I.sw[1] - 9, I.sw[0], I.sw[1], 3, -.3);

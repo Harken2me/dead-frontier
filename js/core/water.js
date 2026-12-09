@@ -42,21 +42,24 @@ export function makeWaterMat(THREE, U, skyU) {
         wN = normalize(side > .5 ? vNg + vec3(n2.x, 0., n2.y) : vec3(n2.x, 1., n2.y));
         wPat = texture2D(uRip, p * .018 + .2).a;
         // colour: silty brown-green river, murky green pond, tea-dark swamp. Shallows show the bed (low alpha), depth goes opaque.
-        vec3 sh = kind > 2.5 ? vec3(.22, .19, .10) : kind > 1.5 ? vec3(.27, .28, .18) : vec3(.32, .31, .21);
-        vec3 dp = kind > 2.5 ? vec3(.06, .055, .03) : kind > 1.5 ? vec3(.08, .10, .065) : vec3(.10, .12, .08);
+        vec3 sh = kind > 2.5 ? vec3(.15, .13, .07) : kind > 1.5 ? vec3(.19, .21, .13) : vec3(.30, .29, .20);
+        if (kind < 1.5 && sp > .01 && depth < 1.2) sh *= .8; /* creeks: tea-brown shallows over a stony bed, not a pale sheet */
+        vec3 dp = kind > 2.5 ? vec3(.045, .04, .02) : kind > 1.5 ? vec3(.06, .075, .05) : vec3(.10, .12, .08);
+        if (side > .5) { sh = mix(sh, dp, .5); }
         float dd = smoothstep(.05, kind > 1.5 ? 1.2 : 2.4, depth); vec3 col = mix(sh, dp, dd);
         col *= .9 + wPat * .2; // slow patches of silt and shade
         // foam and scum: dirty foam lines along banks, streaks on fast water; duckweed and scum mats on still and swamp water
         float fm = (Bq.b * .6 + A.b * .4);
         wFoam = side > .5 ? smoothstep(.45, .8, texture2D(uRip, vec2(vWp.x + vWp.z, vWp.y * .5 + uTime * 1.6) * .5).b) * .45
                           : smoothstep(.72, .98, fm + shore * .2) * shore * (kind > 2.5 ? .25 : .55) + smoothstep(.84, .97, fm) * min(sp, 1.) * .25;
-        wScum = kind > 1.5 ? smoothstep(kind > 2.5 ? .45 : .62, kind > 2.5 ? .62 : .75, wPat + shore * .22 + (A.b - .5) * .15) : smoothstep(.86, .95, wPat) * shore * .6;
+        float pat2 = texture2D(uRip, p * .07 + .5).a; /* duckweed and scum: drifts against the banks and in a few open patches */
+        wScum = kind > 1.5 ? smoothstep(kind > 2.5 ? .66 : .74, kind > 2.5 ? .78 : .86, pat2 * .55 + wPat * .3 + shore * .28 + (A.b - .5) * .12) : smoothstep(.86, .95, wPat) * shore * .5;
         // oily sheen: rare iridescent smears on still and slow water (fuel from wrecks and drums upstream)
         float oil = smoothstep(.78, .86, texture2D(uRip, p * .009 + 3.7).a) * (1. - wScum) * .5;
         col += oil * (.5 + .5 * cos(6.2831 * (fm * 2. + vec3(0., .33, .67)))) * .12;
-        col = mix(col, vec3(.6, .58, .5), wFoam); col = mix(col, kind > 2.5 ? vec3(.2, .24, .08) : vec3(.27, .33, .12), wScum * .9);
+        col = mix(col, vec3(.56, .54, .46), wFoam); col = mix(col, kind > 2.5 ? vec3(.13, .17, .05) : vec3(.17, .22, .08), wScum * .9);
         diffuseColor.rgb = col;
-        diffuseColor.a = clamp(mix(kind > 1.5 ? .7 : .52, kind > 2.5 ? .97 : .93, dd) + wFoam * .5 + wScum, 0., 1.) * (side > .5 ? .8 : 1.);
+        diffuseColor.a = clamp(mix(kind > 1.5 ? .78 : .45, kind > 2.5 ? .97 : .93, dd) + wFoam * .5 + wScum, 0., 1.) * (side > .5 ? .6 : 1.);
         if (uUnder > .5) diffuseColor.a = .75;
       }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>

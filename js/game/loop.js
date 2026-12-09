@@ -125,7 +125,7 @@ function update(dt) {
     if (solid(ax, sy, az) && !solid(ax, sy + 1, az) && !solid(ax, sy + 2, az) || !solid(ax, sy + 1, az) && solid(ax, sy - 1, az) && !solid(ax, sy + 2, az)) P.climbT = .34; }
   if (!swim) P.climbT = 0;
   if (wS && !swim && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y); /* wading up a bank: step out without a jump */
-    if (solid(ax, fy, az) && !solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 6.6; } } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
+    if (solid(ax, fy, az) && !solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.2; } } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
   if (isTouch && !state.fly && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
     if (!solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.4; } // auto-jump on phones
   if (P.pos.y < -5) spawnPlayer();
@@ -135,7 +135,7 @@ function update(dt) {
   const shk = P.hurtT > 0 && SET.shake ? P.hurtT * .25 : 0; camera.position.set(P.pos.x + (rnd() - .5) * shk, P.pos.y + (P.stepOff || 0) + state.eyeH + (moving && SET.bob !== false ? Math.sin(state.bobT) * .045 : 0) + (rnd() - .5) * shk, P.pos.z);
   if (state.hitT > 0) { state.hitT -= dt; if (state.hitT <= 0) $('hitm').style.opacity = 0; } camera.rotation.set(P.pitch, P.yaw, 0);
   { const cy = camera.position.y, under = liq(camera.position.x, cy, camera.position.z) && (!liq(camera.position.x, cy + 1, camera.position.z) ? cy - Math.floor(cy) < Wd.WATER_TOP : true); /* head under the surface */
-    if (under) { const night = clamp(1 - sun.intensity / 2, 0, .85); scene.fog.color.setRGB(.11, .14, .09).multiplyScalar(1 - night); scene.fog.density = .26; }
+    if (under) { const night = clamp(1 - sun.intensity / 2, 0, .85); scene.fog.color.setRGB(.11, .14, .09).multiplyScalar(1 - night); scene.fog.density = .34; }
     if (under !== wasUnder) { wasUnder = under; uwTint.style.opacity = under ? 1 : 0; waterU.uUnder.value = under ? 1 : 0; } state.underwater = under; }
   // survival
   if (state.studio && hooks.studioTick) hooks.studioTick(dt); else { const rate = sprint ? 1.6 : 1; const res = 1 - .06 * att('resilience'); P.food = Math.max(0, P.food - dt * .085 * rate * res); P.water = Math.max(0, P.water - dt * .12 * rate * res); P.sleep = Math.max(0, P.sleep - dt * (night > .5 ? .07 : .035));

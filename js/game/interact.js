@@ -66,7 +66,7 @@ function fillWater(x, y, z, max = 256) { let src = 0, lev = -1;
     for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const k = (cx + a) + ',' + (cy + b) + ',' + (cz + c); if (seen.has(k) || cy + b > lev) continue; seen.add(k); const v = get(cx + a, cy + b, cz + c); if (!v || isPlant(v)) q.push([cx + a, cy + b, cz + c]); } }
   return n; }
 const WATER_NAMES = ['', 'river water', 'pond water', 'swamp water'];
-const lookWater = () => { const h = Wd.raycast(eyeV, dirV, 3.2, id => id !== 0 && id !== B.collide); return h && Wd.isLiquid(h.id) ? h : null; };
+const lookWater = () => { if (state.underwater) return null; const h = Wd.raycast(eyeV, dirV, 3.2, id => id !== 0 && id !== B.collide); return h && Wd.isLiquid(h.id) ? h : null; };
 // drinking straight from the river: it quenches, but untreated water can turn your stomach (swamp water most of all)
 function drinkWater(id) { if (P.water >= 99) { toast('You are not thirsty'); return; } const k = DEF[id].liquid; P.water = Math.min(100, P.water + 14); sfx.drink(); state.swing = .4;
   if (Math.random() < [0, .22, .35, .6][k]) { P.hp = Math.max(1, P.hp - 5); P.food = Math.max(0, P.food - 4); P.hurtT = .2; toast('Your stomach turns. Untreated ' + WATER_NAMES[k] + '.'); } else toast('You drink the ' + WATER_NAMES[k] + '.'); }
