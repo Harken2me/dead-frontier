@@ -25,6 +25,7 @@ import { closeOv, openOv } from './ui/overlays.js';
 import { spawnPlayer } from './ui/settings.js';
 import { update } from './game/loop.js';
 import './game/felling.js';
+import { forestStats } from './world/forest.js';
 import { GENERATORS, newManifest, runGenerator } from './world/manifest.js';
 // session storage can throw in some browsers and embedded views ("The operation is insecure"): never let it stop the game
 const ssGet = k => { try { return sessionStorage.getItem(k); } catch (_) { return null; } }, ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) {} }, ssDel = k => { try { sessionStorage.removeItem(k); } catch (_) {} };
@@ -56,14 +57,25 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   slots[0] = { k: 'hatchet', n: 1 }; slots[1] = { k: 'pistol', n: 1 }; slots[2] = { k: B.planks, n: 12 }; slots[3] = { k: B.brick, n: 8 }; slots[4] = { k: B.grass, n: 4 };
   spawnPlayer(); drawHotbar(); drawQuest(); addXP(0); applyTime(); update(0); renderer.setAnimationLoop(frame);
   $('load').textContent = ''; if (isTouch) { $('keys').style.display = 'none'; $('touchHelp').style.display = ''; } const pb = $('play'); pb.disabled = false; $('loadB').disabled = false;
-  const startGame = () => { setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
+  // hold the start until the ground and the trees around the player are built (they stream in over a few seconds, more on
+  // phones), behind a plain cover with progress. A real loading screen comes later; this one gives up after 60 s.
+  const waitWorld = () => new Promise(res => { if (STUDIO) return res(); let cov = $('wload'); if (!cov) { cov = document.createElement('div'); cov.id = 'wload';
+      cov.style.cssText = 'position:fixed;inset:0;z-index:60;background:#0e0a08;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#e8dcc4;font:600 16px system-ui,sans-serif';
+      cov.innerHTML = '<div id="wloadT">Building the world…</div><div style="width:min(320px,70vw);height:8px;border-radius:4px;background:#2a211a;overflow:hidden"><div id="wloadB" style="height:100%;width:0;background:#e8a54b;transition:width .2s"></div></div>'; document.body.appendChild(cov); }
+    cov.style.display = 'flex'; state.worldLoading = true; const t0 = performance.now(), n0 = forestStats().ticks; let most = 1, calm = 0;
+    const step = () => { const missing = streamChunks(P.pos.x, P.pos.z, 3), fs = forestStats(), left = missing + fs.pendingNear; /* trees further out than 80 m fill in during play */ most = Math.max(most, left);
+      const pct = Math.round(100 * (1 - left / most)); $('wloadB').style.width = pct + '%'; $('wloadT').textContent = `Building the world… ${pct}%`;
+      calm = left === 0 && (fs.trees === 0 || fs.ticks > n0 + 2) ? calm + 1 : 0; /* nothing left for a few frames in a row: the worker has caught up */
+      if (calm > 10 || performance.now() - t0 > 60000) { cov.style.display = 'none'; state.worldLoading = false; res(); } else requestAnimationFrame(step); };
+    requestAnimationFrame(step); });
+  const startGame = async () => { await waitWorld(); setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } };
   hooks.startGame = startGame; hooks.studioTick = studioTick;
   if (STUDIO) { await studioBoot(); $('load').textContent = ''; return; } netBoot();
   $('studioB').onclick = () => openStudioList(); if (ssGet('df_after') === 'studio') { ssDel('df_after'); openStudioList(); }
   const playWorld = async w => { $('load').textContent = 'Loading ' + w.name + '…'; const sv = await loadWorldData(w.id); $('load').textContent = '';
     const gen = sv?.mf?.gen || 'classic_riverside'; if (sv && gen !== state.manifest.gen && GENERATORS[gen]) { ssSet('df_boot_gen', gen); ssSet('df_after', 'play:' + w.id); location.reload(); return; } closeOv('worldsOv', true);
-    if (!sv) { toast('That world could not be found on this device'); openWorlds(); return; } state.curWorld = w; applySave(sv); startGame(); toast(`${w.name} · Day ${state.day}. Welcome back.`); };
+    if (!sv) { toast('That world could not be found on this device'); openWorlds(); return; } state.curWorld = w; applySave(sv); await startGame(); toast(`${w.name} · Day ${state.day}. Welcome back.`); };
   const newWorld = name => { state.pendingWorld = { id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name, created: Date.now() }; closeOv('worldsOv', true); openCreator(); };
   const fmtWhen = t => { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
   const fmtClock = c => { const h = Math.floor(c / 60) % 24, m = Math.floor(c % 60); return `${(h % 12) || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -98,6 +110,6 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   $('quitB').onclick = () => $('quitP').classList.add('show'); $('quitClose').onclick = () => $('quitP').classList.remove('show');
   $('qual2').textContent = $('qual').textContent; $('qual2').onclick = () => { state.quality = 1 - state.quality; applyQuality(); $('qual2').textContent = $('qual').textContent; };
   pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; state.manifest = newManifest({ gen: state.manifest.gen }); P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
-  const beginNew = () => { setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
+  const beginNew = async () => { await waitWorld(); setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } if (!countOf('flashlight') && Wd.spawns.note) { const [nx, ny, nz] = Wd.spawns.note; addWItem('flashlight', 1, nx + .3, restAt(nx + .3, ny + .6, nz), nz + .06, 1.1); } toast(Wd.spawns.note ? `${state.curWorld.name}: find the note on the crate by the bed.` : `${state.curWorld.name}: test region, explore freely.`); setTimeout(() => saveGame(), 300); };
 })().catch(e => { $('load').textContent = 'Could not start: ' + e.message; console.error(e); });
