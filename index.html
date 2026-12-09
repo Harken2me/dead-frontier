@@ -358,6 +358,7 @@ img.dcl{background:#8c8680 repeating-conic-gradient(#a49e96 0 25%,#8c8680 0 50%)
 #wload #wloadB{height:100%;width:0;background:repeating-linear-gradient(-45deg,#e0441b 0 .9vmin,#f26a2a .9vmin 1.8vmin);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,190,120,.35);transition:width .3s}
 #wload .wlTip{position:absolute;left:28.1%;top:89.9%;width:49.6%;height:4.46%;display:flex;align-items:center;color:#efe3cf;font:400 calc(min(100vw,177.7vh)*.0116) system-ui,-apple-system,"Segoe UI",sans-serif;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #wload .wlTip i{color:#e8a54b;margin-right:.35em}
+#start .stage #studioB{right:auto;padding:0;background:transparent;border:0;box-shadow:none;z-index:1;font-size:0;min-height:0}#start .stage #studioB:hover,#start .stage #studioB:focus-visible{box-shadow:0 0 0 2px rgba(255,190,110,.85),0 0 24px rgba(255,140,40,.55);background:rgba(255,160,60,.08)}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -401,14 +402,13 @@ img.dcl{background:#8c8680 repeating-conic-gradient(#a49e96 0 25%,#8c8680 0 50%)
 </div>
 
 <div class="ov show" id="start"><div class="stage">
-  <button class="hot" id="cont" data-k="cont" style="left:40.5%;top:39.2%;width:19.1%;height:6.2%" disabled aria-label="Continue"></button>
-  <button class="hot" id="play" data-k="play" style="left:41.1%;top:46.4%;width:17.8%;height:6%" disabled aria-label="New game"></button>
-  <button class="hot" id="loadB" style="left:41.1%;top:53.3%;width:17.8%;height:6%" disabled aria-label="Load game"></button>
-  <button class="hot" id="setB" style="left:41.3%;top:60.2%;width:17.4%;height:6%" aria-label="Settings"></button>
-  <button class="hot" id="quitB" style="left:41.7%;top:67.1%;width:16.6%;height:6%" aria-label="Quit"></button>
-  
+  <button class="hot" id="cont" data-k="cont" style="display:none" disabled aria-label="Continue"></button>
+  <button class="hot" id="play" data-k="play" style="left:39.7%;top:40.3%;width:20.6%;height:7.8%;border-radius:14px" disabled aria-label="Play"></button>
+  <button class="hot" id="studioB" style="left:40%;top:50.8%;width:20.1%;height:6.9%" aria-label="Developer Studio"></button>
+  <button class="hot" id="setB" style="left:40.5%;top:60.1%;width:19.1%;height:6.8%" aria-label="Settings"></button>
+  <button class="hot" id="loadB" style="display:none" disabled aria-label="Load game"></button>
+  <button class="hot" id="quitB" style="display:none" aria-label="Quit"></button>
 </div>
-<button id="studioB"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 21l4-1 11-11-3-3L4 17z"/><path d="M14 7l3 3M16 3l5 5-2 2-5-5z"/></svg>Developer Studio</button>
 <div id="load">Loading Riverside…</div>
 <div class="tpanel" id="setP"><div class="card"><h2>Settings</h2><p id="touchHelp" style="display:none">Left stick moves, drag anywhere to look. Hold the pick button to break, tap the cube to place.</p>
   <div class="keys" id="keys">
