@@ -12,6 +12,7 @@ import './transport.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { state, hooks } from '../core/state.js';
+import { GENERATORS } from '../world/manifest.js';
 import { $, isTouch } from '../core/util.js';
 import { scene, markDirty, flash } from '../core/render.js';
 import { characterModel, CHAR_DEFAULT } from '../character.js';
@@ -102,6 +103,8 @@ function handle(peer, by, o) {
     return;
   }
   if (N.role === 'guest') {
+    if (o.t === 'deny' && o.why === 'switch' && GENERATORS[o.gen]) { const code = N.code; setJoinMsg('Loading the host\'s map…'); try { N.t.close(); } catch (_) {} N.t = null; N.role = null; // A8: rebuild with the host's map, then ask again
+      sessionStorage.setItem('df_boot_gen', o.gen); sessionStorage.setItem('df_after', 'join:' + code); setTimeout(() => location.reload(), 300); return; }
     if (o.t === 'deny') { leave(o.why || 'The host said no.'); return; }
     if (o.t === 'welcome') { onWelcome(peer, o); return; }
     if (peer !== N.hostPeer && !(pl && pl.ok)) return;
@@ -128,7 +131,12 @@ async function startHost() {
 function onHello(peer, by, o) {
   if (N.players.get(peer)?.ok) return; // a repeat hello
   const key = (by || '') + ':' + (o.dev || '');
-  if (o.v !== NET_V || o.gv !== GEN_V) { rawSend({ t: 'deny', to: peer, why: 'Your game version is different from the host\'s. Both of you reload the page and try again.' }); return; }
+  // Phase A8: the guest must be able to build the host's world: same generator at the same version. A guest on another map
+  // is told which one, reloads with it and asks again by itself; an older game without generator versions only joins Classic
+  const hm = state.manifest || { gen: 'classic_riverside', gv: GEN_V }, badV = 'Your game version is different from the host\'s. Both of you reload the page and try again.';
+  if (o.v !== NET_V) { rawSend({ t: 'deny', to: peer, why: badV }); return; }
+  if (o.gvs ? o.gvs[hm.gen] !== hm.gv : (o.gv !== GEN_V || hm.gen !== 'classic_riverside')) { rawSend({ t: 'deny', to: peer, why: badV }); return; }
+  if (o.gen && o.gen !== hm.gen) { rawSend({ t: 'deny', to: peer, why: 'switch', gen: hm.gen }); return; }
   if (N.banned.has(key)) { rawSend({ t: 'deny', to: peer, why: 'The host removed you from this session.' }); return; }
   if ([...N.players.values()].filter(p => p.ok).length >= MAX_GUESTS) { rawSend({ t: 'deny', to: peer, why: 'The game is full (4 players).' }); return; }
   const p = N.players.get(peer) || { peer, key, name: String(o.name || 'Survivor').slice(0, 24), ok: false, pending: true, look: null }; N.players.set(peer, p);
@@ -154,7 +162,7 @@ async function joinGame(code) {
   try { N.t = await openTransport(code, false); } catch (e) { setJoinMsg(e.message); $('wJoinGo').disabled = false; return; }
   N.role = 'guest'; N.code = code; N.synced = false; wire(); setJoinMsg('Asking the host to let you in…'); N.joinTimer = 0; N.helloT = 99;
 }
-function sayHello() { rawSend({ t: 'hello', v: NET_V, gv: GEN_V, name: myName(), dev: devId }); }
+function sayHello() { const gvs = {}; for (const k in GENERATORS) gvs[k] = GENERATORS[k].v; rawSend({ t: 'hello', v: NET_V, gv: GEN_V, gen: state.manifest?.gen || 'classic_riverside', gvs, name: myName(), dev: devId }); }
 function onWelcome(peer, o) { if (N.welcome || N.synced) return; N.hostPeer = peer; N.hostName = o.host; N.welcome = o; setJoinMsg('');
   if (o.rec && o.rec.ch) { P.char = o.rec.ch; finishJoin(); return; }
   closeOv('worldsOv', true); state.pendingJoin = true; openCreator(); toast(`Make your survivor for ${o.host}'s world`); }
