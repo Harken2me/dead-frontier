@@ -33,7 +33,7 @@ import { drawBag, openInv, tapSlot } from '../ui/bag.js';
 import { drawCraft, openCraft } from '../ui/craft.js';
 import { SET, die, openSettings, spawnPlayer, startHudEdit } from '../ui/settings.js';
 import { saveGame, snapshot } from './save.js';
-const { GY, B, solid } = Wd;
+const { GY, B, solid, isPlant } = Wd;
 
 // ---------- main loop ----------
 const clk = new THREE.Clock();
@@ -121,7 +121,7 @@ function update(dt) {
   P.hurtT = Math.max(0, P.hurtT - dt); $('hurt').style.opacity = P.hurtT > 0 ? .9 : (P.hp < 30 ? .35 : 0); if (P.hp <= 0) { die(); return; }
   // targeting
   aim(); state.target = Wd.raycast(eyeV, dirV, 5); sel3.visible = !!state.target; if (state.target) sel3.position.set(state.target.x + .5, state.target.y + .5, state.target.z + .5);
-  if (state.target && state.target.id === B.plant) { sel3.scale.set(.9, .8, .9); sel3.position.y = state.target.y + .4; } else sel3.scale.set(1, 1, 1);
+  if (state.target && isPlant(state.target.id)) { sel3.scale.set(.9, .8, .9); sel3.position.y = state.target.y + .4; } else sel3.scale.set(1, 1, 1);
   state.atkCD -= dt; attack(dt, false);
   const ring = $('ring'); if (state.breakT > 0) { ring.style.display = 'block'; $('ringc').setAttribute('stroke-dashoffset', 119.4 * (1 - state.breakT)); } else ring.style.display = 'none';
   const pt = promptText(); const uh = !!pt && !/^(Boarded shut|Broken door|No room here)/.test(pt); if (uh !== state.useHere) { state.useHere = uh; drawAtkIcon(); } const pr = $('prompt'); if (pt) { if (pr._t !== pt + state.useHere) { pr._t = pt + state.useHere; pr.innerHTML = `<svg class="pi" viewBox="0 0 26 26">${promptIcon(pt)}</svg><div class="pt"><b>${pt}</b>${state.useHere ? `<kbd>${isTouch ? 'USE' : 'E'}</kbd>` : ''}</div>`; } pr.classList.add('show'); } else { pr.classList.remove('show'); pr._t = ''; }

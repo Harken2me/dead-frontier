@@ -98,6 +98,46 @@ shaped('pipeLagged', 'pipe', 'pipeLag', { hard: 1.5, label: 'Pipe, lagged hot wa
 shaped('pipeValve', 'pipe', 'pipeSteel', { hard: 3, label: 'Pipe with gate valve', wl: 2, hosp: true, conn: 'pipe', pr: .1, pfit: 'valve' }); shaped('pipeGauge', 'pipe', 'pipeSteel', { hard: 3, label: 'Pipe with pressure gauge', wl: 2, hosp: true, conn: 'pipe', pr: .1, pfit: 'gauge' });
 shaped('ductRun', 'ductj', 'duct', { hard: 1.5, label: 'Duct, galvanized (joins up)', wl: 2, hosp: true, conn: 'duct' }); shaped('ductLagged', 'ductj', 'ductFoil', { hard: 1.2, label: 'Duct, foil insulated (joins up)', wl: 2, hosp: true, conn: 'duct', lag: true });
 shaped('ductGrille', 'ductj', 'duct', { hard: 1.5, label: 'Duct with supply grille', wl: 2, hosp: true, conn: 'duct', grille: true });
+// ---- Phase B1: biome blocks (Appalachian foothills, 1-3 years after the collapse). Appended so older block ids never move. ----
+// Grass-type tops use '*' variants so big fields don't tile; side faces fade the top colour into soil like the v2 grass block.
+def('soilDark', { top: 'soilDark*', side: 'soilDark*', bottom: 'soilDark*', hard: .6, label: 'Dark forest soil', nat: 'soil' });
+def('dryDirt', { all: 'dryDirt*', hard: .6, label: 'Dry cracked dirt', nat: 'soil' });
+def('mud', { all: 'mud*', hard: .5, label: 'Mud', nat: 'soil' });
+def('riverMud', { all: 'riverMud', hard: .5, label: 'River silt', nat: 'soil' });
+def('clay', { top: 'clay', side: 'claySide', bottom: 'claySide', hard: .9, label: 'Red clay bank', nat: 'soil' });
+def('tilled', { top: 'tilled', side: 'soilDark1', bottom: 'soilDark1', hard: .6, label: 'Abandoned furrowed field', nat: 'soil' });
+def('meadow', { top: 'meadow*', side: 'meadowSide', bottom: 'dirt', hard: .7, label: 'Meadow grass block', nat: 'grass' });
+def('patchy', { top: 'patchy*', side: 'patchySide', bottom: 'dirt', hard: .7, label: 'Patchy worn grass', nat: 'grass' });
+def('litter', { top: 'litter*', side: 'soilDark2', bottom: 'soilDark2', hard: .6, label: 'Forest floor, leaf litter', nat: 'grass' });
+def('needles', { top: 'needles*', side: 'soilDark3', bottom: 'soilDark3', hard: .6, label: 'Forest floor, pine needles', nat: 'grass' });
+def('moss', { top: 'moss*', side: 'mossSide', bottom: 'dirt', hard: .6, label: 'Mossy ground (damp shade)', nat: 'grass' });
+def('limestone', { top: 'limestoneTop', side: 'limestone', bottom: 'limestone', hard: 3, label: 'Limestone (layered)', nat: 'rock' });
+def('rock', { all: 'rock', hard: 3.2, label: 'Grey fieldstone', nat: 'rock' });
+def('mossRock', { top: 'moss*', side: 'mossRockSide', bottom: 'rock', hard: 3, label: 'Mossy rock', nat: 'rock' });
+def('sand', { all: 'sand*', hard: .5, label: 'River sand', nat: 'soil' });
+def('wetSand', { all: 'wetSand', hard: .5, label: 'Wet sand (waterline)', nat: 'soil' });
+def('pebbles', { all: 'pebbles', hard: .7, label: 'River pebbles', nat: 'soil' });
+def('ash', { top: 'ash*', side: 'scorched1', bottom: 'dirt', hard: .5, label: 'Ash (burned ground)', nat: 'burn' });
+def('scorched', { top: 'scorched*', side: 'scorched2', bottom: 'dirt', hard: .6, label: 'Scorched earth', nat: 'burn' });
+// trunks and canopies
+def('oakLog', { top: 'oakTop', side: 'oakBark', bottom: 'oakTop', hard: 1.6, label: 'Oak trunk', nat: 'tree' });
+def('mapleLog', { top: 'oakTop', side: 'mapleBark', bottom: 'oakTop', hard: 1.6, label: 'Maple trunk', nat: 'tree' });
+def('birchLog', { top: 'birchTop', side: 'birchBark', bottom: 'birchTop', hard: 1.3, label: 'Birch trunk', nat: 'tree' });
+def('pineLog', { top: 'pineTop', side: 'pineBark', bottom: 'pineTop', hard: 1.4, label: 'Pine trunk', nat: 'tree' });
+def('deadLog', { top: 'deadTop', side: 'deadBark', bottom: 'deadTop', hard: 1.2, label: 'Dead grey trunk', nat: 'tree' });
+def('charredLog', { all: 'charred', hard: 1, label: 'Burned trunk', nat: 'burn' });
+for (const [n, t, lab] of [['oakLeaves', 'oakLeaves', 'Oak leaves'], ['mapleLeaves', 'mapleLeaves', 'Maple leaves (turning)'], ['birchLeaves', 'birchLeaves', 'Birch leaves'],
+  ['pineLeaves', 'pineLeaves', 'Pine needles'], ['willowLeaves', 'willowLeaves', 'Willow leaves'], ['deadLeaves', 'deadLeaves', 'Dying brown leaves']])
+  def(n, { all: t, opaque: false, cutout: true, hard: .25, label: lab, nat: 'leaf' });
+// ground plants: cross sprites (pl = texture, ph = [min, max] height in blocks). Not solid, one block each, removable like grass.
+for (const [n, pl, ph, lab] of [['tallGrass', 'pTallGrass', [.8, 1.2], 'Tall grass'], ['tallGrass2', 'pTallGrass2', [.9, 1.3], 'Tall grass, seeding'], ['fern', 'pFern', [.6, .9], 'Fern'],
+  ['reeds', 'pReeds', [1.4, 1.8], 'Cattails and reeds'], ['deadWheat', 'pDeadWheat', [.8, 1.1], 'Dead wheat (unharvested)'], ['deadCorn', 'pDeadCorn', [1.5, 1.9], 'Dead corn stalks (unharvested)'],
+  ['weeds', 'pWeeds', [.6, 1], 'Weeds (thistle, dock)'], ['thorns', 'pThorns', [.7, 1.1], 'Blackberry brambles'], ['wildflowers', 'pFlowers', [.5, .8], 'Wildflowers'],
+  ['mushrooms', 'pMushrooms', [.3, .45], 'Mushrooms'], ['sapling', 'pSapling', [1, 1.5], 'Sapling'], ['deadBush', 'pDeadBush', [.7, 1.1], 'Dead bush']])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'plant' });
+// overgrowth layer: ivy hangs on the face it is put against (block state turns it), climbable like a ladder
+shaped('ivy', 'vine', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy (on a wall)', climb: true, nat: 'over' });
+export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
@@ -184,10 +224,10 @@ export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
-  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
-export const SHAPE_VIS = { prail: [[.02, 0, .04, .09, 1.06, .1], [0, 1, .03, 1, 1.07, .11], [0, .52, .045, 1, .57, .095], [0, 0, .02, .11, .03, .12]], ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
+export const SHAPE_VIS = { vine: [[0, 0, .015, 1, 1, .015]], prail: [[.02, 0, .04, .09, 1.06, .1], [0, 1, .03, 1, 1.07, .11], [0, .52, .045, 1, .57, .095], [0, 0, .02, .11, .03, .12]], ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
 const FULL = [[0, 0, 0, 1, 1, 1]];
 function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, y1] = [1 - y1, 1 - y0];
   for (let i = 0; i < o; i++) [x0, z0, x1, z1] = [z0, 1 - x1, z1, 1 - x0]; return [x0, y0, z0, x1, y1, z1]; }
@@ -275,7 +315,7 @@ const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id
 export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? cellBoxes(id, x, y, z, false) : FULL; }
 // state a newly placed shaped block gets from where the player looks and which face was clicked
 export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
-  if ((sh === 'panel' || sh === 'ladder') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
+  if ((sh === 'panel' || sh === 'ladder' || sh === 'vine') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
   if (sh === 'ceil') return 0; const flip = (sh === 'slab' || sh === 'stair') && n && (n[1] === -1 || (!n[1] && hitFrac > .5)) ? 4 : 0; return turn | flip; }
 export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
 export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];
@@ -346,7 +386,7 @@ const rollCond = (x, z) => { const r = hash(x, z, 91); return r < .04 ? 0 : r < 
 // a piece of furniture: solid hidden cells + a voxel model; containers can be searched. Long pieces take 2 cells along their model x axis.
 function put(type, x, z, ry, o = {}) { const y = GY + 1, cells = [[x, y, z]]; if (TALL.has(type)) cells.push([x, y + 1, z]);
   const alongZ = Math.abs(Math.sin(ry)) > .5; if (LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
-  if (cells.some(([a, b, c]) => get(a, b, c) !== 0 && get(a, b, c) !== B.plant)) return; cells.forEach(([a, b, c]) => set(a, b, c, B.furn));
+  if (cells.some(([a, b, c]) => get(a, b, c) !== 0 && !isPlant(get(a, b, c)))) return; cells.forEach(([a, b, c]) => set(a, b, c, B.furn));
   const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); idOf(furniture[furniture.length - 1], 'furn'); }
 // bed: 2 x 2 cells with the min corner (xmin, zmin), head toward ry (0 = +x, PI = -x, -PI/2 = +z, PI/2 = -z)
 function bedAt(xm, zm, ry) { const org = { 0: [xm, zm], [Math.PI]: [xm + 2, zm + 2], [-Math.PI / 2]: [xm + 2, zm], [Math.PI / 2]: [xm, zm + 2] }[ry];
@@ -494,7 +534,7 @@ export function generate() {
   // cars (models, with invisible colliders)
   const car = (x, z, ry, kind, o = {}) => { cars.push({ x, z, ry, kind, ...o }); const AL = o.len || 3.2, AC = o.wid || 1.3; const c = Math.cos(ry), sn = Math.sin(ry); // cars are 1.5x real size: ~7 m long, 3 m wide, 2 blocks tall
     for (let cz = Math.floor(z - 7); cz <= z + 7; cz++) for (let cx = Math.floor(x - 7); cx <= x + 7; cx++) { const dx = cx + .5 - x, dz = cz + .5 - z, along = dx * sn + dz * c, across = dx * c - dz * sn;
-      if (Math.abs(along) > AL || Math.abs(across) > AC) continue; for (const y of [GY + 1, GY + 2]) if (get(cx, y, cz) === 0 || get(cx, y, cz) === B.plant) set(cx, y, cz, B.collide); } };
+      if (Math.abs(along) > AL || Math.abs(across) > AC) continue; for (const y of [GY + 1, GY + 2]) if (get(cx, y, cz) === 0 || isPlant(get(cx, y, cz))) set(cx, y, cz, B.collide); } };
   car(46.2, 34, .12, 'sedan'); car(51.5, 50, -.08, 'pickup'); car(44.8, 88, .2, 'wagon'); car(50.8, 120, 0, 'police'); car(46.5, 18, 1.4, 'sedan'); car(52.5, 22.5, -1.1, 'police'); car(60, 55, 0, 'pickup'); car(37, 80, 1.57, 'sedan'); car(49.6, 104, .45, 'burnt'); car(45.5, 66, -.1, 'sedan'); car(64, 120.5, 1.57, 'wagon'); car(61, 77, 1.5, 'burnt');
   // run-down dressing: awnings, wall and roof units, drainpipes, graffiti, debris
   deco('awning', 56.98, GY + 3.1, 41.5, Math.PI, { len: 9, a: [150, 52, 44], b: [214, 204, 184] });
@@ -512,7 +552,7 @@ export function generate() {
   for (const [x, z, t] of [[41.2, 44.4, 'bag'], [40.6, 43.5, 'bag'], [41.5, 42.8, 'bag'], [56.4, 44.6, 'bag'], [55.6, 30.8, 'bag'], [40.8, 65.6, 'bag'], [57.4, 121.5, 'bag'],
     [36, 48, 'pallet'], [33, 47.5, 'tyre'], [33.1, 47.6, 'tyre2'], [37.5, 50, 'barrel'], [71, 58, 'barrel'], [71.8, 59.2, 'barrel'], [72, 55, 'tyre'], [56.5, 145, 'barrel'], [56.6, 122.6, 'tyre'], [30, 66.5, 'pallet']]) {
     const y = t === 'tyre2' ? GY + 1.2 : GY + 1; deco(t === 'tyre2' ? 'tyre' : t, x, y, z, hash(x * 10 | 0, z * 10 | 0) * 6.28);
-    if (t === 'barrel' || t === 'pallet') { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, t === 'barrel' ? B.collide : 0); } }
+    if (t === 'barrel' || t === 'pallet') { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || isPlant(get(cx, GY + 1, cz))) set(cx, GY + 1, cz, t === 'barrel' ? B.collide : 0); } }
   // police station: front office, records, armory, holding cell
   building(58, 14, 70, 26, 5, B.brick, { face: 'w', doorZ: 19, band: B.sidingBlue, bandY: 5, rows: [2, 3], ruin: .03, door: { style: 'glass', states: ['closed', 'open'] } });
   signs.push({ text: ['RIVERSIDE', 'POLICE'], x: 57.98, y: GY + 4.2, z: 20, w: 5.6, h: 1.3, ry: -Math.PI / 2, style: 'police' });
@@ -533,7 +573,7 @@ export function generate() {
   put('shelfunit', 75, 95, Math.PI); put('shelfunit', 76, 95, Math.PI, { cond: 3 }); deco('gascan', 77.6, GY + 1, 94.8, .3); deco('gascan', 77.9, GY + 1, 89.4, 2); deco('jack', 75.5, GY + 1, 89.6, .4);
   deco('tyre', 78.3, GY + 1, 89.5, 0); deco('tyre', 78.35, GY + 1.2, 89.5, .5); decal('oil', 76, GY + 1.012, 91.5, .3, 2.4, 1.8, { floor: true }); decal('oil', 74.6, GY + 1.012, 93, 1.3, 1.2, 1, { floor: true });
   // street furniture (asset list: street objects, store, story)
-  const solidAt = (x, z) => { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, B.collide); };
+  const solidAt = (x, z) => { const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || isPlant(get(cx, GY + 1, cz))) set(cx, GY + 1, cz, B.collide); };
   for (const [x, z] of [[41.6, 50.5], [55.4, 84.5], [41.6, 113.5], [55.4, 28.5]]) { deco('hydrant', x, GY + 1, z, hash(x | 0, z | 0) * 6); solidAt(x, z); }
   for (const [x, z] of [[55.5, 47.5], [41.5, 69.5], [55.5, 118.5], [41.4, 29.5]]) { deco('bin', x, GY + 1, z, hash(z | 0, 3) * .6); solidAt(x, z); }
   for (const [x, z, ry] of [[41.3, 90.5, Math.PI / 2], [41.3, 106.5, Math.PI / 2], [55.7, 90.5, -Math.PI / 2], [55.7, 108.5, -Math.PI / 2]]) { deco('mailbox', x, GY + 1, z, ry + (hash(z | 0, 5) - .5) * .4); solidAt(x, z); }
@@ -570,7 +610,7 @@ export function generate() {
   for (const [x, z, ry] of [[43.25, 58, 0], [52.75, 90, 0], [43.25, 112, 0], [52.75, 44, 0]]) decal('drain', x, GY + 1.012, z, ry, .5, 1, { floor: true });
   for (const [x, z] of [[56.4, 30.3], [41.3, 67], [70.5, 37.5]]) deco('garbage', x, GY + 1.01, z, hash(x | 0, z | 0, 3) * 6); deco('planks', 41.4, GY + 1.01, 98, 1.2); decal('trail', 52.5, GY + 1.012, 134, .2, .9, 2.8, { floor: true }); decal('burn', 60.5, GY + 1.012, 53.6, .5, 2.2, 2.2, { floor: true });
   // asset list batch 4: yards, sheds, vehicles, story scenes
-  const yd = (t, x, z, ry = 0, o = {}) => deco(t, x, GY + 1, z, ry, o), ys = (t, x, z, ry = 0, o = {}) => { yd(t, x, z, ry, o); const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || get(cx, GY + 1, cz) === B.plant) set(cx, GY + 1, cz, B.collide); };
+  const yd = (t, x, z, ry = 0, o = {}) => deco(t, x, GY + 1, z, ry, o), ys = (t, x, z, ry = 0, o = {}) => { yd(t, x, z, ry, o); const cx = Math.floor(x), cz = Math.floor(z); if (get(cx, GY + 1, cz) === 0 || isPlant(get(cx, GY + 1, cz))) set(cx, GY + 1, cz, B.collide); };
   yd('clothesline', 25.6, 90, Math.PI / 2); ys('swing', 25, 95.5, 0, { cond: 3 }); ys('grill', 27.6, 87.4, 1); ys('doghouse', 23.8, 97.4, Math.PI / 2); yd('dogbowl', 25, 97, 0); ys('firewood', 28.3, 93.5, Math.PI / 2); ys('stump', 24, 92.8, .4); yd('flowerpot', 28.4, 88.6, 0); yd('lawnchair', 26.8, 88.8, -2.4, { cond: 3 });
   fill(22, GY + 1, 104, 25, GY + 3, 107, B.planks); fill(23, GY + 1, 105, 24, GY + 3, 106, 0); fill(21, GY + 4, 103, 26, GY + 4, 108, B.roof); addDoor(25, GY + 1, 105, 0, -1, 'wood', hash(25, 105) < .5 ? 'open' : 'closed');
   put('crate2', 23, 106, Math.PI / 2); yd('broom', 23.2, 105.1, .3); deco('gascan', 24.4, GY + 1, 106.6, 1); put('cardbox', 23, 105, Math.PI / 2);
@@ -616,7 +656,7 @@ export function generate() {
 
 // ---- meshing ----
 let L = {}; // layer names -> index (set by init)
-const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8 };
+const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 3, 'dryDirt*': 2, 'mud*': 2, 'meadow*': 3, 'patchy*': 3, 'litter*': 3, 'needles*': 3, 'moss*': 2, 'sand*': 2, 'ash*': 2, 'scorched*': 2, 'ivy*': 3 };
 function layerFor(id, face, x, y, z) {
   const d = DEF[id]; let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
   if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];
@@ -664,6 +704,7 @@ export function buildChunk(cx, cz) {
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
 function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0];
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
+    if (b[f.d + 3] - b[f.d] < 1e-3 && (f.s > 0) !== (b[f.d] < .5)) return; // flat sheet (ivy): only the side facing out of the wall
     if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque) return; }
     const layer = b[6] ? L[b[6]] : layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
     const shade = f.d === 1 ? (f.s > 0 ? 1 : .82) : onEdge ? .94 : .88;
@@ -673,8 +714,8 @@ function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id)
       T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 function addPlant(T, x, y, z) {
-  const ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = L['plant' + k];
-  const h = .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
+  const df = DEF[get(x, y, z)], ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = df.pl ? L[df.pl] : L['plant' + k];
+  const h = df.ph ? df.ph[0] + hash(x, z, 6) * (df.ph[1] - df.ph[0]) : .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
   const tint = .85 + hash(x, z, 1) * .3;
   for (const [ax, az] of [[.45, .45], [.45, -.45]]) { const b = T.p.length / 3;
     T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
@@ -687,6 +728,7 @@ function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return 
   g.setAttribute('aL', new THREE.Float32BufferAttribute(T.l, 1)); g.setAttribute('aO', new THREE.Float32BufferAttribute(T.o, 1)); g.setAttribute('aD', new THREE.Float32BufferAttribute(T.dc, 1));
   g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(T.w, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 export function setLayers(names) { L = names; }
+export const layerNames = () => L;
 
 // ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.
 // studio floor view: blocks at or above cutY are hidden and can't be aimed at

@@ -21,7 +21,7 @@ import { lookWItem, pickWItem, wLabel, wiVisible } from './worlditems.js';
 import { animalPrompt, blade, harvestCarcass, interactAnimal, lookAnimal, lookCarcass } from './creatures.js';
 import { blockColor, burst } from './combat.js';
 import { openOv } from '../ui/overlays.js';
-const { W, GY, B, DEF, get, set } = Wd;
+const { W, GY, B, DEF, get, set, isPlant } = Wd;
 
 // ---------- interaction ----------
 const dirV = new THREE.Vector3(), eyeV = new THREE.Vector3();
@@ -36,14 +36,14 @@ function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   if (id === B.bed) { burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); removeFurnAt(x, z); give(B.planks, 3, true); give('cloth', 2); return; }
   if (id === B.doorC || id === B.doorO) { const dr = doorAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 12); sfx.brk(); if (dr) breakDoor(dr); else setBlock(x, y, z, 0); return; }
   burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(id), 10); sfx.brk();
-  if (id === B.plant) { if (Wd.ovl[z * W + x] >= 0) { Wd.ovl[z * W + x] = -1; } setBlock(x, y, z, 0); markDirty(x, z); return; } // grass: only this one block
+  if (isPlant(id)) { if (Wd.ovl[z * W + x] >= 0) { Wd.ovl[z * W + x] = -1; } setBlock(x, y, z, 0); markDirty(x, z); return; } // grass: only this one block
   if (id === B.crate) { const key = 'c' + Wd.lootKey(x, y, z); if (Wd.loot.has(Wd.lootKey(x, y, z))) { Wd.loot.delete(Wd.lootKey(x, y, z)); stats.crates++; container(key, 'home'); } (CONT.get(key)?.items || []).forEach(it => isAmmo(it.k) ? addAmmo(it.k, it.n) : give(it.k, it.n, true)); CONT.delete(key); }
-  setBlock(x, y, z, 0); if (get(x, y + 1, z) === B.plant) setBlock(x, y + 1, z, 0);
+  setBlock(x, y, z, 0); if (isPlant(get(x, y + 1, z))) setBlock(x, y + 1, z, 0);
   const drop = id === B.grass || id === B.dead ? B.dirt : id === B.crate ? B.planks : id === B.leaves || id === B.glass || id === B.windowLit || id === B.window ? null : id;
   if (drop && !state.studio) give(drop, 1, true); }
 function placeBlock() { const s = cur(); if (s && hooks.toolPlace && hooks.toolPlace(s.k)) return true; if (!s || !isBlock(s.k) || !state.target) return false; let x = state.target.x + state.target.nx, y = state.target.y + state.target.ny, z = state.target.z + state.target.nz;
-  if (state.target.id === B.plant) { x = state.target.x; y = state.target.y; z = state.target.z; }
-  const ex = get(x, y, z); if (ex && ex !== B.plant) return false; if (!Wd.inb(x, y, z)) return false;
+  if (isPlant(state.target.id)) { x = state.target.x; y = state.target.y; z = state.target.z; }
+  const ex = get(x, y, z); if (ex && !isPlant(ex)) return false; if (!Wd.inb(x, y, z)) return false;
   if (x + 1 > P.pos.x - PW && x < P.pos.x + PW && z + 1 > P.pos.z - PW && z < P.pos.z + PW && y + 1 > P.pos.y && y < P.pos.y + PH) return false;
   for (const zb of zombies) if (!zb.dead && x + 1 > zb.pos.x - .3 && x < zb.pos.x + .3 && z + 1 > zb.pos.z - .3 && z < zb.pos.z + .3 && y + 1 > zb.pos.y && y < zb.pos.y + 1.9) return false;
   const tg = state.target, hf = tg.dist !== undefined ? eyeV.y + dirV.y * tg.dist - tg.y : .25; setBlock(x, y, z, s.k, Wd.stateFor(s.k, P.yaw, [tg.nx, tg.ny, tg.nz], hf)); if (y === GY && s.k === B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; }

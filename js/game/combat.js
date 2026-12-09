@@ -18,7 +18,7 @@ import { sfx } from '../core/audio.js';
 import { aim, breakBlock, dirV, eyeV, setBlock } from './interact.js';
 import { animals, hurtAnimal, rayAnimal, sv } from './creatures.js';
 import { reload } from '../ui/input.js';
-const { B, DEF, get, solid } = Wd;
+const { B, DEF, get, solid, isPlant } = Wd;
 
 // ---------- particles ----------
 const parts = [];
@@ -68,7 +68,7 @@ function fire(k, G) { if (G.flame && magOf(k) > 0) { P.mags[k]--; state.atkCD = 
   if (G.noise > 5) { if (hooks.noise) hooks.noise(P.pos, G.noise); for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < G.noise) { z.state = 'chase'; z.alert = 10; } for (const a of animals) { const d = a.pos.distanceTo(P.pos); if (a.hostile && d < G.noise) a.alert = 10; else if (a.D.wild && !a.dead && d < G.noise * 1.3 && a.ws !== 'tree' && a.ws !== 'play') { a.ws = a.D.climb ? 'calm' : 'flee'; a.fleeFrom = P.pos.clone(); a.fleeT = 6 + rnd() * 3; a.calmT = 8; } } }
   const mv = Math.hypot(P.vel.x, P.vel.z) > 1 ? 1.7 : 1, spr = G.sp * (state.aiming ? .35 : 1) * mv * (state.crouch ? .7 : 1);
   for (let i = 0; i < (G.pel || 1); i++) { sv.copy(dirV); sv.x += (rnd() - .5) * 2 * spr; sv.y += (rnd() - .5) * 2 * spr; sv.z += (rnd() - .5) * 2 * spr; sv.normalize();
-    const hz = rayZombie(eyeV, sv, G.rng), hb = Wd.raycast(eyeV, sv, G.rng, id => id !== 0 && id !== B.collide && id !== B.plant && id !== B.doorO);
+    const hz = rayZombie(eyeV, sv, G.rng), hb = Wd.raycast(eyeV, sv, G.rng, id => id !== 0 && id !== B.collide && !isPlant(id) && id !== B.doorO);
     const ha = rayAnimal(eyeV, sv, G.rng), hpl = hooks.rayPlayer ? hooks.rayPlayer(eyeV, sv, G.rng) : null;
     if (hpl && (!hb || hpl.t < hb.dist) && (!hz || hpl.t < hz.t) && (!ha || hpl.t < ha.t)) { const fall = G.pel ? Math.max(.35, 1 - hpl.t / G.rng) : 1; hooks.hitPlayer(hpl.peer, Math.round((hpl.head ? G.hd : G.dmg) * fall * .5), sv, hpl.head); }
     else if (ha && (!hb || ha.t < hb.dist) && (!hz || ha.t < hz.t)) { hurtAnimal(ha.a, G.dmg * (G.pel ? Math.max(.35, 1 - ha.t / G.rng) : 1), sv); if (G.bow && rnd() < .55) P.am[G.am] = (P.am[G.am] || 0) + 1; }
