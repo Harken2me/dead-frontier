@@ -24,6 +24,7 @@ import { spawnAnimals } from './game/creatures.js';
 import { closeOv, openOv } from './ui/overlays.js';
 import { spawnPlayer } from './ui/settings.js';
 import { update } from './game/loop.js';
+import { newManifest, runGenerator } from './world/manifest.js';
 import { WKEY, applySave, connectDb, deleteWorld, fitView, frame, loadIndex, loadWorldData, nameTaken, saveGame, saveIndex, takeBase } from './game/save.js';
 import * as Tpl from './world/template.js';
 import * as TplWorld from './world/tplworld.js';
@@ -42,7 +43,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   U.uDec.value = await arrayFromFiles(loadPx, ['tex/DF_ROAD_007_V14_v1.png']);
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
     for (let i = 0; i < L.length; i += 32) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return [r / c, g / c, b / c]; });
-  if (STUDIO) { Wd.generateFlat(STUDIO.ground); $('load').textContent = 'Opening ' + STUDIO.name + '…'; } else Wd.generate(); { const sp = Wd.spawns.player || [Wd.W / 2, 0, Wd.D / 2]; setViewDist(hooks.SET?.view || (isTouch ? 6 : 8)); streamChunks(sp[0], sp[2], 0, true); } computeTops();
+  if (STUDIO) $('load').textContent = 'Opening ' + STUDIO.name + '…'; state.manifest = STUDIO ? newManifest({ gen: 'flat', ground: STUDIO.ground, seed: 0, size: 'classic' }) : newManifest(); runGenerator(state.manifest); { const sp = Wd.spawns.player || [Wd.W / 2, 0, Wd.D / 2]; setViewDist(hooks.SET?.view || (isTouch ? 6 : 8)); streamChunks(sp[0], sp[2], 0, true); } computeTops();
   takeBase(); buildSigns(); Wd.cars.forEach(makeCar); buildDoors(); buildDecor(); buildFurniture(); buildWItems(); if (!STUDIO) { spawnAnimals(); buildPoles(); buildNote(); }
   setupPost(); applyQuality(); fitView(true);
   if (!STUDIO) for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
@@ -85,7 +86,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   $('setB').onclick = () => $('setP').classList.add('show'); $('setClose').onclick = () => $('setP').classList.remove('show');
   $('quitB').onclick = () => $('quitP').classList.add('show'); $('quitClose').onclick = () => $('quitP').classList.remove('show');
   $('qual2').textContent = $('qual').textContent; $('qual2').onclick = () => { state.quality = 1 - state.quality; applyQuality(); $('qual2').textContent = $('qual').textContent; };
-  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
+  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; state.manifest = newManifest(); P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
   const beginNew = () => { setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } if (!countOf('flashlight')) { const [nx, ny, nz] = Wd.spawns.note; addWItem('flashlight', 1, nx + .3, restAt(nx + .3, ny + .6, nz), nz + .06, 1.1); } toast(`${state.curWorld.name}: find the note on the crate by the bed.`); setTimeout(() => saveGame(), 300); };
 })().catch(e => { $('load').textContent = 'Could not start: ' + e.message; console.error(e); });
