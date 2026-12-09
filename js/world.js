@@ -132,6 +132,8 @@ export function diffBlocks(base) { const out = [], seen = new Set();
   const cmp = (k, a, b) => { const [sx, sy, sz] = unKey(k); for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va === vb) continue; const x = sx * 16 + (i & 15), z = sz * 16 + ((i >> 4) & 15), y = sy * 16 + (i >> 8); if (inb(x, y, z)) out.push(ix(x, y, z), va); } };
   for (const [k, s] of sections) { seen.add(k); cmp(k, s, base.get(k)); } for (const [k, b] of base) if (!seen.has(k)) cmp(k, null, b); return out; }
 export const setCell = (i, v) => { const x = i % W, r = (i - x) / W, z = r % D, y = (r - z) / D; set(x, y, z, v); };
+// the world's seed from its manifest (Phase A5). Classic Riverside ignores it; seeded generators read it through manifest.rng
+export let worldSeed = 0; export const setSeed = v => { worldSeed = v >>> 0; };
 export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
