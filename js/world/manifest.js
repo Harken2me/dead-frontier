@@ -48,6 +48,6 @@ export function rng(seed, ...keys) { let h = seed >>> 0; for (const k of keys) h
 export function fnv(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619); return (h >>> 0).toString(36); }
 
 // Fingerprint of the generated world (blocks + doors + furniture), for "same seed gives the same world" checks.
-export function worldHash() { let h = 2166136261; const mix = v => { h = Math.imul(h ^ (v & 0xffff), 16777619); h = Math.imul(h ^ (v >>> 16), 16777619); };
+export function worldHash() { for (const n of [...Wd.unloaded.keys()]) Wd.loadColumn(...Wd.colXZ(n)); let h = 2166136261; const mix = v => { h = Math.imul(h ^ (v & 0xffff), 16777619); h = Math.imul(h ^ (v >>> 16), 16777619); };
   for (const k of [...Wd.sections.keys()].sort((a, b) => a - b)) { const arr = Wd.sections.get(k); for (let i = 0; i < arr.length; i++) if (arr[i]) { mix(k % 4294967296); mix(Math.floor(k / 4294967296)); mix(i); mix(arr[i]); } }
   return [(h >>> 0).toString(36), fnv(JSON.stringify(Wd.doors.map(d => [d.id, d.state]))), fnv(JSON.stringify(Wd.furniture.map(f => [f.id, f.type, f.ry, f.cond])))].join('.'); }

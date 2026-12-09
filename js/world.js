@@ -113,8 +113,9 @@ let lastK = -1, lastS = null; // one-entry cache: neighbouring lookups nearly al
 const secAt = k => { if (k === lastK) return lastS; lastK = k; return (lastS = sections.get(k) || null); };
 const ix = (x, y, z) => (y * D + z) * W + x; // flat cell number: still what saves and wear/state maps use for a cell
 export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
-export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); return s ? s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0; };
-export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
+export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); if (s) return s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
+  return unloaded.size && loadColumn(x >> 4, z >> 4) ? get(x, y, z) : 0; }; // an unloaded column comes back the moment anything looks at it (A6)
+export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; if (trackCols) dirtyCols.add(colN(x >> 4, z >> 4)); const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s && unloaded.size && loadColumn(x >> 4, z >> 4)) s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
 // Phase A4: every lasting thing (door, furniture) has a permanent id. Generated things get one from what and where they were made,
 // which comes out the same on every load; things placed later keep the one they were given (templates and project saves carry it).
 // Saves, containers and multiplayer messages refer to these ids, never to positions in a list.
@@ -124,7 +125,7 @@ export function idOf(o, kind) { if (o.id && byId.get(o.id) === o) return o.id;
   const base = kind + '_' + Math.floor(o.x) + '_' + Math.floor(o.y) + '_' + Math.floor(o.z); let id = base, n = 1; while (byId.has(id) && byId.get(id) !== o) id = base + '_' + (++n); o.id = id; byId.set(id, o); return id; }
 export function ensureIds() { byId.clear(); for (const d of doors) idOf(d, 'door'); for (const f of furniture) idOf(f, 'furn'); }
 export const findId = id => { const o = byId.get(id); if (o) return o; ensureIds(); return byId.get(id) || null; };
-export function clearBlocks() { sections.clear(); lastK = -1; lastS = null; }
+export function clearBlocks() { sections.clear(); unloaded.clear(); dirtyCols.clear(); lastK = -1; lastS = null; }
 // saves: a copy of every section, and the changed cells between two sets of sections as [flat cell, block] pairs (same format as before A2)
 export function copyBlocks() { const m = new Map(); for (const [k, s] of sections) m.set(k, s.slice()); return m; }
 const unKey = k => { const sx = k % 8192 - 4096, r = Math.floor(k / 8192), sz = r % 8192 - 4096, sy = Math.floor(r / 8192) - 512; return [sx, sy, sz]; };
@@ -132,9 +133,37 @@ export function diffBlocks(base) { const out = [], seen = new Set();
   const cmp = (k, a, b) => { const [sx, sy, sz] = unKey(k); for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va === vb) continue; const x = sx * 16 + (i & 15), z = sz * 16 + ((i >> 4) & 15), y = sy * 16 + (i >> 8); if (inb(x, y, z)) out.push(ix(x, y, z), va); } };
   for (const [k, s] of sections) { seen.add(k); cmp(k, s, base.get(k)); } for (const [k, b] of base) if (!seen.has(k)) cmp(k, null, b); return out; }
 export const setCell = (i, v) => { const x = i % W, r = (i - x) / W, z = r % D, y = (r - z) / D; set(x, y, z, v); };
+// Phase A6: columns (16 x 16 cells, every height) can be unloaded. Their edits are kept as a short diff against the column
+// source (what the generator made, never edited) and the blocks are freed; loadColumn rebuilds them on first touch.
+// dirtyCols lists columns changed since the last save, so a save writes only those.
+const SY0 = -8, SY1 = 31; // section rows a column can have (-128 m .. +512 m)
+export const colN = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+export const colXZ = n => [Math.floor(n / 65536) - 32768, n % 65536 - 32768];
+export const unloaded = new Map(); // colN -> [local cell, block, ...] against the column source
+export const dirtyCols = new Set(); let trackCols = false;
+export const trackColumns = on => { trackCols = !!on; dirtyCols.clear(); };
+let colSource = null; export const setColSource = f => { colSource = f; }; // (cx, cz) -> Map(sy -> Uint8Array) or null
+const cellLi = (sy, i) => (sy - SY0) * SEC3 + i;
+export function columnPairs(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n)) return unloaded.get(n).slice(); const src = colSource ? colSource(cx, cz) : null, out = [];
+  for (let sy = SY0; sy <= SY1; sy++) { const a = sections.get(secKey(cx, sy, cz)), b = src && src.get(sy); if (!a && !b) continue; for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va !== vb) out.push(cellLi(sy, i), va); } } return out; }
+export function unloadColumn(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n) || !colSource) return false; const d = columnPairs(cx, cz);
+  for (let sy = SY0; sy <= SY1; sy++) sections.delete(secKey(cx, sy, cz)); lastK = -1; lastS = null; unloaded.set(n, d); return true; }
+export function loadColumn(cx, cz) { const n = colN(cx, cz), d = unloaded.get(n); if (!d) return false; unloaded.delete(n); const src = colSource ? colSource(cx, cz) : null;
+  if (src) for (const [sy, a] of src) sections.set(secKey(cx, sy, cz), a.slice());
+  for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, k = secKey(cx, sy, cz); let s = sections.get(k); if (!s) { s = new Uint8Array(SEC3); sections.set(k, s); } s[i] = d[j + 1]; }
+  lastK = -1; lastS = null; return true; }
+// a saved column's pairs back into the world (on top of what is there, like the old flat diff)
+export function applyColumn(cx, cz, d, map) { for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, v = map ? map[d[j + 1]] ?? 0 : d[j + 1];
+  set(cx * 16 + (i & 15), sy * 16 + (i >> 8), cz * 16 + ((i >> 4) & 15), v); } }
+// every column that has blocks now or had them when generated (for a full save)
+export function knownColumns(extra) { const c = new Set(unloaded.keys()); for (const k of sections.keys()) { const [sx, , sz] = unKey(k); c.add(colN(sx, sz)); } if (extra) for (const n of extra) c.add(n); return c; }
+// drop columns far from every point (in chunks, square distance); returns how many went
+export function unloadFar(points, keep) { const near = (cx, cz) => points.some(([x, z]) => Math.max(Math.abs((x >> 4) - cx), Math.abs((z >> 4) - cz)) <= keep); let n = 0;
+  const loaded = new Set(); for (const k of sections.keys()) { const [sx, , sz] = unKey(k); loaded.add(colN(sx, sz)); }
+  for (const c of loaded) { const [cx, cz] = colXZ(c); if (!near(cx, cz) && unloadColumn(cx, cz)) n++; } return n; }
 // the world's seed from its manifest (Phase A5). Classic Riverside ignores it; seeded generators read it through manifest.rng
 export let worldSeed = 0; export const setSeed = v => { worldSeed = v >>> 0; };
-export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
+export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { unloaded: unloaded.size, sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
 export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);

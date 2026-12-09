@@ -21,20 +21,32 @@ import { toggleLight } from '../ui/input.js';
 import { clk, update } from './loop.js';
 import { paletteMap } from '../data/registry.js';
 import { GENERATORS, checkManifest, classicManifest } from '../world/manifest.js';
+import { writeWorld, readWorld, dropWorld } from './chunkstore.js';
 const { B, get } = Wd;
 
 // ---------- save and continue ----------
 const SAVE_KEY = 'deadfrontier_save_v1', GEN_V = GENERATORS.classic_riverside.v; // = the Classic Riverside generator version (manifest.js)
 let baseVox, baseOvl, baseDec, baseCrack, saveDb = null, saveUid = null, saving = false; state.autoT = 40;
-function takeBase() { baseVox = Wd.copyBlocks(); baseOvl = Wd.ovl.slice(); baseDec = Wd.dec.slice(); baseCrack = Wd.crack.slice(); }
+let baseCols = new Set(); const fullIdb = new Set(); const CD_MAX = 1500000; // block edits bigger than this live only in IndexedDB, not in the JSON save
+// the generated world is the column source for unloading (A6): a column comes back as generated + its saved edits
+function takeBase() { baseVox = Wd.copyBlocks(); baseOvl = Wd.ovl.slice(); baseDec = Wd.dec.slice(); baseCrack = Wd.crack.slice();
+  baseCols = Wd.knownColumns(); Wd.setColSource((cx, cz) => { const m = new Map(); for (let sy = -8; sy <= 31; sy++) { const a = baseVox.get(Wd.secKey(cx, sy, cz)); if (a) m.set(sy, a); } return m; }); Wd.trackColumns(true); fullIdb.clear(); }
+// block edits per column: { "cx,cz": [cell, block, ...] } (replaces the flat-index vd list, which only worked for a fixed-size map)
+function colDiffs(list) { const out = {}; for (const n of list || Wd.knownColumns(baseCols)) { const [cx, cz] = Wd.colXZ(n), d = Wd.columnPairs(cx, cz); if (d.length) out[cx + ',' + cz] = d; } return out; }
 const diff = (a, b) => { const o = []; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) o.push(i, a[i]); return o; };
 function snapshot() { const sl = []; for (const s of slots) sl.push(s ? s.k : '', s ? s.n : 0);
-  return { v: 2, gv: GEN_V, mf: state.manifest || undefined, bp: Wd.DEF.map(d => d.name), t: Date.now(), mp: hooks.netSave ? hooks.netSave() : undefined, rd: hooks.radioSave ? hooks.radioSave() : undefined, vd: Wd.diffBlocks(baseVox), od: diff(Wd.ovl, baseOvl), dd: diff(Wd.dec, baseDec), kd: diff(Wd.crack, baseCrack), wr: [...Wd.wear].flat(), bs: [...Wd.bst].flat(), loot: [...Wd.loot], doors: Wd.doors.map(d => d.state),
+  return { v: 3, gv: GEN_V, mf: state.manifest || undefined, bp: Wd.DEF.map(d => d.name), t: Date.now(), mp: hooks.netSave ? hooks.netSave() : undefined, rd: hooks.radioSave ? hooks.radioSave() : undefined, cd: colDiffs(), od: diff(Wd.ovl, baseOvl), dd: diff(Wd.dec, baseDec), kd: diff(Wd.crack, baseCrack), wr: [...Wd.wear].flat(), bs: [...Wd.bst].flat(), loot: [...Wd.loot], doors: Wd.doors.map(d => d.state),
     p: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, hp: P.hp, food: P.food, water: P.water, sleep: P.sleep, am: P.am, mags: P.mags, xp: P.xp, lv: P.lv },
     slots: sl, sel: state.sel, clock: state.clock, day: state.day, stats: { ...stats }, qd: questDone.slice(), light: !!flash.intensity, cont: [...CONT].filter(([k]) => k[0] !== 'z').map(([k, c]) => JSON.stringify([k, c.items.map(i => [i.k, i.n])])), unl: [...unlocked], eq: P.eq, ch: P.char || null, fu: JSON.stringify(Wd.furniture.map(f => [f.cond ?? 2, f.clean ? 1 : 0, f.ry, f.cells, f === P.carry ? 1 : 0, f.tilt ? 1 : 0, f.paint ?? -1, f.locked ? 1 : 0, f.v ?? -1])), dl: Wd.doors.map(d => d.locked ? 1 : 0), an: JSON.stringify(animals.map(a => [+a.pos.x.toFixed(2), +a.pos.y.toFixed(2), +a.pos.z.toFixed(2), Math.round(a.hp), Math.round(a.trust), a.owned ? 1 : 0, a.name, a.cmd, a.gear, a.harvested ? 2 : a.dead ? 1 : 0, a.downed ? 1 : 0, a.fed, +a.home.x.toFixed(1), +a.home.z.toFixed(1), a.hv || 0])), wi: JSON.stringify(WITEMS.map(w => [w.k, w.n, +w.x.toFixed(3), +w.y.toFixed(3), +w.z.toFixed(3), +w.ry.toFixed(2)])) }; }
 async function saveGame(manual) { if (!state.playing || P.dead || saving || !state.curWorld) return; saving = true; const s = snapshot(); let ok = false; s.wid = state.curWorld.id; s.wname = state.curWorld.name;
   Object.assign(state.curWorld, { t: s.t, day: state.day, clock: state.clock, who: P.char?.name || 'Survivor', bg: P.char?.bg || '', lv: P.lv, face: faceURL() }); const L = state.worldList.filter(w => w.id !== state.curWorld.id); L.push(state.curWorld); state.worldList = L;
-  try { localStorage.setItem(wKey(state.curWorld.id), JSON.stringify(s)); ok = true; } catch (_) {} saveIndex();
+  // A6: the edited columns go to IndexedDB in one transaction with the rest of the save (all or nothing). The first save of a
+  // session writes every edited column and clears stale ones; after that only the columns changed since the last save
+  const wid = state.curWorld.id, full = !fullIdb.has(wid), list = full ? [...Wd.knownColumns(baseCols)] : [...Wd.dirtyCols]; list.forEach(n => Wd.dirtyCols.delete(n)); let idb = false;
+  try { const cols = new Map(); for (const n of list) { const [cx, cz] = Wd.colXZ(n); cols.set(cx + ',' + cz, Wd.columnPairs(cx, cz)); } const meta = { ...s, cs: 1 }; delete meta.cd; await writeWorld(wid, meta, cols, full); fullIdb.add(wid); idb = ok = true; }
+  catch (_) { list.forEach(n => Wd.dirtyCols.add(n)); }
+  const js = idb && JSON.stringify(s.cd).length > CD_MAX ? { ...s, cd: undefined, cs: 1 } : s;
+  try { localStorage.setItem(wKey(wid), JSON.stringify(js)); ok = true; } catch (_) {} saveIndex();
   if (saveDb && saveUid) { try { await saveDb.doc(`data/users/${saveUid}/w_${state.curWorld.id}`).set(s); ok = true; } catch (_) {} }
   saving = false; if (manual) toast(ok ? 'Game saved' : 'Saving is not available here'); $('savet').textContent = ok ? 'Your game saves automatically. Last saved ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.' : 'Saving is not available in this view.'; }
 // ---- worlds: every world is its own save (this device + cloud), listed in an index with its name ----
@@ -54,8 +66,10 @@ async function loadIndex() { let L = []; try { L = JSON.parse(localStorage.getIt
   state.worldList = L; saveIndex(); return L; }
 async function loadWorldData(id) { let best = null; try { const j = localStorage.getItem(wKey(id)); if (j) best = JSON.parse(j); } catch (_) {}
   if (saveDb && saveUid) { try { const sn = await saveDb.doc(`data/users/${saveUid}/w_${id}`).get(); if (sn.exists) { const d = JSON.parse(JSON.stringify(sn.data())); if (d && d.t && (!best || d.t > best.t)) best = d; } } catch (_) {} }
+  // A6: IndexedDB has the per-column save; it wins when it is at least as new (it is written first, in one transaction)
+  try { const r = await readWorld(id); if (r && (!best || (r.meta.t || 0) >= (best.t || 0))) best = { ...r.meta, cd: r.cols }; else if (r && best && !best.cd && !best.vd) best.cd = r.cols; } catch (_) {}
   return best; }
-async function deleteWorld(id) { state.worldList = state.worldList.filter(w => w.id !== id); try { localStorage.removeItem(wKey(id)); } catch (_) {} saveIndex();
+async function deleteWorld(id) { dropWorld(id); state.worldList = state.worldList.filter(w => w.id !== id); try { localStorage.removeItem(wKey(id)); } catch (_) {} saveIndex();
   if (saveDb && saveUid) { try { const sn = await saveDb.doc(`data/users/${saveUid}/worlds`).get(); const d = sn.exists ? JSON.parse(JSON.stringify(sn.data())) : {}; await saveDb.doc(`data/users/${saveUid}/worlds`).set({ list: state.worldList, t: Date.now(), del: [...new Set([...(d.del || []), id])] }); } catch (_) {} try { await saveDb.doc(`data/users/${saveUid}/w_${id}`).set({ deleted: true, t: 0 }); } catch (_) {} } }
 const nameTaken = (n, except) => state.worldList.some(w => w.id !== except && w.name.trim().toLowerCase() === n.trim().toLowerCase());
 async function findSave() { let best = null; try { const j = localStorage.getItem(SAVE_KEY); if (j) best = JSON.parse(j); } catch (_) {}
@@ -67,7 +81,7 @@ function applySave(s) { const pairs = (arr, f) => { for (let i = 0; i < arr.leng
   // Phase A5: the manifest says which generator and version built this world; saves from before A5 are Classic Riverside
   state.manifest = s.mf && typeof s.mf === 'object' ? { ...s.mf } : classicManifest(s); const mc = checkManifest(state.manifest), same = mc.ok && s.gv === GEN_V;
   if (!same && mc.outdated) state.manifest.gv = GENERATORS[state.manifest.gen].v; // the town starts fresh on the current generator
-  if (same) { pairs(s.vd, (i, v) => { Wd.setCell(i, rm ? rm[v] ?? 0 : v); }); pairs(s.od, (i, v) => { Wd.ovl[i] = v; }); pairs(s.dd, (i, v) => { Wd.dec[i] = v; }); pairs(s.kd, (i, v) => { Wd.crack[i] = v; }); if (s.wr) { Wd.wear.clear(); pairs(s.wr, (i, v) => Wd.wear.set(i, v)); } if (s.bs) { Wd.bst.clear(); pairs(s.bs, (i, v) => Wd.bst.set(i, v)); }
+  if (same) { if (s.cd) for (const ck in s.cd) { const [cx, cz] = ck.split(',').map(Number); Wd.applyColumn(cx, cz, s.cd[ck], rm); } else pairs(s.vd || [], (i, v) => { Wd.setCell(i, rm ? rm[v] ?? 0 : v); }); pairs(s.od, (i, v) => { Wd.ovl[i] = v; }); pairs(s.dd, (i, v) => { Wd.dec[i] = v; }); pairs(s.kd, (i, v) => { Wd.crack[i] = v; }); if (s.wr) { Wd.wear.clear(); pairs(s.wr, (i, v) => Wd.wear.set(i, v)); } if (s.bs) { Wd.bst.clear(); pairs(s.bs, (i, v) => Wd.bst.set(i, v)); }
     Wd.loot.clear(); s.loot.forEach(k => Wd.loot.add(k));
     (s.dl || []).forEach((v, i) => { if (Wd.doors[i]) Wd.doors[i].locked = !!v; });
     s.doors.forEach((st, i) => { const d = Wd.doors[i]; if (!d || st === d.state) return; if (st === 'gone') { doorMap.delete(dKey(d.x, d.y, d.z)); doorMap.delete(dKey(d.x, d.y + 1, d.z)); scene.remove(d.g); d.state = 'gone'; } else { d.state = st; doorVisual(d); } });
