@@ -88,7 +88,8 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   $('loadB').onclick = () => openWorlds(false);
   try { state.worldList = JSON.parse(localStorage.getItem(WKEY) || '[]'); } catch (_) {} refreshCont();
   { const af = sessionStorage.getItem('df_after') || ''; if (/^(play|create):/.test(af)) { sessionStorage.removeItem('df_after'); const v = af.slice(af.indexOf(':') + 1);
-    if (af[0] === 'p') { const w = state.worldList.find(q => q.id === v); if (w) playWorld(w); } else newWorld(v); } }
+    if (af[0] === 'p') { const w = state.worldList.find(q => q.id === v); if (w) playWorld(w); } else newWorld(v); }
+    else if (af.startsWith('join:')) { sessionStorage.removeItem('df_after'); setTimeout(() => { openWorlds(false); const c = $('wJoinCode'); if (c) { c.value = af.slice(5); $('wJoinGo').click(); } }, 300); } }
   connectDb().then(loadIndex).then(() => { refreshCont(); if ($('worldsOv').classList.contains('show') && !wRen) drawWorlds(); });
   $('setB').onclick = () => $('setP').classList.add('show'); $('setClose').onclick = () => $('setP').classList.remove('show');
   $('quitB').onclick = () => $('quitP').classList.add('show'); $('quitClose').onclick = () => $('quitP').classList.remove('show');
