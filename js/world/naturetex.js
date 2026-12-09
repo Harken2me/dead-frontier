@@ -271,9 +271,13 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   add('pineBark', N.plates([138, 84, 58], { n: 56, gap: .6, sy: .6 })); add('pineTop', N.logTop([110, 64, 44], [196, 156, 104], { ring: .8, heart: [170, 120, 70] }));
   add('willowBark', N.bark([96, 88, 74], { cx: 12, cy: 6, groove: .4, deep: .9, warp: 14 })); add('hickoryBark', N.bark([118, 112, 104], { cx: 9, cy: 2, groove: .28, warp: 4, shag: true, lich: true }));
   add('deadBark', N.deadLog()); add('deadTop', N.logTop([118, 110, 100], [150, 140, 124], { grey: true })); add('charred', N.charred());
-  const OAK = [[34, 52, 22], [48, 66, 28], [62, 80, 32], [78, 92, 38]], MAPLE = [[38, 60, 24], [54, 76, 30], [70, 90, 34], [86, 100, 40]], BIRCH = [[70, 90, 36], [90, 108, 44], [112, 124, 52]], HICK = [[56, 76, 28], [76, 96, 36], [98, 114, 46]];
+  // greens pulled toward Lucas's palette (deep #35462C, natural #526940, light #78865A): muted, not neon
+  const OAK = [[38, 52, 30], [53, 70, 44], [68, 88, 52], [86, 102, 64]], MAPLE = [[44, 60, 32], [60, 80, 46], [78, 98, 56], [96, 112, 68]], BIRCH = [[70, 90, 52], [92, 110, 66], [120, 134, 90]], HICK = [[58, 76, 38], [78, 96, 52], [100, 114, 68]];
+  const AUT = [[96, 44, 26], [142, 64, 30], [176, 100, 38], [190, 136, 52]];
   // dense versions for crowns, thin versions for crown edges and young or dying trees
   add('oakLeaves', N.leaves(OAK, .2)); add('oakThin', N.leaves(OAK, .5, { n: 600 })); add('mapleLeaves', N.leaves(MAPLE, .2, { fall: .8, leaf: [1.8, 1.8, 1.2, 1] })); add('mapleThin', N.leaves(MAPLE, .5, { n: 600, fall: .78, leaf: [1.8, 1.8, 1.2, 1] }));
+  add('mapleGreen', N.leaves(MAPLE, .2, { leaf: [1.8, 1.8, 1.2, 1] })); add('mapleGreenThin', N.leaves(MAPLE, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1] }));
+  add('mapleAutumn', N.leaves(AUT, .22, { leaf: [1.8, 1.8, 1.2, 1], fall: .62 })); add('mapleAutumnThin', N.leaves(AUT, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1], fall: .6 }));
   add('birchLeaves', N.leaves(BIRCH, .3, { leaf: [1.2, 1.2, .9, .6] })); add('birchThin', N.leaves(BIRCH, .54, { n: 600, leaf: [1.2, 1.2, .9, .6] })); add('pineLeaves', N.needleLeaves());
   add('willowLeaves', N.leaves([[74, 96, 50], [92, 112, 60], [108, 126, 70]], .34, { leaf: [2.4, 2, .5, .4] })); add('hickoryLeaves', N.leaves(HICK, .24, { leaf: [2.2, 1.6, .8, .5] })); add('hickoryThin', N.leaves(HICK, .52, { n: 600, leaf: [2.2, 1.6, .8, .5] }));
   add('deadLeaves', N.leaves([[90, 70, 44], [110, 84, 50], [128, 100, 60]], .46, { n: 650 }));

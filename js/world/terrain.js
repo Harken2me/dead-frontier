@@ -36,11 +36,13 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
   // a limestone ridge in one corner region, gentle rolling hills elsewhere
   const rx = W * (.2 + hash(5, 6, S) * .2), rz = D * (.12 + hash(7, 8, S) * .1);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x;
-    let h = WL + 9 + fbm(x / 170, z / 170, S) * 16 + ridge(x / 95, z / 95, S + 3) * 8 + (fbm(x / 28, z / 28, S + 5, 2) - .5) * 3;
+    let h = WL + 9 + fbm(x / 170, z / 170, S) * 16 + ridge(x / 95, z / 95, S + 3) * 8 + (fbm(x / 28, z / 28, S + 5, 2) - .5) * 1.4; // small bumps kept low: coherent slopes, not a field of 1 m steps
     const rd = Math.hypot((x - rx) / 120, (z - rz) / 80); h += Math.max(0, 1 - rd) * 18 * (.7 + ridge(x / 40, z / 40, S + 11) * .5); // the ridge
     const d = rivD[i], valley = smooth(10, 75, d), plain = WL + 2 + fbm(x / 40, z / 40, S + 13, 2) * 2.5; h = plain + (h - plain) * valley; // flood plain and valley sides
     if (d < 9) h = WL - 3 + Math.pow(d / 9, 1.6) * 5.5; // the channel: 3 m deep in the middle, banks rising out of it
     hgt[i] = h; }
+  // B3.2: one soft blur away from the channel, so neighbouring columns rarely differ by a whole metre
+  { const t = hgt.slice(); for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x; if (rivD[i] < 11) continue; let a = 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) a += t[i + dz * W + dx]; hgt[i] = a / 25; } }
   // wetlands: soggy hollows on the flood plain, pressed down close to the water table
   const wet = new Float32Array(N); for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, d = rivD[i]; if (d < 12 || d > 85) continue;
     const t = smooth(.49, .58, fbm(x / 45, z / 45, S + 29, 3)) * smooth(85, 50, d) * smooth(12, 18, d) * smooth(WL + 15, WL + 7, hgt[i]); if (t <= 0) continue; wet[i] = t; const lo = WL + 1.2 + fbm(x / 9, z / 9, S + 27, 2) * 1.2; hgt[i] = hgt[i] + (lo - hgt[i]) * t; }
@@ -164,6 +166,12 @@ export function generateFoothills(m) {
     else if (b === BIOME.hills) { if (v < .5) deco('boulder', x, z, Math.floor(r() * 5), r() * 6.28); else if (v < .7) deco('stones', x, z, 1, r() * 6.28); }
     else if (b === BIOME.bank) { if (v < .4) deco('driftwood', x, z, Math.floor(r() * 2), r() * 6.28); else if (v < .6) deco('stones', x, z, 1, 0); }
     else if (b === BIOME.meadow && v < .05) deco('boulder', x, z, 0, r() * 6.28); }
+  // 5b half-height ground: where the true height sits in the lower half of a block, the surface block becomes a half block, so slopes
+  // climb in 0.5 m steps you walk up without jumping. Only open ground: not under trees, objects, roads, fields or the river.
+  { const busy = new Set(Wd.decor.map(o => Math.floor(o.x) + ',' + Math.floor(o.z)));
+    for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x, b = biome[i]; if (b === BIOME.road || b === BIOME.farm || b === BIOME.river || rivD[i] < 9) continue;
+      const h = surf(x, z); if (hgt[i] - h >= -.25 || busy.has(x + ',' + z)) continue; const top = Wd.get(x, h, z), up = Wd.get(x, h + 1, z); if (!top || (up && !Wd.isPlant(up))) continue;
+      const d = Wd.DEF[top]; if (d.shape || d.conn || !(d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock')) continue; Wd.setState(x, h, z, Wd.HALF); } }
   delete Wd.spawns.note; Wd.spawns.edgeY = WL + 4; // top block of the edge ground: the far ground ring sits level with it
   // 6 start on the road just north of the bridge, facing south over the valley
   const sz = Math.round(P.riverZ(Math.round(P.roadX(0)))) - 30, sx = Math.round(P.roadX(sz)); Wd.spawns.player = [sx + .5, surf(sx, sz) + 1, sz + .5, Math.PI];

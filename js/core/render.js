@@ -178,7 +178,7 @@ function worldMat(cutout) {
       // polished floors (DEF.shine): a soft sheen that catches window light and lamps, duller and patchier the more worn
       if (vSh > .5 && vNw.y > .5) { float pol = nn(vW.xz * .8 + 31.) * .6 + nn(vW.xz * 3.1) * .4; float r = .2 + vWr * .1 + smoothstep(.35, .85, pol) * (.16 + vWr * .07); roughnessFactor = clamp(mix(roughnessFactor, r, vSh / 4.), .2, .95); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * max(vE, 0.) + (vE < -.5 ? diffuseColor.rgb * uLeaf : vec3(0.)); // leaves: sunlight passing through them (uLeaf follows the sun), so shaded foliage stays green, not black
+      totalEmissiveRadiance += diffuseColor.rgb * max(vE, 0.) + (vE < -.05 ? diffuseColor.rgb * uLeaf * -vE : vec3(0.)); // leaves: sunlight passing through them (uLeaf follows the sun), so shaded foliage stays green, not black
       // polished floors: a faint sky-coloured gloss at grazing angles, as if the floor reflected the room (fades with wear and at night)
       if (vSh > .5 && vNw.y > .5) { vec3 vd = normalize(cameraPosition - vW); float fr = pow(1. - clamp(vd.y, 0., 1.), 4.); float gl = vSh / 4. * clamp(1.15 - vWr * .22, .2, 1.) * (.55 + .45 * nn(vW.xz * .8 + 31.));
         totalEmissiveRadiance += vec3(.72, .76, .8) * fr * gl * .16 * uAmb; }`);

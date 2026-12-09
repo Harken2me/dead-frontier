@@ -7,11 +7,11 @@ await p.waitForFunction(() => !document.getElementById('play').disabled && windo
 await p.click('#play'); await wait(500); await p.fill('#wName', 'B31'); await p.selectOption('#wGen', 'foothills_test'); await p.click('#wCreate'); await wait(2500);
 if (await ev(() => document.getElementById('charOv').classList.contains('show'))) { await p.click('#ccGo'); await wait(2500); }
 const SEED = 20261209;
-ok('gen', await ev(async S => { const M = await import('/js/world/manifest.js'); const t = performance.now(); await M.runGenerator({ gen: 'foothills_test', seed: S }); (await import('/js/core/render.js')).rebuildLoaded(); return Math.round(performance.now() - t); }, SEED));
+ok('gen', await ev(async S => { const M = await import('/js/world/manifest.js'); const t = performance.now(); await M.runGenerator({ gen: 'foothills_test', seed: S }); const t1 = performance.now(); (await import('/js/core/render.js')).rebuildLoaded(); return [Math.round(t1 - t), Math.round(performance.now() - t1)]; }, SEED));
 // floating wood check over the whole map: every wood/leaf cell must reach the ground through wood or leaves
-ok('floating', await ev(() => { const W = __wd.Wd, isT = v => v && W.DEF[v].nat && /tree|leaf/.test(W.DEF[v].nat); let lone = 0, n = 0, ex = null;
+ok('floating', await ev(async () => { const { N18 } = await import('/js/world/trees.js'); const W = __wd.Wd, isT = v => v && W.DEF[v].nat && /tree|leaf/.test(W.DEF[v].nat); let lone = 0, n = 0, ex = null;
   for (let z = 1; z < W.D - 1; z += 1) for (let x = 1; x < W.W - 1; x++) for (let y = W.GY - 4; y < W.H - 1; y++) { const v = W.get(x, y, z); if (!v || W.DEF[v].nat !== 'tree') continue; n++;
-    let nb = 0; for (const [a, b, c] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]) { const q = W.get(x + a, y + b, z + c); if (q && !W.isPlant(q)) nb++; } if (!nb) { lone++; ex = [x, y, z, W.DEF[v].name, W.DEF[W.get(x, y - 1, z)]?.name]; } } return { wood: n, isolated: lone, ex }; }));
+    let nb = 0; for (const [a, b, c] of N18) { const q = W.get(x + a, y + b, z + c); if (q && !W.isPlant(q) && ((a !== 0) + (b !== 0) + (c !== 0) === 1 || (W.DEF[q].conn && W.DEF[v].conn))) nb++; } if (!nb) { lone++; ex = [x, y, z, W.DEF[v].name, W.DEF[W.get(x, y - 1, z)]?.name]; } } return { wood: n, isolated: lone, ex }; }));
 const pts = await ev(async S => { const T = await import('/js/world/terrain.js'), P = T.planFoothills(S), W = P.W, D = P.D;
   const find = (b, pick) => { let best = null; for (let z = 40; z < D - 40; z += 3) for (let x = 40; x < W - 40; x += 3) { const i = z * W + x; if (P.biome[i] !== T.BIOME[b]) continue; const s = pick(x, z, i); if (!best || s > best[0]) best = [s, x, z]; } return best && [best[1], best[2]]; };
   const nb = (b, x, z) => { let n = 0; for (let dz = -12; dz <= 12; dz += 4) for (let dx = -12; dx <= 12; dx += 4) n += P.biome[(z + dz) * W + x + dx] === T.BIOME[b]; return n; };
@@ -21,6 +21,7 @@ ok('pts', pts);
 // uprooted tree: a mud/dirt cell lifted at least 2 above the ground column next to a lying log
 ok('uprooted', await ev(() => { const W = __wd.Wd, B = W.B; for (let z = 30; z < W.D - 30; z += 1) for (let x = 30; x < W.W - 30; x++) for (let y = W.GY + 2; y < W.H - 8; y++) { const v = W.get(x, y, z); if (v !== B.dirt || !/Root$/.test(W.DEF[W.get(x, y + 1, z)]?.name || '')) continue; return [x, y, z]; } return null; }));
 await ev(() => { const W = __wd.Wd; window.__top = (a, c) => { for (let y = W.H - 1; y > 0; y--) { const v = W.get(a, y, c); if (v && !W.isPlant(v) && !/eaves|Thin|Tuft|Limb|Branch/.test(W.DEF[v].name)) return y; } return 0; }; });
+ok('half', await ev(() => { const W = __wd.Wd; let n = 0; for (const v of W.bst.values()) if (v & W.HALF) n++; return n; }));
 if (process.env.QUICK) { console.log('B31 ' + JSON.stringify(R)); return; }
 const shot = async (n, x, z, dy, yaw, pit, o = {}) => { await ev(async ([x, z, dy, yaw, pit, o]) => { const W = __wd.Wd, top = window.__top; const { state } = await import('/js/core/state.js'); state.fly = true; if (o.w) state.weatherLock = o.w; if (o.t != null) __dbg.t = o.t;
     let bx = x, bz = z; if (o.clear !== false) { let found = false; for (let r = 0; r < 40 && !found; r++) for (let dz = -r; dz <= r && !found; dz++) for (let dx = -r; dx <= r && !found; dx++) { const a = x + dx, c = z + dz, h = top(a, c); let ok = true; for (let y = h + 1; y <= h + Math.max(4, dy + 2); y++) { const v = W.get(a, y, c); if (v && !W.isPlant(v)) ok = false; }
@@ -45,6 +46,11 @@ for (const [i, f] of pts.farms.entries()) {
   await shot('farm' + i + '_air', x0 - 20, (z0 + z1) >> 1, 26, -Math.PI / 2, -.5, { w: 'clear', t: 10 * 60, clear: false });
 }
 if (R.uprooted) { const [x, y, z] = R.uprooted; await shot('uprooted', x + 7, z + 7, 1.5, Math.PI * .25 - Math.PI, -.15, { w: 'clear', t: 10 * 60 }); }
+{ const hs = await ev(async S => { const T = await import('/js/world/terrain.js'), P = T.planFoothills(S), W = __wd.Wd; let best = null;
+    for (let z = 40; z < 470; z += 2) for (let x = 40; x < 470; x += 2) { const b = T.BIOME_NAMES[P.biome[z * 512 + x]]; if (b !== 'meadow' && b !== 'scrub') continue; const sl = P.slope(x, z); if (sl < .35 || sl > .9) continue;
+      let n = 0; for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { const y = Math.round(P.hgt[(z + dz) * 512 + x + dx]); n += W.halfAt(x + dx, y, z + dz) ? 1 : 0; } if (!best || n > best[0]) best = [n, x, z, P.hgt[(z + 6) * 512 + x] > P.hgt[(z - 6) * 512 + x] ? 0 : Math.PI]; }
+    return best; }, SEED); ok('halfSpot', hs);
+  if (hs) { await shot('half_slope', hs[1], hs[2] + (hs[3] ? -8 : 8), 1.4, hs[3], -.25, { w: 'clear', t: 15 * 60 }); await shot('half_slope_side', hs[1] - 9, hs[2], 1.2, -Math.PI / 2, -.18, { w: 'clear', t: 9 * 60 }); } }
 await shot('forest_air', F[0] - 40, F[1] - 40, 30, Math.PI * 1.25, -.5, { w: 'clear', t: 10 * 60, clear: false });
 ok('weather', await ev(async () => { const { state } = await import('/js/core/state.js'), { scene } = await import('/js/core/render.js'); return [state.weather, +scene.fog.density.toFixed(4), scene.fog.far]; }));
 ok('errors', errs.slice(0, 5)); console.log('B31 ' + JSON.stringify(R));
