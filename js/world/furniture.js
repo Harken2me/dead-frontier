@@ -21,7 +21,7 @@ import { CONT, LOOT, container, openLoot } from '../game/containers.js';
 import { blockColor, burst } from '../game/combat.js';
 import { closeOv, openOv } from '../ui/overlays.js';
 import { addContact } from './atmos.js';
-const { B, DEF, get, set } = Wd;
+const { B, DEF, get, set, isPlant } = Wd;
 
 // ---------- run-down dressing ----------
 function tagTex(o) { const w = 256, h = Math.round(256 * o.h / o.w); return pxTex(w, h, (g) => { g.clearRect(0, 0, w, h); g.fillStyle = o.col; g.strokeStyle = o.col; g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -97,13 +97,13 @@ function standUp() { if (!P.sit) return; P.pos.copy(P.sit.from); P.sit = null; }
 // footprints follow the world rules: tall pieces take 2 cells up, long pieces 2 cells along their model x
 function footprint(type, x, y, z, ry) { const cells = [[x, y, z]]; if (Wd.TALL.has(type)) cells.push([x, y + 1, z]); if (Wd.LONG.has(type)) cells.push(Math.abs(Math.sin(ry)) > .5 ? [x, y, z + 1] : [x + 1, y, z]); if (Wd.SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]); return cells; }
 function centerOf(f, cells) { const xs = cells.map(c => c[0]), zs = cells.map(c => c[2]); return [(Math.min(...xs) + Math.max(...xs) + 1) / 2, Math.min(...cells.map(c => c[1])), (Math.min(...zs) + Math.max(...zs) + 1) / 2]; }
-function cellsFree(cells) { for (const [x, y, z] of cells) { const v = get(x, y, z); if ((v && v !== B.plant) || !Wd.inb(x, y, z)) return false;
+function cellsFree(cells) { for (const [x, y, z] of cells) { const v = get(x, y, z); if ((v && !isPlant(v)) || !Wd.inb(x, y, z)) return false;
     if (x + 1 > P.pos.x - PW && x < P.pos.x + PW && z + 1 > P.pos.z - PW && z < P.pos.z + PW && y + 1 > P.pos.y && y < P.pos.y + PH) return false; }
   const [x, y, z] = cells[0]; const below = get(x, y - 1, z); return below !== 0 && DEF[below].solid; }
 function setFurnCells(f, cells) { f.cells = cells; cells.forEach(([x, y, z]) => { setBlock(x, y, z, B.furn); furnMap.set(x + ',' + y + ',' + z, f); }); [f.x, f.y, f.z] = centerOf(f, cells); }
 let carryCells = null;
-function updateCarry() { const f = P.carry; if (!f) return; aim(); const t = Wd.raycast(eyeV, dirV, 4.5, id => id !== 0 && id !== B.collide && id !== B.plant && id !== B.doorO);
-  carryCells = null; if (t) { let x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz; if (t.ny !== 1) { while (y > 1 && (get(x, y - 1, z) === 0 || get(x, y - 1, z) === B.plant)) y--; }
+function updateCarry() { const f = P.carry; if (!f) return; aim(); const t = Wd.raycast(eyeV, dirV, 4.5, id => id !== 0 && id !== B.collide && !isPlant(id) && id !== B.doorO);
+  carryCells = null; if (t) { let x = t.x + t.nx, y = t.y + t.ny, z = t.z + t.nz; if (t.ny !== 1) { while (y > 1 && (get(x, y - 1, z) === 0 || isPlant(get(x, y - 1, z)))) y--; }
     const cells = footprint(f.type, x, y, z, f.ry); const [cx, cy, cz] = centerOf(f, cells); f.g.position.set(cx, cy, cz); f.g.rotation.y = f.ry; if (cellsFree(cells)) carryCells = cells; }
   else { f.g.position.set(eyeV.x + dirV.x * 2.2, P.pos.y, eyeV.z + dirV.z * 2.2); f.g.rotation.y = f.ry; }
   f.g.visible = carryCells ? true : Math.floor(performance.now() / 250) % 2 === 0; }

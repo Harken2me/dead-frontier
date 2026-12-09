@@ -34,7 +34,7 @@ import * as BT from './build.js';
 import * as MK from './markers.js';
 import { GAME_PROPS, PROP_GROUPS, PROP_NAME, VEHICLES, VEH_PARTS, carCells } from './catalog.js';
 import { makeCar } from '../world/scenery.js';
-const { B, DEF } = Wd;
+const { B, DEF, isPlant } = Wd;
 const setRain = v => { state.rain = state.rainTgt = v; };
 
 export const STUDIO = Wd.BOOT;
@@ -327,7 +327,7 @@ function drawBuild(body) { const S = BT.SEL, bx = BT.selBox(), [nu, nr] = BT.und
 // attack places a door on the floor you aim at, facing the way you look (it opens away from you); place removes the door you aim at
 state.stDoor = { style: 'ward', st: 'closed', locked: false, double: false };
 const DOOR_STATES = [['closed', 'Closed'], ['open', 'Open'], ['locked', 'Locked'], ['boarded', 'Boarded'], ['hanging', 'Broken hinge']];
-function doorCellsFree(x, y, z) { const f = (a, b, c) => Wd.inb(a, b, c) && (Wd.get(a, b, c) === 0 || Wd.get(a, b, c) === B.plant); return f(x, y, z) && f(x, y + 1, z); }
+function doorCellsFree(x, y, z) { const f = (a, b, c) => Wd.inb(a, b, c) && (Wd.get(a, b, c) === 0 || isPlant(Wd.get(a, b, c))); return f(x, y, z) && f(x, y + 1, z); }
 function placeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h || h.ny !== 1) { toast('Aim at the floor where the door goes'); return; }
   const x = h.x, y = h.y + 1, z = h.z, D = state.stDoor, fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), axis = Math.abs(fx) > Math.abs(fz) ? 'x' : 'z', sIn = Math.sign(axis === 'x' ? fx : fz) || 1;
   const cells = [[x, z]]; if (D.double) cells.push(axis === 'x' ? [x, z + 1] : [x + 1, z]); if (!cells.every(([a, c]) => doorCellsFree(a, y, c))) { toast('The door needs an empty 1 × 2 m opening' + (D.double ? ' (2 × 2 for double doors)' : '')); return; }
@@ -408,7 +408,7 @@ function hospEntries(m) { const out = [], sec = (head, note, list, extra = {}) =
 // place a piece of furniture directly (templates, tests and scripted scenes): cells like world put(), min corner at (x, y, z)
 export function putFurn(type, x, y, z, ry = 0, o = {}) { const cells = [[x, y, z]]; if (Wd.TALL.has(type)) cells.push([x, y + 1, z]); const alongZ = Math.abs(Math.sin(ry)) > .5;
   if (Wd.LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (Wd.SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
-  if (cells.some(([a, b, c]) => Wd.get(a, b, c) !== 0 && Wd.get(a, b, c) !== B.plant)) return null;
+  if (cells.some(([a, b, c]) => Wd.get(a, b, c) !== 0 && !isPlant(Wd.get(a, b, c)))) return null;
   const xs = cells.map(c => c[0]), zs = cells.map(c => c[2]); const f = { type, cells, ry, x: (Math.min(...xs) + Math.max(...xs) + 1) / 2, y, z: (Math.min(...zs) + Math.max(...zs) + 1) / 2, name: Wd.FNAME[type][0], box: !!Wd.FNAME[type][1], cond: o.cond ?? 2, tilt: false, locked: !!o.locked, sd: o.sd ?? ((Math.random() * 1e6) | 0), idx: Wd.furniture.length };
   if (o.v !== undefined) f.v = o.v; cells.forEach(([a, b, c]) => { Wd.set(a, b, c, B.furn); furnMap.set(a + ',' + b + ',' + c, f); markDirty(a, c); }); Wd.furniture.push(f); Wd.idOf(f, 'furn'); furnVisual(f); return f; }
 if (STUDIO) window.__bt.putFurn = putFurn;
