@@ -115,6 +115,15 @@ const ix = (x, y, z) => (y * D + z) * W + x; // flat cell number: still what sav
 export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
 export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); return s ? s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] : 0; };
 export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
+// Phase A4: every lasting thing (door, furniture) has a permanent id. Generated things get one from what and where they were made,
+// which comes out the same on every load; things placed later keep the one they were given (templates and project saves carry it).
+// Saves, containers and multiplayer messages refer to these ids, never to positions in a list.
+export const byId = new Map();
+export function idOf(o, kind) { if (o.id && byId.get(o.id) === o) return o.id;
+  if (o.id && !byId.has(o.id)) { byId.set(o.id, o); return o.id; }
+  const base = kind + '_' + Math.floor(o.x) + '_' + Math.floor(o.y) + '_' + Math.floor(o.z); let id = base, n = 1; while (byId.has(id) && byId.get(id) !== o) id = base + '_' + (++n); o.id = id; byId.set(id, o); return id; }
+export function ensureIds() { byId.clear(); for (const d of doors) idOf(d, 'door'); for (const f of furniture) idOf(f, 'furn'); }
+export const findId = id => { const o = byId.get(id); if (o) return o; ensureIds(); return byId.get(id) || null; };
 export function clearBlocks() { sections.clear(); lastK = -1; lastS = null; }
 // saves: a copy of every section, and the changed cells between two sets of sections as [flat cell, block] pairs (same format as before A2)
 export function copyBlocks() { const m = new Map(); for (const [k, s] of sections) m.set(k, s.slice()); return m; }
@@ -287,7 +296,7 @@ function building(x0, z0, x1, z1, h, wall, o = {}) {
 }
 // door leaf in the 1 x 2 opening at (x, y..y+1, z). b: 0 = hinge on the low-z side, PI = hinge on the high-z side. sIn: interior direction along x.
 function addDoor(x, y, z, b, sIn, style, state, num = 0, axis = 'x') { const id = state === 'open' || state === 'hanging' ? B.doorO : state === 'fallen' ? 0 : B.doorC;
-  set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); return d; }
+  set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); idOf(d, 'door'); return d; }
 const deco = (type, x, y, z, ry = 0, o = {}) => decor.push({ type, x, y, z, ry, ...o });
 
 export const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
@@ -307,7 +316,7 @@ const rollCond = (x, z) => { const r = hash(x, z, 91); return r < .04 ? 0 : r < 
 function put(type, x, z, ry, o = {}) { const y = GY + 1, cells = [[x, y, z]]; if (TALL.has(type)) cells.push([x, y + 1, z]);
   const alongZ = Math.abs(Math.sin(ry)) > .5; if (LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
   if (cells.some(([a, b, c]) => get(a, b, c) !== 0 && get(a, b, c) !== B.plant)) return; cells.forEach(([a, b, c]) => set(a, b, c, B.furn));
-  const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); }
+  const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); idOf(furniture[furniture.length - 1], 'furn'); }
 // bed: 2 x 2 cells with the min corner (xmin, zmin), head toward ry (0 = +x, PI = -x, -PI/2 = +z, PI/2 = -z)
 function bedAt(xm, zm, ry) { const org = { 0: [xm, zm], [Math.PI]: [xm + 2, zm + 2], [-Math.PI / 2]: [xm + 2, zm], [Math.PI / 2]: [xm, zm + 2] }[ry];
   const cells = [[xm, zm], [xm + 1, zm], [xm, zm + 1], [xm + 1, zm + 1]]; cells.forEach(([a, c]) => set(a, GY + 1, c, B.bed)); deco('bed', org[0], GY + 1, org[1], ry, { cells }); }
@@ -385,12 +394,12 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
 export function generateFlat(top = 'grass') {
-  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear();
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
-  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear();
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;

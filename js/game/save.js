@@ -80,7 +80,8 @@ function applySave(s) { const pairs = (arr, f) => { for (let i = 0; i < arr.leng
   const p = s.p; if (s.gv === GEN_V) P.pos.set(p.x, p.y, p.z); P.yaw = p.yaw; P.pitch = p.pitch; for (const k of ['hp', 'food', 'water', 'sleep', 'xp', 'lv']) P[k] = p[k]; P.am = p.am || { ammo: p.ammo || 0 }; P.mags = p.mags || { pistol: p.mag ?? 12 };
   for (let i = 0; i < slots.length; i++) { const k = fixK(s.slots[i * 2]), n = s.slots[i * 2 + 1]; slots[i] = k === '' || !n ? null : { k, n }; } state.sel = s.sel || 0;
   state.clock = s.clock; state.day = s.day; Object.assign(stats, s.stats); s.qd.forEach((v, i) => { questDone[i] = v; }); if (stats.noteRead && noteMesh) scene.remove(noteMesh);
-  CONT.clear(); (s.cont || []).forEach(j => { const [k, items] = JSON.parse(j); CONT.set(k, { items: items.map(([k2, n]) => ({ k: fixK(k2), n })) }); }); unlocked.clear(); (s.unl || []).forEach(i => unlocked.add(i));
+  CONT.clear(); (s.cont || []).forEach(j => { let [k, items] = JSON.parse(j); const fm = /^f(\d+)$/.exec(k); if (fm) { const f = Wd.furniture[+fm[1]]; if (!f) return; k = 'f:' + Wd.idOf(f, 'furn'); } // saves from before A4 keyed furniture by list position
+    CONT.set(k, { items: items.map(([k2, n]) => ({ k: fixK(k2), n })) }); }); unlocked.clear(); (s.unl || []).forEach(i => unlocked.add(i));
   if ((s.v || 1) < 2 && !countOf('flashlight')) give('flashlight', 1, true); if (s.light && countOf('flashlight')) toggleLight(); drawHotbar(); drawQuest(); addXP(0); drawBars(); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 function frame() { const dt = Math.min(clk.getDelta(), .05); update(dt); composer.render(); }

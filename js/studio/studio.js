@@ -167,7 +167,7 @@ function pickItem(k, n) { let i = state.sel; if (slots[i] && slots[i].k !== k) {
 const LOCKED_NEW = new Set(['drugcab']); // pieces that arrive locked (crowbar to open in play; the inspector can unlock them)
 function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carrying first'); return; }
   const f = { type: t, cells: [], ry: 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, name: Wd.FNAME[t][0], box: !!Wd.FNAME[t][1], cond: 1, tilt: false, locked: LOCKED_NEW.has(t), idx: Wd.furniture.length };
-  Wd.furniture.push(f); furnVisual(f); P.carry = f; closeOv('stOv'); toast(isTouch ? 'USE to set it down · ↻ to turn it' : 'E to set it down · R to turn it'); }
+  Wd.furniture.push(f); Wd.idOf(f, 'furn'); furnVisual(f); P.carry = f; closeOv('stOv'); toast(isTouch ? 'USE to set it down · ↻ to turn it' : 'E to set it down · R to turn it'); }
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
@@ -410,7 +410,7 @@ export function putFurn(type, x, y, z, ry = 0, o = {}) { const cells = [[x, y, z
   if (Wd.LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (Wd.SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
   if (cells.some(([a, b, c]) => Wd.get(a, b, c) !== 0 && Wd.get(a, b, c) !== B.plant)) return null;
   const xs = cells.map(c => c[0]), zs = cells.map(c => c[2]); const f = { type, cells, ry, x: (Math.min(...xs) + Math.max(...xs) + 1) / 2, y, z: (Math.min(...zs) + Math.max(...zs) + 1) / 2, name: Wd.FNAME[type][0], box: !!Wd.FNAME[type][1], cond: o.cond ?? 2, tilt: false, locked: !!o.locked, sd: o.sd ?? ((Math.random() * 1e6) | 0), idx: Wd.furniture.length };
-  if (o.v !== undefined) f.v = o.v; cells.forEach(([a, b, c]) => { Wd.set(a, b, c, B.furn); furnMap.set(a + ',' + b + ',' + c, f); markDirty(a, c); }); Wd.furniture.push(f); furnVisual(f); return f; }
+  if (o.v !== undefined) f.v = o.v; cells.forEach(([a, b, c]) => { Wd.set(a, b, c, B.furn); furnMap.set(a + ',' + b + ',' + c, f); markDirty(a, c); }); Wd.furniture.push(f); Wd.idOf(f, 'furn'); furnVisual(f); return f; }
 if (STUDIO) window.__bt.putFurn = putFurn;
 
 // ---------- prop placer (DEV5): hospital fittings and props on floors, furniture tops and walls ----------
