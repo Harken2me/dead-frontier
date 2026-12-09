@@ -104,7 +104,7 @@ function handle(peer, by, o) {
   }
   if (N.role === 'guest') {
     if (o.t === 'deny' && o.why === 'switch' && GENERATORS[o.gen]) { const code = N.code; setJoinMsg('Loading the host\'s map…'); try { N.t.close(); } catch (_) {} N.t = null; N.role = null; // A8: rebuild with the host's map, then ask again
-      sessionStorage.setItem('df_boot_gen', o.gen); sessionStorage.setItem('df_after', 'join:' + code); setTimeout(() => location.reload(), 300); return; }
+      try { sessionStorage.setItem('df_boot_gen', o.gen); sessionStorage.setItem('df_after', 'join:' + code); } catch (_) {} setTimeout(() => location.reload(), 300); return; }
     if (o.t === 'deny') { leave(o.why || 'The host said no.'); return; }
     if (o.t === 'welcome') { onWelcome(peer, o); return; }
     if (peer !== N.hostPeer && !(pl && pl.ok)) return;
