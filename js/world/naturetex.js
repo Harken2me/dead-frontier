@@ -215,6 +215,14 @@ const bush = (put, cols, o = {}) => { for (let c = 0; c < 6; c++) { let x = 32 +
     const depth = (cy - py) / ry * .5 + .5 - d * .2, c = ramp(cols, Math.max(0, Math.min(1, depth + (r() - .5) * .3))), sz = 1.4 + r() * 1.8, ang = r() * 3.14;
     for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const u = xx * Math.cos(ang) + yy * Math.sin(ang), v = -xx * Math.sin(ang) + yy * Math.cos(ang); if ((u / sz) ** 2 + (v / (sz * .6)) ** 2 > 1) continue; put(px + xx, py + yy, shade(c, yy < 0 ? 1.08 : .9)); }
     if (o.berry && r() < o.berry) { const bc = r() < .6 ? [36, 16, 30] : [120, 24, 30]; put(px, py, bc); put(px + 1, py, bc); put(px, py + 1, shade(bc, .8)); } } };
+// Phase B3: leaf tufts that soften crown edges (no stems, round, lit from above) and hanging willow strands
+N.tuft = (cols, o = {}) => sprite(put => { const cx = 32, cy = o.cy || 34, rx = o.rx || 29, ry = o.ry || 27;
+  for (let n = 0; n < (o.n || 360); n++) { const a = r() * 6.28, d = Math.pow(r(), .7), px = cx + Math.cos(a) * rx * d * (.8 + vn1(a) * .4), py = cy + Math.sin(a) * ry * d; if (py > 62 || py < 2) continue;
+    const depth = (cy - py) / ry * .5 + .5 - d * .15, fall = o.fall && r() < o.fall, c = fall ? (r() < .5 ? [160, 84, 36] : [178, 116, 44]) : ramp(cols, Math.max(0, Math.min(1, depth + (r() - .5) * .3))), sz = (o.sz || 1.5) + r() * 1.6, ang = r() * 3.14;
+    for (let yy = -3; yy <= 3; yy++) for (let xx = -3; xx <= 3; xx++) { const u = xx * Math.cos(ang) + yy * Math.sin(ang), v = -xx * Math.sin(ang) + yy * Math.cos(ang); if ((u / sz) ** 2 + (v / (sz * (o.thin || .6))) ** 2 > 1) continue; put(px + xx, py + yy, shade(c, yy < 0 ? 1.08 : .9)); } }
+  if (o.twigs) for (let t = 0; t < o.twigs; t++) { let x = 32 + (r() - .5) * 30, y = 40 + r() * 14, a = r() * 6.28; for (let q = 0; q < 8; q++) { x += Math.cos(a); y += Math.sin(a); put(x, y, [70, 56, 42]); } } });
+const vn1 = a => .5 + .5 * Math.sin(a * 3 + 1.3) * Math.cos(a * 5 + .4);
+N.strands = cols => sprite(put => { for (let s = 0; s < 12; s++) { let x = 3 + s * 5 + (r() - .5) * 4; const len = 40 + r() * 23; for (let y = 0; y < len; y++) { x += (r() - .5) * .5; if (r() < .92) { const c = ramp(cols, r()); put(x, y, c); if (r() < .5) put(x + (r() < .5 ? -1 : 1), y, shade(c, .85)); } } } });
 N.shrub = () => sprite(put => bush(put, [[30, 46, 20], [46, 66, 26], [64, 84, 32], [84, 100, 40]]));
 N.berryBush = () => sprite(put => { bush(put, [[30, 44, 22], [44, 62, 28], [60, 78, 32]], { berry: .14, n: 220 }); for (let c = 0; c < 5; c++) { let x = 32 + (r() - .5) * 40, y = 63, a = -Math.PI / 2 + (r() - .5) * 2; for (let t = 0; t < 30; t++) { x += Math.cos(a); y += Math.sin(a) * .8; a += .04 * Math.sign(x - 32); put(x, y, [86, 46, 40]); } } }); // arching canes
 N.dryShrub = () => sprite(put => bush(put, [[88, 70, 42], [116, 94, 54], [140, 118, 70], [92, 100, 50]], { n: 170 }));
@@ -263,9 +271,22 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   add('pineBark', N.plates([138, 84, 58], { n: 56, gap: .6, sy: .6 })); add('pineTop', N.logTop([110, 64, 44], [196, 156, 104], { ring: .8, heart: [170, 120, 70] }));
   add('willowBark', N.bark([96, 88, 74], { cx: 12, cy: 6, groove: .4, deep: .9, warp: 14 })); add('hickoryBark', N.bark([118, 112, 104], { cx: 9, cy: 2, groove: .28, warp: 4, shag: true, lich: true }));
   add('deadBark', N.deadLog()); add('deadTop', N.logTop([118, 110, 100], [150, 140, 124], { grey: true })); add('charred', N.charred());
-  const OAK = [[34, 52, 22], [48, 66, 28], [62, 80, 32], [78, 92, 38]], MAPLE = [[38, 60, 24], [54, 76, 30], [70, 90, 34], [86, 100, 40]], BIRCH = [[70, 90, 36], [90, 108, 44], [112, 124, 52]], HICK = [[56, 76, 28], [76, 96, 36], [98, 114, 46]];
+  // greens pulled toward Lucas's palette (deep #35462C, natural #526940, light #78865A): muted, not neon
+  const OAK = [[38, 52, 30], [53, 70, 44], [68, 88, 52], [86, 102, 64]], MAPLE = [[44, 60, 32], [60, 80, 46], [78, 98, 56], [96, 112, 68]], BIRCH = [[70, 90, 52], [92, 110, 66], [120, 134, 90]], HICK = [[58, 76, 38], [78, 96, 52], [100, 114, 68]];
+  const AUT = [[96, 44, 26], [142, 64, 30], [176, 100, 38], [190, 136, 52]];
   // dense versions for crowns, thin versions for crown edges and young or dying trees
   add('oakLeaves', N.leaves(OAK, .2)); add('oakThin', N.leaves(OAK, .5, { n: 600 })); add('mapleLeaves', N.leaves(MAPLE, .2, { fall: .8, leaf: [1.8, 1.8, 1.2, 1] })); add('mapleThin', N.leaves(MAPLE, .5, { n: 600, fall: .78, leaf: [1.8, 1.8, 1.2, 1] }));
+  /* master oak bark: chunky vertical plates split by deep dark furrows and short cross cracks, for 12.5 cm voxels */
+  add('oakBarkM', (() => { const { e, id } = cells(30, 1, .2), w = vnoise(6), fl = vnoise2(12, 3), lich = vnoise(8);
+    return img((x, y, i) => { const k = e[i]; if (k < 1.3) return jit(shade([72, 58, 46], .66 + w[i] * .2), 5); let c = shade([128, 108, 86], .72 + id[i] * .36 + (fl[i] - .5) * .26);
+      if (k < 2.4) c = shade(c, .78); else if (k > 5) c = shade(c, 1.08); if (fl[i] > .68) c = mix(c, [150, 140, 122], .35); if (lich[i] > .78) c = mix(c, [118, 128, 92], .45); else if (lich[i] < .18) c = mix(c, [64, 82, 40], .4); return jit(c, 8); }); })());
+  add('oakLeafVox', N.leaves(OAK, -1, { n: 1500, leaf: [1.2, 1.3, .8, .7] })); // master trees: dense leaf clusters for 12.5 cm leaf voxels (no see-through holes)
+  /* master trees: dense leaf-voxel textures per species */
+  add('mapleLeafVox', N.leaves(MAPLE, -1, { n: 1500, leaf: [1.6, 1.6, 1.1, .9] })); add('mapleAutumnVox', N.leaves(AUT, -1, { n: 1500, leaf: [1.6, 1.6, 1.1, .9] }));
+  add('birchLeafVox', N.leaves(BIRCH, -1, { n: 1400, leaf: [1.1, 1.1, .8, .6] })); add('hickoryLeafVox', N.leaves(HICK, -1, { n: 1400, leaf: [2, 1.5, .8, .5] }));
+  add('willowLeafVox', N.leaves([[66, 86, 46], [80, 100, 54], [94, 112, 62]], -1, { n: 1600, leaf: [2.4, 1.8, .5, .4] })); add('pineNeedleVox', N.leaves([[30, 52, 34], [40, 66, 42], [54, 82, 50]], -1, { n: 1700, leaf: [2.2, 1, .4, .3] }));
+  add('mapleGreen', N.leaves(MAPLE, .2, { leaf: [1.8, 1.8, 1.2, 1] })); add('mapleGreenThin', N.leaves(MAPLE, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1] }));
+  add('mapleAutumn', N.leaves(AUT, .22, { leaf: [1.8, 1.8, 1.2, 1], fall: .62 })); add('mapleAutumnThin', N.leaves(AUT, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1], fall: .6 }));
   add('birchLeaves', N.leaves(BIRCH, .3, { leaf: [1.2, 1.2, .9, .6] })); add('birchThin', N.leaves(BIRCH, .54, { n: 600, leaf: [1.2, 1.2, .9, .6] })); add('pineLeaves', N.needleLeaves());
   add('willowLeaves', N.leaves([[74, 96, 50], [92, 112, 60], [108, 126, 70]], .34, { leaf: [2.4, 2, .5, .4] })); add('hickoryLeaves', N.leaves(HICK, .24, { leaf: [2.2, 1.6, .8, .5] })); add('hickoryThin', N.leaves(HICK, .52, { n: 600, leaf: [2.2, 1.6, .8, .5] }));
   add('deadLeaves', N.leaves([[90, 70, 44], [110, 84, 50], [128, 100, 60]], .46, { n: 650 }));
@@ -273,5 +294,8 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   pv('pTallGrass', 4, N.tallGrass); pv('pSeedGrass', 3, N.seedGrass); pv('pDryGrass', 3, N.dryGrass); pv('pFern', 3, N.fern); pv('pReeds', 3, N.reeds); pv('pDeadWheat', 3, N.deadWheat); pv('pDeadCorn', 3, N.deadCorn);
   pv('pWeeds', 4, N.weeds); pv('pThorns', 3, N.thorns); pv('pFlowers', 4, N.flowers); pv('pMushrooms', 4, N.mushrooms); pv('pSapling', 3, N.sapling); pv('pDeadBush', 3, N.deadBush);
   pv('pShrub', 3, N.shrub); pv('pBerryBush', 2, N.berryBush); pv('pDryShrub', 2, N.dryShrub); pv('pUnder', 3, N.under); pv('pCropWeeds', 3, N.cropWeeds);
+  pv('pTuftOak', 2, () => N.tuft(OAK)); pv('pTuftMaple', 2, () => N.tuft(MAPLE, { fall: .12 })); pv('pTuftHickory', 2, () => N.tuft(HICK, { sz: 2, thin: .45 })); pv('pTuftBirch', 2, () => N.tuft(BIRCH, { n: 280, sz: 1.2 }));
+  pv('pTuftPine', 2, () => N.tuft([[16, 34, 24], [24, 46, 30], [34, 58, 36]], { n: 420, sz: 2.2, thin: .3, ry: 18, cy: 44 })); pv('pTuftDead', 2, () => N.tuft([[90, 70, 44], [110, 84, 50], [128, 100, 60]], { n: 120, twigs: 6 }));
+  pv('pStrand', 2, () => N.strands([[74, 96, 50], [92, 112, 60], [108, 126, 70]]));
   for (let i = 1; i <= 3; i++) add('ivy' + i, N.ivy('dense')); for (const k of ['sparse', 'patch', 'climb', 'base', 'top', 'hang', 'spread', 'dead']) for (let i = 1; i <= 2; i++) add('ivy_' + k + i, N.ivy(k));
 }

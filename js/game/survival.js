@@ -47,16 +47,27 @@ function sunState() { const h = state.clock / 60; const f = (h - 5.5) / 14.25; c
   const e = el * Math.PI / 180; return { el, dir: new THREE.Vector3(Math.cos(e) * Math.sin(az), Math.sin(e), -Math.cos(e) * Math.cos(az)).normalize() }; }
 const C = (r, g, b) => new THREE.Color(r, g, b);
 const PAL = { day: [C(.2, .34, .62), C(.5, .62, .8), C(.78, .78, .76)], gold: [C(.13, .13, .26), C(.62, .32, .30), C(.95, .48, .24)], dusk: [C(.04, .05, .12), C(.2, .12, .2), C(.36, .18, .14)], night: [C(.008, .01, .025), C(.015, .022, .045), C(.035, .045, .075)] };
+// weather of the day (B3.1): clear, morning mist (thickest low in the valleys, gone by mid-morning), haze, overcast, heavy fog.
+// density = exp2 haze; the view-edge fade lives in render.js. state.weatherLock pins one (tests, later a weather menu).
+export const WEATHER = { clear: { d: .0022, mist: .5 }, mist: { d: .0035, mist: 1.6 }, haze: { d: .0075, mist: .3, warm: .5 }, overcast: { d: .006, mist: .6, grey: .7 }, fog: { d: .03, mist: 1, grey: .5 } };
+const WEATHER_ODDS = [['clear', .34], ['mist', .24], ['haze', .14], ['overcast', .18], ['fog', .1]];
+function weatherOf(day) { if (state.weatherLock) return state.weatherLock; let u = ((Math.sin(day * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1; for (const [k, p] of WEATHER_ODDS) { if ((u -= p) < 0) return k; } return 'clear'; }
+const GREY = new THREE.Color(.56, .58, .62);
 const mixPal = (a, b, t) => a.map((c, i) => c.clone().lerp(b[i], t));
 function applyTime() { const { el, dir } = sunState(); let p;
   if (el > 12) p = mixPal(PAL.gold, PAL.day, sm(12, 30, el)); else if (el > 0) p = PAL.gold.map(c => c.clone()); else if (el > -7) p = mixPal(PAL.gold, PAL.dusk, sm(0, -7, el)); else p = mixPal(PAL.dusk, PAL.night, sm(-7, -14, el));
   const night = sm(-3, -12, el); skyU.uZen.value.copy(p[0]); skyU.uMid.value.copy(p[1]); skyU.uHor.value.copy(p[2]); skyU.uNight.value = night; skyU.uSunVis.value = sm(-3, 1, el);
-  skyU.uSun.value.copy(dir); scene.fog.color.copy(p[2]).multiplyScalar(.82); scene.fog.density = lerp(.016, .028, night);
+  skyU.uSun.value.copy(dir); scene.fog.color.copy(p[2]).multiplyScalar(.82);
+  const wk = state.weather = weatherOf(state.day), WX = WEATHER[wk], hr = state.clock / 60, morning = sm(4.5, 6, hr) * (1 - sm(8.5, 10.5, hr)), ey = Wd.spawns.edgeY ?? Wd.GY;
+  const valley = clamp(1 - (P.pos.y - ey - 2) / 14, 0, 1); // low ground holds the mist longest
+  scene.fog.density = WX.d + morning * WX.mist * (.006 + valley * .012) + night * .006;
+  if (WX.grey) { const g = WX.grey * (1 - night * .6); for (const k of ['uZen', 'uMid', 'uHor']) skyU[k].value.lerp(GREY.clone().multiplyScalar(lerp(1, .25, night)), g); scene.fog.color.lerp(GREY.clone().multiplyScalar(lerp(.8, .2, night)), g); skyU.uSunVis.value *= 1 - WX.grey * .85; }
+  if (WX.warm) scene.fog.color.lerp(C(.86, .78, .66).multiplyScalar(lerp(1, .2, night)), WX.warm * (1 - night));
   const sunUp = sm(-1, 4, el); SHAFT_U.uDay.value = sm(-1, 6, el) * (1 - (state.rain || 0) * .85) * lerp(1.25, 1, sm(8, 30, el)); SHAFT_U.uTime.value = performance.now() / 1000; const moonDir = dir.clone().negate(); moonDir.y = Math.abs(moonDir.y) + .5; moonDir.normalize();
   const L = sunUp > .01 ? dir : moonDir; sun.userData.dir = L.clone().multiplyScalar(80);
-  sun.intensity = sunUp * lerp(3.1, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35; sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
-  hemi.intensity = lerp(1, .14, night) + sm(0, 25, el) * .32 + sunUp * .22; // brighter fill on the shade side, already from early morning hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7);
-  U.uAmb.value = hemi.intensity; vmHemi.intensity = lerp(1.2, .25, night); vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * .45;
+  sun.intensity = (sunUp * lerp(3.1, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35) * (1 - (WX.grey || 0) * .65) * (1 - (WX.warm || 0) * .15); sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
+  hemi.intensity = lerp(1, .14, night) + sm(0, 25, el) * .32 + sunUp * .22; hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7); // brighter fill on the shade side, already from early morning
+  U.uAmb.value = hemi.intensity; U.uLeaf.value = (sunUp * .3 + (1 - night) * .05) * (1 - (state.rain || 0) * .4); vmHemi.intensity = lerp(1.2, .25, night); vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * .45; // uLeaf: light through leaves
   for (const s of signMeshes) if (s.material.emissiveIntensity > 0) s.material.emissiveIntensity = 1.2 + Math.sin(performance.now() / 90) * (rnd() < .02 ? 1.2 : .15);
   const hh = Math.floor(state.clock / 60) % 24, mm = Math.floor(state.clock % 60); $('time').textContent = `${(hh % 12) || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;
   $('day').textContent = `Day ${state.day}`; $('temp').textContent = `${Math.round(lerp(74, 56, night))}°F`; $('sunic').style.opacity = el > 0 ? 1 : .35; return night; }

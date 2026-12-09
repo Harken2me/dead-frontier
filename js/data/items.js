@@ -21,7 +21,7 @@ const ITEMS = {
   hide: { label: 'Deer hide', weight: 1.4, mat: true }, pelt: { label: 'Fur pelt', weight: .5, mat: true }, antler: { label: 'Deer antler', weight: .6, mat: true },
   collar: { label: 'Leather dog collar', weight: .15, dog: true }, harness: { label: 'Tactical dog harness', weight: 1.2, dog: true }, dogbags: { label: 'Dog saddlebags', weight: .9, dog: true },
   saw: { label: 'Hand saw', weight: .7, tool: true }, hammer: { label: 'Claw hammer', weight: .7, tool: true }, wrench: { label: 'Pipe wrench', weight: 1.1, tool: true }, lighter: { label: 'Lighter', weight: .05, tool: true }, flashlight: { label: 'Flashlight', weight: .4, tool: true }, radio: { label: 'Emergency radio', weight: .7, tool: true }, sewkit: { label: 'Sewing kit', weight: .15, tool: true },
-  cloth: { label: 'Cloth rags', weight: .1, mat: true }, paint: { label: 'Paint can', weight: .9, mat: true }, scrap: { label: 'Scrap metal', weight: .4, mat: true },
+  cloth: { label: 'Cloth rags', weight: .1, mat: true }, paint: { label: 'Paint can', weight: .9, mat: true }, scrap: { label: 'Scrap metal', weight: .4, mat: true }, sticks: { label: 'Sticks', weight: .3, mat: true },
 };
 // ---- weapons (Lucas's weapon sheet). Guns: ammo item, magazine, damage body/head, seconds per shot, spread (rad), pellets, range, noise radius, aim fov, limb sharpness
 const GUNS = {

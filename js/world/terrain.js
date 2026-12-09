@@ -4,6 +4,8 @@
 // Water itself comes in B4: the channel is carved and the water level (WL) is known, so B4 only has to fill it.
 import * as Wd from '../world.js';
 import { rng } from './manifest.js';
+import { growTree } from './trees.js';
+import { treeSolidCells } from './treemodel.js';
 const { B } = Wd;
 // integer hash (Math.imul keeps every bit; the float multiply in world.js loses low bits and makes boxy noise at large seeds)
 const hash = (x, z, s = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
@@ -35,11 +37,13 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
   // a limestone ridge in one corner region, gentle rolling hills elsewhere
   const rx = W * (.2 + hash(5, 6, S) * .2), rz = D * (.12 + hash(7, 8, S) * .1);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x;
-    let h = WL + 9 + fbm(x / 170, z / 170, S) * 16 + ridge(x / 95, z / 95, S + 3) * 8 + (fbm(x / 28, z / 28, S + 5, 2) - .5) * 3;
+    let h = WL + 9 + fbm(x / 170, z / 170, S) * 16 + ridge(x / 95, z / 95, S + 3) * 8 + (fbm(x / 28, z / 28, S + 5, 2) - .5) * 1.4; // small bumps kept low: coherent slopes, not a field of 1 m steps
     const rd = Math.hypot((x - rx) / 120, (z - rz) / 80); h += Math.max(0, 1 - rd) * 18 * (.7 + ridge(x / 40, z / 40, S + 11) * .5); // the ridge
     const d = rivD[i], valley = smooth(10, 75, d), plain = WL + 2 + fbm(x / 40, z / 40, S + 13, 2) * 2.5; h = plain + (h - plain) * valley; // flood plain and valley sides
     if (d < 9) h = WL - 3 + Math.pow(d / 9, 1.6) * 5.5; // the channel: 3 m deep in the middle, banks rising out of it
     hgt[i] = h; }
+  // B3.2: one soft blur away from the channel, so neighbouring columns rarely differ by a whole metre
+  { const t = hgt.slice(); for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x; if (rivD[i] < 11) continue; let a = 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) a += t[i + dz * W + dx]; hgt[i] = a / 25; } }
   // wetlands: soggy hollows on the flood plain, pressed down close to the water table
   const wet = new Float32Array(N); for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, d = rivD[i]; if (d < 12 || d > 85) continue;
     const t = smooth(.49, .58, fbm(x / 45, z / 45, S + 29, 3)) * smooth(85, 50, d) * smooth(12, 18, d) * smooth(WL + 15, WL + 7, hgt[i]); if (t <= 0) continue; wet[i] = t; const lo = WL + 1.2 + fbm(x / 9, z / 9, S + 27, 2) * 1.2; hgt[i] = hgt[i] + (lo - hgt[i]) * t; }
@@ -77,24 +81,11 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
 export function biomeShares(P) { const c = new Array(BIOME_NAMES.length).fill(0); for (const b of P.biome) c[b]++; const o = {}; BIOME_NAMES.forEach((n, i) => o[n] = +(c[i] / P.biome.length * 100).toFixed(1)); return o; }
 
 // ---- trees (simple species shapes; B3 replaces these with the modular trees) ----
-function treeAt(T, x, y, z, sp, r) { const put = (a, b, c, id, over = false) => { const v = Wd.get(a, b, c); if (v === 0 || (over && Wd.isPlant(v))) Wd.set(a, b, c, id); };
-  const LOG = { oak: B.oakLog, maple: B.mapleLog, hickory: B.hickoryLog, birch: B.birchLog, pine: B.pineLog, willow: B.willowLog, dead: B.deadLog }[sp];
-  const LV = { oak: [B.oakLeaves, B.oakThin], maple: [B.mapleLeaves, B.mapleThin], hickory: [B.hickoryLeaves, B.hickoryThin], birch: [B.birchLeaves, B.birchThin], willow: [B.willowLeaves, B.willowLeaves] }[sp];
-  const h = sp === 'pine' ? 9 + Math.floor(r() * 7) : sp === 'birch' ? 7 + Math.floor(r() * 4) : sp === 'dead' ? 5 + Math.floor(r() * 5) : 6 + Math.floor(r() * 5);
-  for (let j = 1; j <= h; j++) put(x, y + j, z, LOG, true);
-  if (sp === 'pine') { for (let j = 3; j <= h + 1; j++) { const rad = Math.max(0, (h + 1 - j) * .38 + (j % 2 ? .6 : 0)); for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) if (Math.hypot(dx, dz) <= rad && r() < .88) put(x + dx, y + j, z + dz, B.pineLeaves); } put(x, y + h + 2, z, B.pineLeaves); return; }
-  if (sp === 'dead') { for (let b = 0; b < 3; b++) { const a = r() * 6.28, by = y + h - 1 - b * 2; for (let t = 1; t <= 2; t++) put(x + Math.round(Math.cos(a) * t), by + t, z + Math.round(Math.sin(a) * t), B.deadLog); } return; }
-  // deciduous: two to four leaf clusters around branch ends, dense inside, thin on the outside
-  const n = sp === 'birch' ? 2 : 3 + Math.floor(r() * 2), R0 = sp === 'birch' ? 1.8 : sp === 'willow' ? 2.8 : 2.4 + r() * .8;
-  for (let c = 0; c < n; c++) { const a = c / n * 6.28 + r(), off = c === 0 ? 0 : 1.6 + r(), cx = x + Math.round(Math.cos(a) * off), cz = z + Math.round(Math.sin(a) * off), cy = y + h - (c === 0 ? 0 : 1 + Math.floor(r() * 2)), rad = R0 * (c === 0 ? 1 : .8);
-    if (c) for (let t = 1; t <= off; t++) put(x + Math.round(Math.cos(a) * t), cy - 1, z + Math.round(Math.sin(a) * t), LOG);
-    for (let dx = -4; dx <= 4; dx++) for (let dy = -3; dy <= 3; dy++) for (let dz = -4; dz <= 4; dz++) { const d = Math.hypot(dx, dy * 1.4, dz) + (r() - .5) * .9; if (d > rad) continue; const shell = d > rad - 1; if (shell && r() < .25) continue; put(cx + dx, cy + dy, cz + dz, LV[shell ? 1 : 0]); } }
-  if (sp === 'willow') for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = R0 - .3, hx = x + Math.round(Math.cos(a) * d), hz = z + Math.round(Math.sin(a) * d); for (let j = 0; j < 2 + Math.floor(r() * 3); j++) put(hx, y + h - 2 - j, hz, B.willowLeaves); } // hanging curtains
-}
 
+export const debug = {}; // last generated map's stand and fire lookups, for tests
 export function generateFoothills(m) {
   Wd.generateFlat('grass'); Wd.clearBlocks(); // resets every world list, then an empty block store
-  const P = planFoothills(m.seed >>> 0), { W, D, hgt, biome, rivD } = P, r = rng(m.seed >>> 0, 77), set = Wd.set, H = FOOT.H;
+  const P = planFoothills(m.seed >>> 0), { W, D, hgt, biome, rivD, roadD } = P, r = rng(m.seed >>> 0, 77), set = Wd.set, H = FOOT.H;
   const nz = (x, z, s) => hash(x, z, P.seed + s);
   // 1 columns: bedrock, stone, soil, a surface that fits the biome; limestone shows on steep ground and in the hills
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, h = Math.max(2, Math.min(H - 10, Math.round(hgt[i]))), b = biome[i], sl = P.slope(x, z), lime = b === BIOME.hills || sl > 1.6;
@@ -118,25 +109,61 @@ export function generateFoothills(m) {
       set(x, y, z, Math.abs(x - xc) <= 3 ? B.asphalt : B.concrete); if (Math.abs(x - xc) === 4) set(x, y + 1, z, B.concrete); if (z % 8 === 0 && Math.abs(x - xc) < 4) for (let yy = Math.round(hgt[i]); yy < y; yy++) set(x, yy, z, B.concrete); } }
   // 3 farms: furrows run east-west. The big farm is corn, wheat and a fallow strip going back to grass; the small one is corn.
   // Weeds reclaim the edges and gaps where the last harvest never came. Around each field a strip of scrub (abandoned margins).
+  const surf = (x, z) => Math.round(hgt[z * W + x]);
   for (const F of P.farms) { const w3 = (F.x1 - F.x0) / 3; for (let z = F.z0; z <= F.z1; z++) for (let x = F.x0; x <= F.x1; x++) { const h = Math.round(hgt[z * W + x]), edge = Math.min(x - F.x0, F.x1 - x, z - F.z0, F.z1 - z), v = nz(x, z, 3);
     const part = F.big ? (x < F.x0 + w3 ? 0 : x < F.x0 + 2 * w3 ? 1 : 2) : 0; // 0 corn, 1 wheat, 2 fallow
-    if (edge < 2) { set(x, h, z, B.patchy); if (v < .6) set(x, h + 1, z, v < .3 ? B.weeds : B.tallGrass); continue; }
+    if (edge < 3) { set(x, h, z, edge < 1 ? B.meadow : B.patchy); if (v < .75) set(x, h + 1, z, v < .25 ? B.weeds : v < .3 ? B.wildflowers : B.tallGrass); continue; } // grassy headland round the field
+    const track = !F.big ? false : Math.abs(x - (F.x0 + Math.round(w3 * 1.5))) <= 2 && Math.abs(x - (F.x0 + Math.round(w3 * 1.5))) !== 0; // tractor tyre ruts across the field
+    if (track) { set(x, h, z, nz(x, z, 7) < .5 ? B.mud : B.dryDirt); if (nz(x, z, 8) < .12) set(x, h + 1, z, B.dryGrass); continue; }
     if (part === 2) { set(x, h, z, v < .7 ? B.meadow : B.patchy); const u = nz(x, z, 6); if (u < .45) set(x, h + 1, z, B.tallGrass); else if (u < .6) set(x, h + 1, z, B.cropWeeds); else if (u < .68) set(x, h + 1, z, B.weeds); else if (u < .7) set(x, h + 1, z, B.thorns); else if (u < .705) set(x, h + 1, z, B.sapling); continue; }
+    const harvested = part === 0 && z > F.z1 - (F.z1 - F.z0) * .22; // the last harvest stopped partway: stubble rows
+    if (harvested) { if (v < .18) set(x, h + 1, z, v < .08 ? B.dryGrass : B.cropWeeds); continue; }
     if (z % 2 && part === 0) { if (v < .25) set(x, h + 1, z, B.cropWeeds); continue; }
-    const gap = fbm(x / 7, z / 7, P.seed + 41, 2) > .64; if (gap) { if (v < .5) set(x, h + 1, z, v < .25 ? B.weeds : B.cropWeeds); continue; }
-    set(x, h + 1, z, part === 1 ? (v < .82 ? B.deadWheat : B.cropWeeds) : v < .72 ? B.deadCorn : v < .9 ? B.cropWeeds : B.weeds); } }
+    const weedy = fbm(x / 9, z / 9, P.seed + 43, 2) > .63; if (weedy) { if (v < .85) set(x, h + 1, z, v < .3 ? B.weeds : v < .5 ? B.tallGrass : v < .58 ? B.thorns : B.cropWeeds); continue; } // weed-choked patches
+    const gap = fbm(x / 7, z / 7, P.seed + 41, 2) > .64; if (gap) { if (v < .5) set(x, h + 1, z, v < .25 ? B.weeds : B.cropWeeds); continue; } // rows that never came up
+    set(x, h + 1, z, part === 1 ? (v < .78 ? B.deadWheat : v < .86 ? B.dryGrass : B.cropWeeds) : v < .66 ? B.deadCorn : v < .74 ? B.dryGrass : v < .9 ? B.cropWeeds : B.weeds); } // dry grass = flattened, broken stalks
+    // a drainage ditch along the low side and an old post-and-rail fence along the other, half of it down
+    for (let x = F.x0 - 2; x <= F.x1 + 2; x++) { const z = F.z1 + 4; if (z >= D - 1) break; const h = surf(x, z); if (Wd.get(x, h + 1, z)) Wd.set(x, h + 1, z, 0); set(x, h, z, nz(x, z, 9) < .5 ? B.mud : B.riverMud); set(x, h - 1, z, B.mud); if (nz(x, z, 10) < .35) set(x, h, z, 0) || set(x, h - 1, z, B.mud); if (nz(x, z, 11) < .3) { const t = Wd.get(x, h, z) ? h + 1 : h; set(x, t, z, B.reeds); } }
+    for (let x = F.x0 - 2; x <= F.x1 + 2; x++) { const z = F.z0 - 4; if (z < 1) break; const h = surf(x, z), post = (x - F.x0) % 3 === 0, down = fbm(x / 12, 0, P.seed + 47, 1) > .6; if (Wd.get(x, h + 1, z) && !Wd.isPlant(Wd.get(x, h + 1, z))) continue;
+      if (post && !(down && nz(x, z, 12) < .5)) { set(x, h + 1, z, B.deadBranch); if (nz(x, z, 13) < .8) set(x, h + 2, z, B.deadBranch); } else if (!down && nz(x, z, 14) < .85) { set(x, h + 2, z, B.deadLimb); Wd.setState(x, h + 2, z, 1); if (Wd.isPlant(Wd.get(x, h + 1, z)) === false && !Wd.get(x, h + 1, z)) set(x, h + 1, z, B.tallGrass); } else if (down && nz(x, z, 15) < .5) { set(x, h + 1, z, B.deadLimb); Wd.setState(x, h + 1, z, 1); } }
+    { const z = F.z0 - 4; if (z >= 1) for (let x = F.x0 - 2; x <= F.x1 + 2; x++) { const y = surf(x, z) + 2; if (Wd.get(x, y, z) !== B.deadLimb) continue; let e = x; while (Wd.get(e + 1, y, z) === B.deadLimb) e++; // a run of rails must hang off a post at one end, else it lies in the grass
+      if (Wd.get(x - 1, y, z) !== B.deadBranch && Wd.get(e + 1, y, z) !== B.deadBranch) for (let k = x; k <= e; k++) { Wd.set(k, y, z, 0); const g = surf(k, z); set(k, g + 1, z, B.deadLimb); Wd.setState(k, g + 1, z, 1); } x = e; } } }
   // 4 plants and trees per biome
-  const trees = []; const surf = (x, z) => Math.round(hgt[z * W + x]);
+  const trees = [];
+  // forest condition per place: young, mature, old-growth, dense thicket, open woodland, storm-damaged, river woodland (edges come from the biome)
+  const standAt = debug.standAt = (x, z) => { if (rivD[z * W + x] < 45) return 'river'; if (fbm(x / 60, z / 60, P.seed + 111, 2) > .74) return 'storm'; if (fbm(x / 50, z / 50, P.seed + 113, 2) > .7) return 'thicket';
+    if (fbm(x / 55, z / 55, P.seed + 117, 2) > .72) return 'open'; const a = fbm(x / 90, z / 90, P.seed + 101, 2); return a < .4 ? 'young' : a < .58 ? 'mature' : 'old'; };
+  const STAND = { young: { d: 1.25, room: .75 }, mature: { d: 1, room: 1 }, old: { d: .8, room: 1.25 }, thicket: { d: 1.4, room: .7 }, open: { d: .45, room: 1.7 }, storm: { d: .9, room: 1 }, river: { d: 1, room: 1 } };
   for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x, b = biome[i], h = surf(x, z), v = nz(x, z, 4), w = nz(x, z, 5); if (b === BIOME.road || b === BIOME.farm || b === BIOME.river) continue; if (Wd.get(x, h + 1, z)) continue;
     const pl = id => set(x, h + 1, z, id);
-    if (b === BIOME.forest) { if (v < .022) trees.push([x, h, z, w < .35 ? 'oak' : w < .6 ? 'maple' : w < .82 ? 'hickory' : w < .94 ? 'birch' : 'dead']); else if (v < .12) pl(w < .35 ? B.fern : w < .55 ? B.undergrowth : w < .7 ? B.shrub : w < .8 ? B.sapling : w < .88 ? B.berryBush : B.mushrooms); else if (v < .16) pl(B.tallGrass); }
+    if (b === BIOME.forest) { const st = standAt(x, z), clus = .4 + fbm(x / 14, z / 14, P.seed + 97, 2) * 1.3; if (v < .034 * STAND[st].d * clus * smooth(.3, .48, fbm(x / 40, z / 40, P.seed + 95, 2))) trees.push([x, h, z, st === 'river' ? (w < .3 ? 'willow' : w < .55 ? 'birch' : w < .8 ? 'maple' : 'oak') : w < .35 ? 'oak' : w < .6 ? 'maple' : w < .82 ? 'hickory' : w < .94 ? 'birch' : 'dead']);
+      else if (st === 'thicket' && v < .3) pl(w < .4 ? B.undergrowth : w < .6 ? B.sapling : w < .8 ? B.thorns : B.shrub); else if (st === 'open' && v < .4) pl(w < .7 ? B.tallGrass : w < .85 ? B.wildflowers : B.fern); else if (v < .12) pl(w < .35 ? B.fern : w < .55 ? B.undergrowth : w < .7 ? B.shrub : w < .8 ? B.sapling : w < .88 ? B.berryBush : B.mushrooms); else if (v < .16) pl(B.tallGrass); }
     else if (b === BIOME.pine) { if (v < .03) trees.push([x, h, z, w < .9 ? 'pine' : 'dead']); else if (v < .07) pl(w < .4 ? B.fern : w < .7 ? B.dryGrass : B.deadBush); }
     else if (b === BIOME.meadow) { if (v < .5) pl(B.tallGrass); else if (v < .66) pl(B.tallGrass2); else if (v < .71) pl(B.wildflowers); else if (v < .75) pl(B.weeds); else if (v < .76) pl(B.dryShrub); else if (v < .762) trees.push([x, h, z, w < .5 ? 'oak' : 'hickory']); }
     else if (b === BIOME.scrub) { if (v < .1) pl(B.dryShrub); else if (v < .18) pl(B.thorns); else if (v < .26) pl(B.sapling); else if (v < .4) pl(B.dryGrass); else if (v < .45) pl(B.deadBush); else if (v < .46) trees.push([x, h, z, w < .5 ? 'birch' : 'dead']); }
     else if (b === BIOME.wetland) { if (v < .3) pl(B.reeds); else if (v < .4) pl(B.tallGrass); else if (v < .43) pl(B.fern); else if (v < .45) trees.push([x, h, z, w < .5 ? 'willow' : 'dead']); }
-    else if (b === BIOME.bank) { if (rivD[i] > 7 && v < .35) pl(B.reeds); else if (rivD[i] > 8 && v < .4) trees.push([x, h, z, 'willow']); }
+    else if (b === BIOME.bank) { if (rivD[i] > 7 && v < .35) pl(B.reeds); else if (rivD[i] > 9 && v < .5) pl(w < .5 ? B.shrub : w < .8 ? B.undergrowth : B.berryBush); else if (rivD[i] > 8 && v < .42 && w < .1) trees.push([x, h, z, 'willow']); }
     else if (b === BIOME.hills) { if (v < .14) pl(w < .5 ? B.dryGrass : B.weeds); else if (v < .16) trees.push([x, h, z, 'pine']); else if (v < .17) pl(B.thorns); } }
-  for (const [x, h, z, sp] of trees) treeAt(null, x, h, z, sp, rng(m.seed >>> 0, x, z));
+  // trees: keep crowns apart (bigger species need more room), pick an age, and a share of damage from the collapse years:
+  // standing dead, snapped, leaning, fallen, and one burned stand where a fire went through
+  const taken = new Uint8Array(W * D), room = { oak: 5, maple: 4, hickory: 4, birch: 2, willow: 5, pine: 3, dead: 3 };
+  const fire = debug.fire = (x, z) => fbm(x / 70, z / 70, P.seed + 91, 2) > .7 && biome[z * W + x] !== BIOME.wetland;
+  for (const [x, h, z, sp0] of trees) { const rr = rng(m.seed >>> 0, x, z), sp = sp0, inF = biome[z * W + x] === BIOME.forest, st = inF ? standAt(x, z) : 'edge', gap = Math.round((room[sp] || 3) * (STAND[st] ? STAND[st].room : .9)); let clash = false;
+    for (let dz = -gap; dz <= gap && !clash; dz++) for (let dx = -gap; dx <= gap; dx++) { const a = x + dx, c = z + dz; if (a >= 0 && c >= 0 && a < W && c < D && taken[c * W + a] && dx * dx + dz * dz <= gap * gap) { clash = true; break; } }
+    if (clash) continue; taken[z * W + x] = 1;
+    const u = rr(), q = rr(), edge = st === 'edge' && biome[z * W + x] !== BIOME.pine, [pOld, pYoung] = { young: [.03, .7], old: [.45, .1], open: [.3, .2], thicket: [.05, .6] }[st] || (edge ? [.06, .55] : [.16, .3]);
+    const size = u < pOld ? 'old' : u < pOld + pYoung ? 'young' : 'mature';
+    const dmg = fire(x, z) ? (q < .75 ? 'burned' : q < .9 ? 'fallen' : null) : st === 'storm' ? (q < .14 ? 'fallen' : q < .25 ? 'snapped' : q < .36 ? 'leaning' : q < .4 ? 'rotten' : null)
+      : st === 'old' ? (q < .04 ? 'snapped' : q < .07 ? 'fallen' : q < .13 ? 'rotten' : q < .15 ? 'broken' : null) : q < .03 ? 'snapped' : q < .07 ? 'leaning' : q < .09 ? 'fallen' : q < .11 ? 'rotten' : q < .12 ? 'stump' : null;
+    if (Wd.get(x, h + 1, z) && Wd.isPlant(Wd.get(x, h + 1, z))) Wd.set(x, h + 1, z, 0);
+    if (dmg === 'stump') { Wd.decor.push({ type: 'treestump', v: Math.floor(rr() * 3), x: x + .5, y: h + 1, z: z + .5, ry: rr() * 6.28, sd: (x * 13 + z * 7) | 0, cond: 2 }); continue; }
+    // master trees (12.5 cm voxels, treegen.js): a look per size and damage; streamed and instanced by forest.js
+    const dead = sp === 'dead' || dmg === 'rotten', msp = sp !== 'dead' ? sp : biome[z * W + x] === BIOME.pine || biome[z * W + x] === BIOME.hills ? 'pine' : ['oak', 'hickory', 'maple'][Math.floor(rr() * 3)];
+    const look = dmg === 'burned' ? 7 : dmg === 'fallen' ? 6 : dmg === 'snapped' || dmg === 'broken' ? 5 : dead ? { young: 9, mature: 4, old: 8 }[size] : { young: 1, mature: 0, old: 2 }[size];
+    Wd.decor.push({ type: 'mt_' + msp, v: look, x: x + .5, y: h + 1, z: z + .5, ry: rr() * 6.28, sd: rr() < .5 ? 0 : 1, cond: 2, forest: 1 });
+    if (look !== 6) for (let k = 1; k <= (look === 5 || size === 'young' ? 2 : 3); k++) { const id = Wd.get(x, h + k, z); if (!id || Wd.isPlant(id)) Wd.set(x, h + k, z, B.collide); } /* the trunk: walk round it, not through */
+    if (!dmg && sp !== 'pine') for (let k = 0; k < 4; k++) { const a = x + Math.round((rr() - .5) * 6), c = z + Math.round((rr() - .5) * 6); if (a < 1 || c < 1 || a >= W - 1 || c >= D - 1) continue; const g = surf(a, c); if (Wd.get(a, g + 1, c)) continue; const t = rr(); Wd.set(a, g + 1, c, t < .4 ? B.fern : t < .75 ? B.undergrowth : t < .9 ? B.shrub : B.sapling); } } // shade plants round the trunk
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (fire(x, z) && biome[z * W + x] === BIOME.forest && nz(x, z, 21) < .5) { const h = surf(x, z); if (Wd.get(x, h, z) === B.litter || Wd.get(x, h, z) === B.soilDark || Wd.get(x, h, z) === B.moss) { Wd.set(x, h, z, nz(x, z, 22) < .5 ? B.ash : B.scorched); const p = Wd.get(x, h + 1, z); if (p && Wd.isPlant(p)) Wd.set(x, h + 1, z, nz(x, z, 23) < .3 ? B.deadBush : 0); } } // the burned stand's floor
   // 5 natural objects (placed props: each one removable on its own)
   const deco = (type, x, z, v, ry) => Wd.decor.push({ type, v, x: x + .5, y: surf(x, z) + 1, z: z + .5, ry, sd: (x * 13 + z * 7) | 0, cond: 2 });
   for (let k = 0; k < 900; k++) { const x = 4 + Math.floor(r() * (W - 8)), z = 4 + Math.floor(r() * (D - 8)), b = biome[z * W + x], v = r(); if (Wd.get(x, surf(x, z) + 1, z)) continue;
@@ -145,9 +172,26 @@ export function generateFoothills(m) {
     else if (b === BIOME.hills) { if (v < .5) deco('boulder', x, z, Math.floor(r() * 5), r() * 6.28); else if (v < .7) deco('stones', x, z, 1, r() * 6.28); }
     else if (b === BIOME.bank) { if (v < .4) deco('driftwood', x, z, Math.floor(r() * 2), r() * 6.28); else if (v < .6) deco('stones', x, z, 1, 0); }
     else if (b === BIOME.meadow && v < .05) deco('boulder', x, z, 0, r() * 6.28); }
+  // 5b half-height ground: where the true height sits in the lower half of a block, the surface block becomes a half block, so slopes
+  // climb in 0.5 m steps you walk up without jumping. Only open ground: not under trees, objects, roads, fields or the river.
+  { const busy = new Set(Wd.decor.map(o => Math.floor(o.x) + ',' + Math.floor(o.z)));
+    for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) { const i = z * W + x, b = biome[i]; if (b === BIOME.road || b === BIOME.farm || b === BIOME.river || rivD[i] < 9) continue;
+      const h = surf(x, z); if (hgt[i] - h >= -.25 || busy.has(x + ',' + z)) continue; const top = Wd.get(x, h, z), up = Wd.get(x, h + 1, z); if (!top || (up && !Wd.isPlant(up))) continue;
+      const d = Wd.DEF[top]; if (d.shape || d.conn || !(d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock')) continue; Wd.setState(x, h, z, Wd.HALF); } }
   delete Wd.spawns.note; Wd.spawns.edgeY = WL + 4; // top block of the edge ground: the far ground ring sits level with it
   // 6 start on the road just north of the bridge, facing south over the valley
   const sz = Math.round(P.riverZ(Math.round(P.roadX(0)))) - 30, sx = Math.round(P.roadX(sz)); Wd.spawns.player = [sx + .5, surf(sx, sz) + 1, sz + .5, Math.PI];
+  // 7 master-tree test grove (felling): one of each species plus young/old/autumn/dead, beside the road near the start. The old
+  // block trees in that patch are cleared first; each tree gets trunk colliders (treemodel treeSolidCells)
+  { const SPG = [['mt_oak', 0], ['mt_maple', 0], ['mt_birch', 0], ['mt_hickory', 0], ['mt_pine', 0], ['mt_willow', 0], ['mt_oak', 1], ['mt_oak', 2], ['mt_maple', 10], ['mt_pine', 4]], R2 = rng(m.seed, 'grove'); let k = 0;
+    const cand = []; for (let dz = -26; dz <= 14; dz += 10) for (let dx = -44; dx <= 44; dx += 11) { if (Math.abs(dx) < 10) continue; const x = sx + dx, z = sz + dz, i = z * W + x; if (x < 8 || z < 8 || x >= W - 8 || z >= D - 8) continue;
+      if (roadD[i] < 7 || rivD[i] < 8 || biome[i] === BIOME.river || biome[i] === BIOME.farm || P.slope(x, z) > 1.1 || surf(x, z) <= WL) continue; cand.push([x, z, Math.hypot(dx, dz)]); }
+    cand.sort((a, b) => a[2] - b[2]);
+    for (const [x, z] of cand) { if (k >= SPG.length) break; const [type, v] = SPG[k++], y = surf(x, z) + 1;
+      for (let cz = z - 7; cz <= z + 7; cz++) for (let cx = x - 7; cx <= x + 7; cx++) for (let cy = y - 3; cy < y + 30; cy++) { const id = Wd.get(cx, cy, cz); if (id && (Wd.DEF[id].nat === 'tree' || Wd.DEF[id].nat === 'leaf')) Wd.set(cx, cy, cz, 0); }
+      for (let q = Wd.decor.length - 1; q >= 0; q--) if (Math.hypot(Wd.decor[q].x - x - .5, Wd.decor[q].z - z - .5) < 3) Wd.decor.splice(q, 1);
+      const o = { type, v, x: x + .5, y, z: z + .5, ry: R2() * 6.28, sd: (x * 13 + z * 7) | 0, cond: 2 }; Wd.decor.push(o);
+      for (const [cx, cy, cz] of treeSolidCells(o)) if (!Wd.get(cx, cy, cz) || Wd.isPlant(Wd.get(cx, cy, cz))) Wd.set(cx, cy, cz, B.collide); } }
   const mk = (x, z, n) => Wd.markers.push({ kind: 'infected', x: x + .5, y: surf(x, z) + 1, z: z + .5, n }); mk(sx + 3, sz - 25, 1); mk(sx - 30, sz - 20, 2);
   return P;
 }

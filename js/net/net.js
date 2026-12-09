@@ -289,6 +289,7 @@ function guestFromHost(o) {
   return false; }
 // messages any player may send: effects, PvP hits, the kill feed
 function shared(peer, o) {
+  if (o.t === 'tr') { if (hooks.treeEvent) hooks.treeEvent(o); return true; } /* someone cut a tree or bucked it */
   if (o.t === 'fx') { const d = k => new THREE.Vector3(...k);
     if (o.k === 'boom') explode(d(o.c), o.r, o.dmg, peer);
     else if (o.k === 'spit') spawnSpit(d(o.o), d(o.v));
@@ -317,6 +318,7 @@ hooks.aKill = (by, xp) => rsend({ t: 'ak', to: by, xp });
 hooks.aHarv = a => { if (N.role === 'guest' && N.synced) rsend({ t: 'ahv', to: N.hostPeer, i: a.id, hv: a.hv || 0, rem: a.remainsT || 0 }); };
 hooks.aVis = a => { if (guestsIn() && !a.netApplying) rsend({ t: 'av', i: a.id, V: a.V, gear: a.gear, name: a.name }); };
 hooks.noise = (p, r) => { if (N.role === 'guest' && N.synced) rawSend({ t: 'nz', to: N.hostPeer, p: [p.x, p.y, p.z], r }); };
+hooks.treeNet = ev => { if (N.t && (N.role === 'host' || N.synced)) rsend({ t: 'tr', ...ev }); };
 hooks.fx = o => { if (N.t && (N.role === 'host' || N.synced)) rsend({ t: 'fx', ...o }); };
 hooks.pvpOn = () => !!N.t && N.pvp;
 hooks.lastHitBy = peer => { const p = N.players.get(peer); N.lastHit = { name: p ? p.name : 'Someone', t: performance.now() }; };

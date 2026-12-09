@@ -148,9 +148,21 @@ shaped('ivy', 'vine', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Iv
 for (const [k, lab] of [['sparse', 'Ivy, young and sparse'], ['patch', 'Ivy, small patch'], ['climb', 'Ivy, climbing stems (stack them)'], ['base', 'Ivy, growing up from the ground'], ['top', 'Ivy, top ends of the stems'],
   ['hang', 'Ivy, hanging over an edge'], ['spread', 'Ivy, spreading sideways'], ['dead', 'Ivy, dead and brown']]) shaped('ivy' + k[0].toUpperCase() + k.slice(1), 'vine', 'ivy_' + k + '*', { solid: false, cutout: true, hard: .2, label: lab, climb: k !== 'patch', nat: 'over' });
 shaped('ivyCorner', 'vineL', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy, wrapping round a corner', climb: true, nat: 'over' });
+// Phase B3 tree parts: limbs (lying along z, the block state turns them) and upright branches for every bark, leaf tufts that soften crown edges
+for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark', 'Maple'], ['hickory', 'hickoryBark', 'Hickory'], ['birch', 'birchBark', 'Birch'], ['pine', 'pineBark', 'Pine'], ['willow', 'willowBark', 'Willow'], ['dead', 'deadBark', 'Dead'], ['charred', 'charred', 'Burned']]) {
+  shaped(sp + 'Limb', 'limb', bark, { hard: .9, label: lab + ' limb', nat: sp === 'charred' ? 'burn' : 'tree', conn: 'wood' }); shaped(sp + 'Branch', 'limbUp', bark, { hard: .9, label: lab + ' branch', nat: sp === 'charred' ? 'burn' : 'tree', conn: 'wood' }); }
+for (const [n, pl, ph, lab, o] of [['oakTuft', 'pTuftOak*', [1, 1.4], 'Oak leaf tuft'], ['mapleTuft', 'pTuftMaple*', [1, 1.35], 'Maple leaf tuft'], ['hickoryTuft', 'pTuftHickory*', [1, 1.3], 'Hickory leaf tuft'],
+  ['birchTuft', 'pTuftBirch*', [.8, 1.15], 'Birch leaf tuft'], ['pineTuft', 'pTuftPine*', [.8, 1.1], 'Pine bough tips', { pw: .8 }], ['deadTuft', 'pTuftDead*', [.8, 1.2], 'Dying leaves on twigs'], ['willowStrand', 'pStrand*', [1, 1.2], 'Hanging willow strands', { pg: null, pw: .55 }]])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'leaf', pg: 'bush', pw: .72, ...(o || {}) });
+// Phase B3.1: surface roots, low and half buried (lying along z, the block state turns them)
+for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark', 'Maple'], ['hickory', 'hickoryBark', 'Hickory'], ['birch', 'birchBark', 'Birch'], ['pine', 'pineBark', 'Pine'], ['willow', 'willowBark', 'Willow'], ['dead', 'deadBark', 'Dead'], ['charred', 'charred', 'Burned']])
+  shaped(sp + 'Root', 'root', bark, { hard: .8, label: lab + ' surface root', nat: sp === 'charred' ? 'burn' : 'tree', solid: false, conn: 'root' });
+// Phase B3.2: maples are not all turning at once: some still fully green, some in full autumn colour
+for (const [n, lab] of [['mapleGreen', 'Maple leaves, summer green'], ['mapleGreenThin', 'Maple leaves, summer green, thin'], ['mapleAutumn', 'Maple leaves, autumn red and orange'], ['mapleAutumnThin', 'Maple leaves, autumn, thin']])
+  def(n, { all: n, opaque: false, cutout: true, hard: .25, label: lab, nat: 'leaf' });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
-DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
+DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
@@ -234,7 +246,7 @@ export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
-export const SHAPES = { pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], root: [[.28, 0, 0, .72, .34, 1]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
@@ -308,7 +320,39 @@ function ductBoxes(id, mask, vis) { const d = DEF[id], arms = mask & 63, straigh
     if (alongX) out.push([p - .04, H0 - .05, W0 - .07, p + .04, H0, W1 + .07, 'hanger'], [p - .015, H0 - .05, W0 - .055, p + .015, 1, W0 - .025, 'hanger'], [p - .015, H0 - .05, W1 + .025, p + .015, 1, W1 + .055, 'hanger']);
     else out.push([W0 - .07, H0 - .05, p - .04, W1 + .07, H0, p + .04, 'hanger'], [W0 - .055, H0 - .05, p - .015, W0 - .025, 1, p + .015, 'hanger'], [W1 + .025, H0 - .05, p - .015, W1 + .055, 1, p + .015, 'hanger']); }
   return out; }
+// Phase B3.2 tree wood ('wood' limbs and branches, 'root' surface roots): a core at the cell centre and an arm to every wood
+// neighbour, so forks join up whatever the angle. Thickness level in state bits 3-4 (0 primary .44 m, 1 secondary .26 m,
+// 2 small .16 m, 3 twig .09 m); an arm takes the thinner of its two ends, so limbs taper towards the tips without steps.
+// mask: 3 bits per direction (0 none, else arm level + 1), own level << 18, fallback axis << 20 for a piece on its own.
+export const WOOD_R = [.22, .13, .08, .045], ROOT_R = [.2, .13, .085, .05];
+const isWoodId = nb => nb && !DEF[nb].plant && (DEF[nb].nat === 'tree' || DEF[nb].nat === 'burn');
+// diagonal (edge) neighbours: a limb running at a slant steps diagonally from cell to cell and is drawn as a fine sub-block line
+// between the two centres, not a 1 m staircase. Bits from 2^23, one per edge, only where no face-neighbour already joins the two.
+const E12 = []; for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) for (const sa of [-1, 1]) for (const sb of [-1, 1]) { const d = [0, 0, 0]; d[a] = sa; d[b] = sb; E12.push(d); }
+const ISO = 2 ** 22, EB = 2 ** 23;
+function woodMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z), own = (st >> 3) & 3, root = d.conn === 'root'; let m = 0, n = 0, e = 0;
+  for (let i = 0; i < 6; i++) { if (root && i === 4) continue; const [dx, dy, dz] = D6[i], nb = get(x + dx, y + dy, z + dz); if (!isWoodId(nb)) continue;
+    const nc = DEF[nb].conn, lv = nc === 'wood' || nc === 'root' ? (getState(x + dx, y + dy, z + dz) >> 3) & 3 : 0; m |= (Math.max(own, lv) + 1) << (3 * i); n++; }
+  const faceN = (a, b, c) => { let f = 0; for (const [dx, dy, dz] of D6) if (isWoodId(get(a + dx, b + dy, c + dz))) f++; return f; };
+  if (n <= 1) for (let k = 0; k < 12; k++) { const [dx, dy, dz] = E12[k]; if (root && dy) continue; const nb = get(x + dx, y + dy, z + dz); if (!isWoodId(nb) || !(DEF[nb].conn === 'wood' || DEF[nb].conn === 'root')) continue;
+    if (isWoodId(get(x + dx, y, z)) && dx || isWoodId(get(x, y + dy, z)) && dy || isWoodId(get(x, y, z + dz)) && dz || faceN(x + dx, y + dy, z + dz) > 1) continue; e += 2 ** k; } // slants only off the end of a run, never between two trunks side by side
+  if (e) n++;
+  const fb = d.shape === 'limbUp' ? 2 : (st & 1) ? 1 : 0; return m + own * 2 ** 18 + fb * 2 ** 20 + (n ? 0 : ISO) + e * EB; }
+function woodBoxes(id, mask, vis) { const root = DEF[id].conn === 'root', RR = root ? ROOT_R : WOOD_R, lo = mask % 2 ** 18, own = Math.floor(mask / 2 ** 18) % 4, fb = Math.floor(mask / 2 ** 20) % 4, iso = Math.floor(mask / ISO) % 2, edges = Math.floor(mask / EB), R = RR[own], c = .5, out = [], arms = [];
+  const yr = r => root ? [-.06, Math.min(.55, r * 1.7)] : null;
+  const sec = (ax, r) => root && ax !== 1 ? [c - r, c + r, -.06, Math.min(.55, r * 1.7)] : [c - r, c + r, c - r, c + r]; // roots: low, flattened, sunk into the soil
+  const box = (ax, a0, a1, r) => { const q = sec(ax, r); out.push(axBox(ax, a0, a1, ax === 0 ? [q[2], q[3], q[0], q[1]] : [q[0], q[1], q[2], q[3]])); };
+  for (let i = 0; i < 6; i++) { const a = (lo >> (3 * i)) & 7; if (a) arms.push([i, RR[a - 1]]); }
+  if (iso) { const ax = [2, 0, 1][fb]; box(ax, 0, 1, R); return out; }
+  if (!edges && arms.length === 2 && (arms[0][0] ^ 1) === arms[1][0] && arms[0][1] === R && arms[1][1] === R) { box(AX6[arms[0][0]], 0, 1, R); return out; } // a straight run: one piece
+  const cr = R * (root ? 1 : 1.02), Y = yr(cr); out.push(root ? [c - cr, Y[0], c - cr, c + cr, Y[1], c + cr] : [c - cr, c - cr, c - cr, c + cr, c + cr, c + cr]);
+  for (const [i, r] of arms) box(AX6[i], i & 1 ? c : 0, i & 1 ? 1 : c, r);
+  for (let k = 0; k < 12; k++) if (Math.floor(edges / 2 ** k) % 2) { const d = E12[k], n = Math.max(3, Math.ceil(.71 / Math.max(.06, R * 1.4))), h = Math.max(.05, R * .92); // small cubes stepping along the slant to the shared edge
+    for (let j = 1; j <= n; j++) { const t = j / n * .5, p = [c + d[0] * t, c + d[1] * t, c + d[2] * t]; out.push(root ? [p[0] - h, Y[0], p[2] - h, p[0] + h, Y[1], p[2] + h] : [p[0] - h, p[1] - h, p[2] - h, p[0] + h, p[1] + h, p[2] + h]); } }
+  if (arms.length === 1 && !edges) { const [i, r] = arms[0], ax = AX6[i], t = Math.min(R, r) * .75; box(ax, i & 1 ? .15 : c, i & 1 ? c : .85, t); } // the tip runs on past the centre and thins
+  return out.map(b => b.map((v, j) => j < 6 ? Math.max(j === 1 && root ? -.06 : 0, Math.min(1, v)) : v)); }
 export function connMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z), axZ = st & 1;
+  if (d.conn === 'wood' || d.conn === 'root') return woodMask(id, x, y, z);
   if (d.conn === 'pipe' || d.conn === 'duct') return runMask(id, x, y, z);
   if (d.conn === 'win') { const sameW = nb => nb && DEF[nb].conn === 'win'; let m = 0;
     if (axZ) { if (sameW(get(x, y, z - 1))) m |= 1; if (sameW(get(x, y, z + 1))) m |= 2; } else { if (sameW(get(x - 1, y, z))) m |= 1; if (sameW(get(x + 1, y, z))) m |= 2; }
@@ -319,11 +363,15 @@ export function connMask(id, x, y, z) { const d = DEF[id], st = getState(x, y, z
   if (!axZ && (isPart(N_) || isPart(S_))) { if (!W_ && isPart(E_)) m &= ~1; else if (!E_ && isPart(W_)) m &= ~2; }
   if (axZ && (isPart(W_) || isPart(E_))) { if (!N_ && isPart(S_)) m &= ~4; else if (!S_ && isPart(N_)) m &= ~8; }
   if ((m & 1) && !W_) m |= 16; if ((m & 2) && !E_) m |= 32; if ((m & 4) && !N_) m |= 64; if ((m & 8) && !S_) m |= 128; const bl = get(x, y - 1, z); if (bl && DEF[bl].conn === 'part') m |= 512; return m; }
-export function connBoxes(id, mask, vis) { const k = (id * 1024 + mask) * 2 + (vis ? 1 : 0); let r = connCache.get(k);
-  if (!r) { const cn = DEF[id].conn; r = cn === 'win' ? winBoxes(id, mask & 15, mask & 256, vis) : cn === 'pipe' ? pipeBoxes(id, mask, vis) : cn === 'duct' ? ductBoxes(id, mask, vis) : partBoxes(id, mask, vis); connCache.set(k, r); } return r; }
-const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id, x, y, z), vis) : shapeBoxes(id, getState(x, y, z), vis);
+export function connBoxes(id, mask, vis) { const k = (id * 2 ** 36 + mask) * 2 + (vis ? 1 : 0); let r = connCache.get(k);
+  if (!r) { const cn = DEF[id].conn; r = cn === 'wood' || cn === 'root' ? woodBoxes(id, mask, vis) : cn === 'win' ? winBoxes(id, mask & 15, mask & 256, vis) : cn === 'pipe' ? pipeBoxes(id, mask, vis) : cn === 'duct' ? ductBoxes(id, mask, vis) : partBoxes(id, mask, vis); connCache.set(k, r); } return r; }
+// Phase B3.2 half-height terrain: state bit 64 on a soil, grass or rock block with no shape makes it a half block (slopes in 0.5 m steps)
+export const HALF = 64; const HALF_B = [[0, 0, 0, 1, .5, 1]];
+export const halfAt = (x, y, z) => { if (!bst.size) return false; const id = get(x, y, z); return !!id && DEF[id].terr === true && (getState(x, y, z) & HALF) > 0; };
+const halfNb = (nb, x, y, z) => DEF[nb].terr === true && bst.size > 0 && (getState(x, y, z) & HALF) > 0; // nb already read
+const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id, x, y, z), vis) : DEF[id].shape ? shapeBoxes(id, getState(x, y, z), vis) : halfAt(x, y, z) ? HALF_B : FULL;
 // collision boxes of the block in a cell (null for air and walk-through blocks)
-export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? cellBoxes(id, x, y, z, false) : FULL; }
+export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape || DEF[id].conn ? cellBoxes(id, x, y, z, false) : halfAt(x, y, z) ? HALF_B : FULL; }
 // state a newly placed shaped block gets from where the player looks and which face was clicked
 export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
   if ((sh === 'panel' || sh === 'ladder' || sh === 'vine' || sh === 'vineL') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
@@ -669,8 +717,12 @@ export function generate() {
 let L = {}; // layer names -> index (set by init)
 const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 6, 'dryDirt*': 6, 'mud*': 6, 'riverMud*': 4, 'clay*': 4, 'meadow*': 8, 'patchy*': 8, 'litter*': 8, 'needles*': 6, 'moss*': 4,
   'limestone*': 4, 'limestoneTop*': 3, 'rock*': 6, 'mossRockSide*': 4, 'sand*': 6, 'wetSand*': 4, 'pebbles*': 6, 'ash*': 4, 'scorched*': 6, 'ivy*': 3, 'ivy_sparse*': 2, 'ivy_patch*': 2, 'ivy_climb*': 2, 'ivy_base*': 2, 'ivy_top*': 2, 'ivy_hang*': 2, 'ivy_spread*': 2, 'ivy_dead*': 2 };
+const LOG_END = [[0, 1], [2, 3], [4, 5]]; // faces that show the rings for a log lying along x, standing (y), lying along z
+export const logAxis = (id, x, y, z) => { const d = DEF[id]; if (!d.top || d.shape || (d.nat !== 'tree' && d.nat !== 'burn')) return 1; const s = getState(x, y, z) & 3; return s === 1 ? 0 : s === 2 ? 2 : 1; };
 function layerFor(id, face, x, y, z) {
-  const d = DEF[id]; let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
+  const d = DEF[id]; const ax = d.nat === 'tree' && d.top && !d.shape ? logAxis(id, x, y, z) : 1; if (ax !== 1) face = LOG_END[ax].includes(face) ? 2 : 0;
+  if (d.top && !d.shape && (d.nat === 'tree' || d.nat === 'burn') && (getState(x, y, z) & 8)) face = 0; // grown wood: bark all round, rings only where it was cut or snapped
+  let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
   if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];
     return L[n.slice(0, -1) + (1 + Math.floor(hash(x, z, y) * variants[n]))]; }
   return L[n];
@@ -687,12 +739,13 @@ export function buildChunk(cx, cz) {
   for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
     const id = get(x, y, z); if (!id || DEF[id].hidden) continue; const df = DEF[id];
     if (df.plant) { addPlant(C, x, y, z); continue; }
-    if (df.shape) { addShape(df.cutout ? C : O, x, y, z, id); continue; }
+    if (df.shape || (df.terr && bst.size && (getState(x, y, z) & HALF))) { addShape(df.cutout ? C : O, x, y, z, id); continue; }
     const T = df.cutout ? C : O; const wv = df.plant ? 0 : wearOf(x, y, z, id), clean = wv === 0 && wear.has(cellKey(x, y, z));
     FACES.forEach((f, fi) => {
       P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
-      if (nb && (DEF[nb].opaque || (df.cutout && nb === id))) return;
+      if (nb && ((DEF[nb].opaque && !((f.d !== 1 || f.s < 0) && halfNb(nb, P[0], P[1], P[2]))) || (df.cutout && (nb === id || (df.nat === 'leaf' && DEF[nb].nat === 'leaf' && !DEF[nb].plant))))) return; // no hidden faces between leaf blocks
       const layer = layerFor(id, fi, x, y, z); const base = T.p.length / 3; const ao = [];
+      const lax = df.nat === 'tree' && df.top ? logAxis(id, x, y, z) : 1, swap = lax !== 1 && !LOG_END[lax].includes(fi) && !(lax === 2 && f.d === 1); // lying log: bark grain runs along it
       const corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
       for (const [cu, cv] of corners) {
         Q[0] = x; Q[1] = y; Q[2] = z; if (f.s > 0) Q[f.d] += 1; Q[f.u] += cu; Q[f.v] += cv; T.p.push(Q[0], Q[1], Q[2]);
@@ -704,8 +757,9 @@ export function buildChunk(cx, cz) {
         // texture coords: tops use world x/z, sides use horizontal/vertical so images stay upright
         let tu, tv; const wx = Q[0] - x, wy = Q[1] - y, wz = Q[2] - z;
         if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = wy; } else { tu = f.s > 0 ? wx : 1 - wx; tv = wy; }
+        if (swap) { const t = tu; tu = tv; tv = t; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
-        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
+        T.l.push(layer); T.e.push(df.nat === 'leaf' ? -1 : df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
         const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -714,16 +768,17 @@ export function buildChunk(cx, cz) {
   return [geo(O), geo(C)];
 }
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
-function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0];
+function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0], wood = df.conn === 'wood' || df.conn === 'root', hv = !df.shape && !df.conn ? .5 : 0;
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
     if (b[f.d + 3] - b[f.d] < 1e-3 && (f.s > 0) !== (b[f.d] < .5)) return; // flat sheet (ivy): only the side facing out of the wall
-    if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque) return; }
+    if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque && !((f.d !== 1 || f.s < 0) && halfNb(nb, P[0], P[1], P[2]))) return; }
+    const sx = b[3] - b[0], sy = b[4] - b[1], sz = b[5] - b[2], gx = wood && !b[6] ? (sx > sy && sx >= sz ? 0 : sz > sy && sz > sx ? 2 : 1) : 1, swapG = (gx === 0 && f.d !== 0) || (gx === 2 && f.d === 0); // bark grain runs along a limb
     const layer = b[6] ? L[b[6]] : layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
     const shade = f.d === 1 ? (f.s > 0 ? 1 : .82) : onEdge ? .94 : .88;
     for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
       T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;
-      if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy); }
-      T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
+      if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy + hv); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy + hv); }
+      if (swapG) T.uv.push(tv, tu); else T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 // plants: crossed sprites. Each block picks a sprite variant, turns, leans off centre and gets its own size and tint, so no two clumps match.
 // df.pl sprite ('name*' = variants), df.ph [min, max] height, df.pw half width, df.pg 'bush' = three planes (fuller shrubs)
@@ -735,9 +790,9 @@ function addPlant(T, x, y, z) {
   const tint = (df.pl ? 1.02 : .85) + hash(x, z, 1) * .3, hue = (hash(x, z, 11) - .5) * .12, tr = tint * (1 + hue), tg = tint, tb = tint * (1 - hue);
   const n = df.pg === 'bush' ? 3 : 2, w = (df.pw || .45) * (.85 + hash(x, z, 12) * .3) * Math.SQRT2, rot = df.pl ? hash(x, z, 10) * Math.PI : Math.PI / 4, flip = hash(x, z, 13) < .5;
   for (let p = 0; p < n; p++) { const a = rot + p * Math.PI / n, ax = Math.cos(a) * w, az = Math.sin(a) * w, b = T.p.length / 3;
-    T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
+    const yb = y - (halfAt(x, y - 1, z) ? .5 : 0); T.p.push(cx - ax, yb, cz - az, cx + ax, yb, cz + az, cx + ax, yb + h, cz + az, cx - ax, yb + h, cz - az);
     if (flip) T.uv.push(1, 0, 0, 0, 0, 1, 1, 1); else T.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-    for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
+    for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(df.nat === 'leaf' ? -1 : -.55); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
 }
 function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;
