@@ -7,6 +7,7 @@ import { updateLights } from '../world/decor.js';
 import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
+import { forestTick } from '../world/forest.js';
 import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sky, sun, streamChunks } from '../core/render.js';
 import { siren } from '../world/scenery.js';
 import { toggleDoor, updateDoors } from '../world/doors.js';
@@ -146,6 +147,7 @@ function update(dt) {
   const qt = questTarget(); if (qt) { const b = ((Math.atan2(qt[0] - P.pos.x, -(qt[1] - P.pos.z)) * 180 / Math.PI) + 360) % 360; let rel = ((b - head + 540) % 360) - 180; $('cq').style.left = ((head + rel + 360) * PXD) + 'px'; $('cq').style.display = 'block'; } else $('cq').style.display = 'none';
   if (dirty.size) { for (const k of dirty) { const [a, b] = k.split(',').map(Number); rebuild(a, b); } dirty.clear(); }
   streamChunks(camera.position.x, camera.position.z, state.quality ? 2 : 1); // Phase A3: mesh what's in view, drop what's far
+  forestTick(dt, camera.position.x, camera.position.z); /* forest trees: near ones built, far ones instanced (forest.js) */
   unloadTick(dt);
 }
 // Phase A6: every 2 s, free the blocks of columns far from the player, the camera, every infected, animal and other player.

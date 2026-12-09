@@ -30,7 +30,17 @@ export const treeId = o => o.id || (o.id = 'tree_' + Math.round(o.x * 2) + '_' +
 const trees = () => Wd.decor.filter(isTree);
 // cutting power per tool: radius of wood taken per stroke (m), seconds between strokes; saws cut a thin level kerf
 const TOOLS = { fireaxe: { r: .125, cd: .85, kind: 'axe' }, hatchet: { r: .1, cd: .6, kind: 'axe' }, machete: { r: .07, cd: .5, kind: 'axe' }, knife: { r: .045, cd: .35, kind: 'axe' }, saw: { r: .09, cd: .3, kind: 'saw' } };
-const HINGE = .2; // the tree goes when the weakest cut level keeps less than this share of its wood
+// a tree goes once 50-75% of its trunk is cut through (each tree its own share: some hold on longer); cuts within a
+// 37 cm band count together, so a notch and a back cut a little above it add up like on a real stump
+const BAND = 3, needCut = o => { const id = treeId(o); let h = 7; for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619); return .5 + .25 * hh(h >>> 0, 3); };
+function weakLevel(o) { const T = live(o), B0 = base(o).T, z0 = -T.off[2]; let weakest = 1, wz = -1; const levels = new Set(); for (const i of o.cut || []) levels.add(xyz(T, i)[2]);
+  const starts = new Set(); for (const z of levels) for (let k = 0; k < BAND; k++) starts.add(z - k);
+  for (const z of starts) { if (z < z0 - 1 || (z - z0) * T.vs > 3 || z < 0) continue; let a = 0, b = 0, best = -1, bestCut = -1; const per = new Array(BAND).fill(0);
+    for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const i0 = ix(T, x, y, z); if (!isW(B0.g[i0]) || !trunkCell(o, x, y, z)) continue; b++; let cut = false;
+      for (let k = 0; k < BAND && z + k < T.nz; k++) { const i = ix(T, x, y, z + k); if (isW(B0.g[i]) && !isW(T.g[i])) { cut = true; per[k]++; } } if (!cut) a++; }
+    for (let k = 0; k < BAND; k++) if (per[k] > bestCut) { bestCut = per[k]; best = z + k; }
+    if (b > 4 && a / b < weakest) { weakest = a / b; wz = best; } }
+  return { weakest, wz }; }
 const G = 9.8;
 
 // ---- live occupancy (the tree's own copy once it has been cut) ----
@@ -69,11 +79,9 @@ function applyCut(o, cells, local) { const T = live(o); let n = 0; o.cut = o.cut
 // after a cut: does anything still connect to the roots? if the weakest level is nearly cut through, the hinge breaks
 function settle(o, local) { if (o.fell) return false; const T = live(o), B0 = base(o).T, { g, nx, ny, nz } = T;
   // weakest level near the cuts (only trunk/limb levels that were actually cut)
-  let weakest = 1, wz = -1; const levels = new Map(); for (const i of o.cut) { const z = xyz(T, i)[2]; levels.set(z, 1); }
-  const z0 = -T.off[2]; // ground level index
-  for (const z of levels.keys()) { if (z < z0 - 1 || (z - z0) * T.vs > 3) continue; let a = 0, b = 0; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = ix(T, x, y, z); if (isW(B0.g[i]) && trunkCell(o, x, y, z)) { b++; if (isW(g[i])) a++; } }
-    if (b > 4 && a / b < weakest) { weakest = a / b; wz = z; } }
-  if (wz >= 0 && weakest < HINGE) { fell(o, wz, local); return true; }
+  const { weakest, wz } = weakLevel(o), need = needCut(o);
+  if (wz >= 0 && 1 - weakest >= need) { fell(o, wz, local); return true; }
+  if (wz >= 0 && local && !o._warn && 1 - weakest >= need - .12) { o._warn = 1; sfx.creak && sfx.creak(); toast('The trunk creaks: one or two more cuts'); }
   // a limb cut through on its own: whatever no longer reaches the roots drops off
   const reach = grounded(T); let lost = 0, cx = 0, cy = 0, cz = 0; for (let i = 0; i < g.length; i++) if (isW(g[i]) && !reach[i]) { const [x, y, z] = xyz(T, i); cx += x; cy += y; cz += z; lost++; g[i] = 0; o.cut.push(i); }
   if (lost) { for (let i = 0; i < g.length; i++) if (g[i] === 2 && !touchesWood(T, i)) g[i] = 0; const p = toGame(o, (cx / lost + T.off[0]) * T.vs, (cy / lost + T.off[1]) * T.vs, (cz / lost + T.off[2]) * T.vs);
@@ -131,7 +139,7 @@ function shatter(T, top) { let n = 0; for (let i = 0; i < top.length; i++) { if 
 // bucked: the thick trunk wood is cut into logs; the limbs and leaves stay as a pile
 function thick(T, top, i) { const [x, y, z] = xyz(T, i); let w = 0; for (let c = -2; c <= 2; c++) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const q = [x + a, y + b, z + c]; if (inG(T, q) && isW(top[ix(T, ...q)])) w++; } return w >= 70; }
 
-function fell(o, wz, local) { const T = live(o), F = plan(o, wz); o.fell = { wz, d: F.d, stage: 1 }; o._F = { ...F, ang: 0, w: 0, wait: local === 'load' ? 0 : 1.3, done: local === 'load' };
+function fell(o, wz, local) { const T = live(o), F = plan(o, wz); o.fell = { wz, d: F.d, stage: 1 }; o._F = { ...F, ang: 0, w: 0, wait: local === 'load' ? 0 : 1.3, done: local === 'load' }; if (local !== 'load') FALL.add(o);
   // the trunk's collision cells go (the stump is short enough to step around; it keeps cells only below the cut)
   clearCollide(o, wz); refresh(o); topMesh(o); /* the top stays visible while it creaks */
   if (local === 'load') { finishFall(o, true); return; }
@@ -171,7 +179,8 @@ function finishFall(o, quiet) { const F = o._F, T = live(o); F.done = true; F.an
   sfx.thud && sfx.thud(); sfx.brk && sfx.brk(); if (hooks.shake) hooks.shake(.6 * big + .2); }
 
 // per frame: the falling trunk speeds up like a toppling pole (with a little bounce at the end)
-function tick(dt) { for (const o of trees()) { const F = o._F; if (!F || F.done) continue; if (F.wait > 0) { F.wait -= dt; F.ang = .02 * (1 - F.wait / 1.3); setAngle(o, F.ang); continue; }
+const FALL = new Set(); /* trees in the middle of falling */
+function tick(dt) { for (const o of FALL) { const F = o._F; if (!F || F.done || !Wd.decor.includes(o)) { FALL.delete(o); continue; } if (F.wait > 0) { F.wait -= dt; F.ang = .02 * (1 - F.wait / 1.3); setAngle(o, F.ang); continue; }
   if (!o._top) topMesh(o); const end = F.end ?? (F.end = landAngle(o, F)); F.w += (3 * G / (2 * F.L)) * Math.sin(F.ang + .05) * dt; F.ang += F.w * dt;
   if (F.ang >= end) { F.ang = end; F.bounce = (F.bounce || 0) + 1; if (F.bounce === 1) { F.w = -F.w * .18; if (Math.abs(F.w) < .05) finishFall(o); else { sfx.thud && sfx.thud(); } } else finishFall(o); }
   setAngle(o, F.ang); } }
@@ -211,9 +220,7 @@ function replay(o, cells, st, wz) { const T = live(o); o.cut = []; o._cc = o._cc
   for (const i of cells) { if (o.fell) break; if (isW(T.g[i])) { T.g[i] = 0; o.cut.push(i); } }
   if (!o.fell && wz >= 0) fell(o, wz, 'load'); else if (!o.fell) { const r = settleSilent(o); if (!r) refresh(o); }
   if (o.fell) { if (st >= 2) { o.fell.stage = st; topMesh(o); setAngle(o, o._F.ang); } } }
-function settleSilent(o) { const T = live(o), B0 = base(o).T; let weakest = 1, wz = -1; const levels = new Set(o.cut.map(i => xyz(T, i)[2]));
-  for (const z of levels) { let a = 0, b = 0; for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const i = ix(T, x, y, z); if (isW(B0.g[i]) && trunkCell(o, x, y, z)) { b++; if (isW(T.g[i])) a++; } } if (b > 4 && a / b < weakest) { weakest = a / b; wz = z; } }
-  if (wz >= 0 && weakest < HINGE) { fell(o, wz, 'load'); return true; } return false; }
+function settleSilent(o) { const { weakest, wz } = weakLevel(o); if (wz >= 0 && 1 - weakest >= needCut(o)) { fell(o, wz, 'load'); return true; } return false; }
 function collideCells(o) { const out = []; const T = base(o).T; const c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0), seen = new Set();
   for (let z = 0; z < T.nz; z++) { const wz = (z + T.off[2] + .5) * T.vs; if (wz < 0 || wz > 4) continue; for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { if (!isW(T.g[ix(T, x, y, z)])) continue; const wx = (x + T.off[0] + .5) * T.vs, wy = (y + T.off[1] + .5) * T.vs;
     const X = Math.floor(o.x + wx * c - wy * s), Z = Math.floor(o.z - wx * s - wy * c), Y = Math.floor(o.y + wz), k = X + ',' + Y + ',' + Z; if (!seen.has(k) && Wd.get(X, Y, Z) === Wd.B.collide) { seen.add(k); out.push([X, Y, Z]); } } }

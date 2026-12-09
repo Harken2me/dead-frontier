@@ -155,8 +155,13 @@ export function generateFoothills(m) {
     const size = u < pOld ? 'old' : u < pOld + pYoung ? 'young' : 'mature';
     const dmg = fire(x, z) ? (q < .75 ? 'burned' : q < .9 ? 'fallen' : null) : st === 'storm' ? (q < .14 ? 'fallen' : q < .25 ? 'snapped' : q < .36 ? 'leaning' : q < .4 ? 'rotten' : null)
       : st === 'old' ? (q < .04 ? 'snapped' : q < .07 ? 'fallen' : q < .13 ? 'rotten' : q < .15 ? 'broken' : null) : q < .03 ? 'snapped' : q < .07 ? 'leaning' : q < .09 ? 'fallen' : q < .11 ? 'rotten' : q < .12 ? 'stump' : null;
-    if (dmg === 'burned' || dmg === 'fallen' || dmg === 'snapped' || dmg === 'rotten') Wd.set(x, h + 1, z, 0);
-    growTree(sp, x, h, z, rr, { size, dmg });
+    if (Wd.get(x, h + 1, z) && Wd.isPlant(Wd.get(x, h + 1, z))) Wd.set(x, h + 1, z, 0);
+    if (dmg === 'stump') { Wd.decor.push({ type: 'treestump', v: Math.floor(rr() * 3), x: x + .5, y: h + 1, z: z + .5, ry: rr() * 6.28, sd: (x * 13 + z * 7) | 0, cond: 2 }); continue; }
+    // master trees (12.5 cm voxels, treegen.js): a look per size and damage; streamed and instanced by forest.js
+    const dead = sp === 'dead' || dmg === 'rotten', msp = sp !== 'dead' ? sp : biome[z * W + x] === BIOME.pine || biome[z * W + x] === BIOME.hills ? 'pine' : ['oak', 'hickory', 'maple'][Math.floor(rr() * 3)];
+    const look = dmg === 'burned' ? 7 : dmg === 'fallen' ? 6 : dmg === 'snapped' || dmg === 'broken' ? 5 : dead ? { young: 9, mature: 4, old: 8 }[size] : { young: 1, mature: 0, old: 2 }[size];
+    Wd.decor.push({ type: 'mt_' + msp, v: look, x: x + .5, y: h + 1, z: z + .5, ry: rr() * 6.28, sd: rr() < .5 ? 0 : 1, cond: 2, forest: 1 });
+    if (look !== 6) for (let k = 1; k <= (look === 5 || size === 'young' ? 2 : 3); k++) { const id = Wd.get(x, h + k, z); if (!id || Wd.isPlant(id)) Wd.set(x, h + k, z, B.collide); } /* the trunk: walk round it, not through */
     if (!dmg && sp !== 'pine') for (let k = 0; k < 4; k++) { const a = x + Math.round((rr() - .5) * 6), c = z + Math.round((rr() - .5) * 6); if (a < 1 || c < 1 || a >= W - 1 || c >= D - 1) continue; const g = surf(a, c); if (Wd.get(a, g + 1, c)) continue; const t = rr(); Wd.set(a, g + 1, c, t < .4 ? B.fern : t < .75 ? B.undergrowth : t < .9 ? B.shrub : B.sapling); } } // shade plants round the trunk
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (fire(x, z) && biome[z * W + x] === BIOME.forest && nz(x, z, 21) < .5) { const h = surf(x, z); if (Wd.get(x, h, z) === B.litter || Wd.get(x, h, z) === B.soilDark || Wd.get(x, h, z) === B.moss) { Wd.set(x, h, z, nz(x, z, 22) < .5 ? B.ash : B.scorched); const p = Wd.get(x, h + 1, z); if (p && Wd.isPlant(p)) Wd.set(x, h + 1, z, nz(x, z, 23) < .3 ? B.deadBush : 0); } } // the burned stand's floor
   // 5 natural objects (placed props: each one removable on its own)

@@ -156,7 +156,13 @@ function worldMat(cutout, rep) {
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw; uniform float uTime;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
+      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; 
+      #ifdef USE_INSTANCING
+      vec4 wp0 = modelMatrix * instanceMatrix * vec4(position, 1.);
+      #else
+      vec4 wp0 = modelMatrix * vec4(position, 1.);
+      #endif
+       vW = wp0.xyz;
       if (aS > .5) { float sw = sin(uTime * 1.8 + wp0.x * .7 + wp0.z * .5) * .08; transformed.x += sw; transformed.z += sw * .6; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb, uLeaf; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw;
