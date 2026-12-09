@@ -1,95 +1,140 @@
-// Phase B3: modular trees. Trunk (1 or 2x2, tapered by switching to branch blocks near the top), limbs that leave the trunk at
-// species angles and split at their ends, leaf crowns built from noisy ellipsoid clusters around the branch tips (dense core,
-// thin shell, open gaps for light), tufts on the outer surface to break the block outline. Every piece is an ordinary block,
-// so a tree comes apart one block at a time. Damage states for the 1-3 years after the collapse: snapped, leaning, burned,
-// fallen, standing dead. Same seed and position = same tree.
+// Phase B3 / B3.1: modular trees built from ordinary blocks, so a tree comes apart one block at a time.
+// A tree grows like one: a tapering trunk with a flared, rooted base, limbs that fork two or three times, and leaf clusters
+// on the branch tips (the foliage follows the branches, not the other way round). Every wood step is face-connected, and a
+// connectivity pass walks each tree from its base and removes anything that is not attached. Damage states for the
+// 1-3 years after the collapse: snapped, leaning, burned, fallen (uprooted, root plate up), rotten log, stumps, standing dead.
+// Same seed and position = same tree.
 import * as Wd from '../world.js';
 const { B } = Wd;
 
-// species shape: trunk height range, limb count, limb elevation (radians from horizontal), limb length, crown cluster radius, flattening
+// trunk: height range and the share of it that is bare trunk before the crown; limbs: count, elevation (radians), length,
+// fork depth, fork spread, length decay; leaf cluster radius and flattening; lean = how lopsided the crown may grow
 export const SPECIES = {
-  oak: { h: [7, 11], limbs: [4, 6], elev: [.25, .6], len: [3, 5.2], rad: [2.2, 3.1], flat: .72, split: .8, log: 'oak', lv: 'oak', tuft: 'oakTuft' },
-  maple: { h: [8, 12], limbs: [3, 5], elev: [.6, 1], len: [2.4, 3.8], rad: [2.2, 2.8], flat: .85, split: .7, log: 'maple', lv: 'maple', tuft: 'mapleTuft' },
-  hickory: { h: [10, 14], limbs: [3, 5], elev: [.8, 1.15], len: [1.8, 3], rad: [1.8, 2.4], flat: .95, split: .5, log: 'hickory', lv: 'hickory', tuft: 'hickoryTuft' },
-  birch: { h: [7, 10], limbs: [2, 4], elev: [1, 1.3], len: [1.2, 2.2], rad: [1.4, 2], flat: 1.05, split: .3, log: 'birch', lv: 'birch', tuft: 'birchTuft', thin: .45 },
-  willow: { h: [4, 6], limbs: [4, 5], elev: [.4, .8], len: [2.6, 3.8], rad: [1.9, 2.4], flat: .7, split: .6, log: 'willow', lv: 'willow', tuft: 'willowStrand' },
-  pine: { h: [11, 17], log: 'pine' },
-  dead: { h: [6, 10], limbs: [2, 4], elev: [.7, 1.2], len: [1.5, 2.6], log: 'dead' },
+  oak: { h: [5, 7], crown: .45, limbs: [3, 5], elev: [.2, .55], len: [3, 4.6], depth: 2, spread: .7, decay: .6, leafR: [1.7, 2.3], flat: .72, lean: .35, log: 'oak', lv: 'oak', tuft: 'oakTuft' },
+  maple: { h: [6, 8], crown: .55, limbs: [2, 3], elev: [.75, 1.05], len: [2.6, 3.4], depth: 3, spread: .55, decay: .66, leafR: [1.5, 2], flat: .9, lean: .2, leader: true, log: 'maple', lv: 'maple', tuft: 'mapleTuft' },
+  hickory: { h: [9, 12], crown: .62, limbs: [3, 5], elev: [.55, .95], len: [1.6, 2.6], depth: 1, spread: .6, decay: .6, leafR: [1.4, 1.9], flat: 1, lean: .15, leader: true, log: 'hickory', lv: 'hickory', tuft: 'hickoryTuft' },
+  birch: { h: [6, 9], crown: .5, limbs: [2, 4], elev: [.85, 1.2], len: [1.2, 2], depth: 1, spread: .5, decay: .6, leafR: [1.1, 1.5], flat: 1.1, lean: .25, leader: true, thin: .45, slim: true, log: 'birch', lv: 'birch', tuft: 'birchTuft' },
+  willow: { h: [3, 5], crown: .3, limbs: [4, 6], elev: [.75, 1.1], len: [2.4, 3.4], depth: 1, spread: .8, decay: .7, leafR: [1.5, 2], flat: .75, lean: .3, log: 'willow', lv: 'willow', tuft: 'willowStrand' },
+  pine: { h: [11, 16], log: 'pine' },
+  dead: { h: [6, 10], log: 'dead' },
 };
-const SIZE = { young: .62, mature: 1, old: 1.3 };
+const SIZE = { young: .62, mature: 1, old: 1.32 };
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dirOf = (az, el) => [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
 
-export function growTree(sp, x, y, z, r, o = {}) { // y = ground block; the tree starts at y + 1
-  const S = SPECIES[sp]; if (!S) return; const sc = SIZE[o.size || 'mature'], dmg = o.dmg || null;
-  const LOG = B[S.log + 'Log'], LIMB = B[S.log + 'Limb'], BR = B[S.log + 'Branch'];
-  const burned = dmg === 'burned', log = burned ? B.charredLog : LOG, limb = burned ? B.charredLimb : LIMB, br = burned ? B.charredBranch : BR;
+export function growTree(sp, x, y, z, r, o = {}) { // y = ground block; the tree starts at y + 1. Returns { cells, removed }
+  const S = SPECIES[sp]; if (!S) return null; const sc = SIZE[o.size || 'mature'], dmg = o.dmg || null;
+  const burned = dmg === 'burned', LOG = burned ? B.charredLog : B[S.log + 'Log'], LIMB = burned ? B.charredLimb : B[S.log + 'Limb'], BR = burned ? B.charredBranch : B[S.log + 'Branch'], ROOT = burned ? B.charredRoot : B[S.log + 'Root'];
   const LEAF = S.lv && B[S.lv + 'Leaves'], THIN = S.lv && (B[S.lv + 'Thin'] || LEAF), TUFT = S.tuft && B[S.tuft];
-  const rng = (a) => a[0] + r() * (a[1] - a[0]);
-  let h = Math.max(3, Math.round(rng(S.h) * sc));
-  if (dmg === 'fallen') return fallen(); if (dmg === 'snapped') return snapped();
-  const lean = dmg === 'leaning' ? [Math.cos(o.la ?? r() * 6.28) * (.22 + r() * .2), Math.sin(o.la ?? r() * 6.28) * (.22 + r() * .2)] : sp === 'willow' ? [(r() - .5) * .3, (r() - .5) * .3] : [0, 0];
-  const thick = o.size === 'old' && sp !== 'birch' && sp !== 'willow' ? .62 : o.size === 'old' && sp === 'willow' ? .75 : 0; // share of the trunk that is 2x2
-  const at = j => [x + Math.round(lean[0] * j), y + j, z + Math.round(lean[1] * j)];
-  // trunk: full logs, 2x2 low down on old trees, thinning to an upright branch at the very top
-  for (let j = 1; j <= h; j++) { const [a, b, c] = at(j), top = j >= h - (sp === 'pine' ? 2 : 0) && j > 2 && sp !== 'dead';
-    put(a, b, c, top ? br : log, 0, true); if (j <= h * thick) { put(a + 1, b, c, log, 0, true); put(a, b, c + 1, log, 0, true); put(a + 1, b, c + 1, log, 0, true); } }
-  if (thick || sc >= 1) roots(); // surface roots spreading from the base
-  const top = at(h);
-  if (sp === 'pine') return pine();
-  if (sp === 'dead' || burned) return bare();
-  // limbs: leave the trunk in the upper part, spread round it, split at the end; tips collect crown clusters
-  const tips = [[top[0], top[1] + 1, top[2], 1]], n = Math.round(rng(S.limbs) * (sc < 1 ? .7 : 1)), a0 = r() * 6.28;
-  for (let k = 0; k < n; k++) { const a = a0 + k / n * 6.28 + (r() - .5) * .9, e = rng(S.elev), L = rng(S.len) * sc, j0 = Math.round(h * (.66 + r() * .24)), s = at(j0);
-    const end = [s[0] + Math.cos(a) * Math.cos(e) * L, s[1] + Math.sin(e) * L, s[2] + Math.sin(a) * Math.cos(e) * L]; branch(s, end);
-    if (r() < S.split) for (let q = 0; q < 2; q++) { const a2 = a + (q ? .7 : -.7) + (r() - .5) * .3, L2 = L * (.35 + r() * .25), e2 = e + .25; const e3 = [end[0] + Math.cos(a2) * Math.cos(e2) * L2, end[1] + Math.sin(e2) * L2, end[2] + Math.sin(a2) * Math.cos(e2) * L2]; branch(end, e3, true); tips.push([...e3, .75]); }
-    else tips.push([...end, 1]); if (L > 2.6) tips.push([(s[0] + end[0]) / 2, (s[1] + end[1]) / 2 + .4, (s[2] + end[2]) / 2, .62]); }
-  const R0 = rng(S.rad) * Math.sqrt(sc);
-  for (const [cx, cy, cz, w] of tips) crown(cx, cy + .6, cz, R0 * w * (.85 + r() * .3), S.flat, S.thin || .22);
-  if (sp === 'willow') curtains(R0);
-  return;
+  const rng = a => a[0] + r() * (a[1] - a[0]), placed = new Map(), seeds = [];
+  const h = Math.max(3, Math.round(rng(S.h) * sc)), leanDir = r() * 6.28, lop = [Math.cos(leanDir) * (S.lean || 0), 0, Math.sin(leanDir) * (S.lean || 0)]; // lopsided crowns lean toward their light
+  seeds.push([x, y + 1, z]);
+  if (dmg === 'fallen') fallen(); else if (dmg === 'snapped') snapped(); else if (dmg === 'stump' || dmg === 'broken') stump(dmg === 'broken'); else if (dmg === 'rotten') rotten();
+  else if (sp === 'pine') pine(); else if (sp === 'dead') deadTree(); else if (burned) burnedTree();
+  else if (S.slim && sc >= 1 && r() < .45) { const n = 2 + (r() < .4 ? 1 : 0); for (let k = 0; k < n; k++) { const a = k / n * 6.28 + r(), bx = x + Math.round(Math.cos(a)), bz = z + Math.round(Math.sin(a)); seeds.push([bx, y + 1, bz]); deciduous(bx, bz, .8 + r() * .2, [Math.cos(a) * .18, 0, Math.sin(a) * .18]); } } // birch clump
+  else deciduous(x, z, 1, dmg === 'leaning' ? [Math.cos(o.la ?? leanDir) * (.25 + r() * .15), 0, Math.sin(o.la ?? leanDir) * (.25 + r() * .15)] : sp === 'willow' ? [lop[0] * .5, 0, lop[2] * .5] : [0, 0, 0]);
+  const removed = connect(); return { cells: placed.size, removed };
 
-  // ---- helpers ----
-  function put(a, b, c, id, st = 0, wood = false) { if (!id) return; const v = Wd.get(a, b, c); if (v && !(Wd.isPlant(v) || (wood && Wd.DEF[v].nat === 'leaf'))) return; Wd.set(a, b, c, id); if (st) Wd.setState(a, b, c, st); }
-  function limbAt(a, b, c, dx, dy, dz, thin) { // pick the limb block for the main direction: upright branch, or a limb turned along x or z
-    const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz); if (ay >= ax && ay >= az) put(a, b, c, br, 0, true); else put(a, b, c, thin && r() < .15 ? br : limb, ax > az ? 1 : 0, true); }
-  function branch(s, e, thin) { const dx = e[0] - s[0], dy = e[1] - s[1], dz = e[2] - s[2], L = Math.hypot(dx, dy, dz), n = Math.max(1, Math.ceil(L * 2)); let last = '';
-    for (let i = 1; i <= n; i++) { const t = i / n, a = Math.round(s[0] + dx * t), b = Math.round(s[1] + dy * t), c = Math.round(s[2] + dz * t), k = a + ',' + b + ',' + c; if (k === last) continue; last = k; limbAt(a, b, c, dx, dy, dz, thin); } }
-  function crown(cx, cy, cz, R, flat, hole) { const ri = Math.ceil(R + 1), ry = Math.ceil(R * flat + 1), sd = (x * 31 + z * 17 + Math.round(cx * 7 + cz * 3)) | 0;
-    for (let dx = -ri; dx <= ri; dx++) for (let dy = -ry; dy <= ry; dy++) for (let dz = -ri; dz <= ri; dz++) { const a = Math.round(cx) + dx, b = Math.round(cy) + dy, c = Math.round(cz) + dz;
-      const nz = Wd.hash(a * 3 + b, c * 3 - b, sd), d = Math.hypot(a - cx, (b - cy) / flat, c - cz) + (nz - .5) * 1.1; if (d > R) continue;
-      const shell = d > R - 1.1; if (shell && Wd.hash(a, c * 7 + b, sd + 5) < hole) continue; // open gaps let light and sky through
-      if (!shell && d < R - 2.2 && Wd.hash(c, a + b * 5, sd + 9) < .3) continue; // hollow inner crown (branches show, less to mesh)
-      put(a, b, c, shell ? THIN : LEAF); }
-    // tufts on top and round the outside of the crown: soft edges instead of block corners
-    if (TUFT && sp !== 'willow') for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) for (let dy = ry; dy >= -1; dy--) { const a = Math.round(cx) + dx, b = Math.round(cy) + dy, c = Math.round(cz) + dz, v = Wd.get(a, b, c);
-      if (!v) continue; if (Wd.DEF[v].nat === 'leaf' && !Wd.isPlant(v) && !Wd.get(a, b + 1, c) && Wd.hash(a, c, b + sd) < .55) put(a, b + 1, c, TUFT); break; } }
-  function curtains(R) { // willow: strands hanging from the underside of the crown, longest at the outer edge
-    for (let dx = -R - 4; dx <= R + 4; dx++) for (let dz = -R - 4; dz <= R + 4; dz++) { const a = top[0] + Math.round(dx), c = top[2] + Math.round(dz); let b = top[1] + 4;
-      while (b > y + 1 && !(Wd.get(a, b, c) && Wd.DEF[Wd.get(a, b, c)].nat === 'leaf')) b--; if (b <= y + 1) continue; const dist = Math.hypot(dx, dz); if (dist < 1.5 || Wd.hash(a, c, 71) < .5) continue;
-      const len = Math.min(b - y - 2, Math.round(1 + dist * .45 + Wd.hash(c, a, 72) * 2)); for (let k = 1; k <= len; k++) put(a, b - k, c, TUFT); } }
-  function roots() { for (let k = 0; k < 4; k++) { if (r() < .35) continue; const a = k / 4 * 6.28 + r() * .8, L = 1 + Math.round(r() * (thick ? 2 : 1)); for (let t = 1; t <= L; t++) { const cx = x + (thick ? .5 : 0) + Math.cos(a) * (t + (thick ? .5 : 0)), cz = z + (thick ? .5 : 0) + Math.sin(a) * (t + (thick ? .5 : 0));
-      const ra = Math.round(cx), rc = Math.round(cz); if (!Wd.get(ra, y, rc) || Wd.get(ra, y + 1, rc) && !Wd.isPlant(Wd.get(ra, y + 1, rc))) break; put(ra, y + 1, rc, limb, Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? 1 : 0, true); } } }
-  function pine() { // conical crown: needle layers every metre, wider on whorl years, drooping tips, bare lower trunk on mature trees
-    const bare = Math.round(h * (sc >= 1 ? .35 : .18)), Rm = (2.4 + r() * .7) * Math.sqrt(sc), PL = B.pineLeaves, PT = B.pineTuft;
-    for (let j = bare; j <= h; j++) { const t = (j - bare) / Math.max(1, h - bare), whorl = (j - bare) % 2 === 0, rr = Math.max(.6, Rm * (1 - t) * (whorl ? 1.08 : .78) + .4), [cx, cy, cz] = at(j);
-      if (whorl && rr > 1.4) for (let k = 0; k < 4; k++) { const a = k * 1.571 + j; for (let q = 1; q < rr - 1.3; q++) limbAt(Math.round(cx + Math.cos(a) * q), cy, Math.round(cz + Math.sin(a) * q), Math.cos(a), 0, Math.sin(a)); }
-      const ri = Math.ceil(rr); for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) { if (!dx && !dz) continue; const d = Math.hypot(dx, dz) + (Wd.hash(cx + dx, cz + dz, cy) - .5) * .8; if (d > rr) continue;
-        const edge = d > rr - 1, droop = edge && whorl && rr > 1.8 && Wd.hash(cx - dx, cz + dz, cy) < .5 ? -1 : 0; if (edge && Wd.hash(cx + dz, cz + dx, cy + 3) < .18) continue;
-        put(cx + dx, cy + droop, cz + dz, PL); if (edge && Wd.hash(cx + dx, cz - dz, cy + 9) < .5 && !Wd.get(cx + dx, cy + droop + 1, cz + dz)) put(cx + dx, cy + droop + 1, cz + dz, PT); } }
-    put(top[0], top[1] + 1, top[2], PL); put(top[0], top[1] + 2, top[2], PT); }
-  function bare() { // standing dead or burned: broken top, a few bare limbs, a last few dead leaves
-    for (let k = 0; k < Math.round(rng(SPECIES.dead.limbs)); k++) { const a = r() * 6.28, e = rng(SPECIES.dead.elev), L = rng(SPECIES.dead.len) * sc, s = at(Math.round(h * (.45 + r() * .45))); const end = [s[0] + Math.cos(a) * Math.cos(e) * L, s[1] + Math.sin(e) * L, s[2] + Math.sin(a) * Math.cos(e) * L]; branch(s, end, true);
-      if (!burned && r() < .35) put(Math.round(end[0]), Math.round(end[1]) + 1, Math.round(end[2]), B.deadTuft); }
-    if (burned) for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) { if (Math.hypot(dx, dz) > 2.3 || r() < .3) continue; const g = Wd.get(x + dx, y, z + dz); if (g && Wd.DEF[g].nat && Wd.DEF[g].nat !== 'rock') Wd.set(x + dx, y, z + dz, r() < .5 ? B.ash : B.scorched); const p = Wd.get(x + dx, y + 1, z + dz); if (p && Wd.isPlant(p)) Wd.set(x + dx, y + 1, z + dz, 0); } }
-  function snapped() { // trunk broken a few metres up; the top lies beside it with its crown crushed into the ground
-    const s = 2 + Math.floor(r() * 3); for (let j = 1; j <= s; j++) put(x, y + j, z, j === s ? BR : LOG, 0, true); const a = o.la ?? r() * 6.28, dx = Math.cos(a), dz = Math.sin(a), L = Math.max(3, h - s);
-    for (let t = 1; t <= L; t++) { const a1 = Math.round(x + dx * (t + 1)), c1 = Math.round(z + dz * (t + 1)), g = ground(a1, c1); if (g < 0 || g > y + 2) break; put(a1, g + 1, c1, t < L * .7 ? LOG : LIMB, Math.abs(dx) > Math.abs(dz) ? 1 : 0, true); }
-    if (LEAF) { const ex = Math.round(x + dx * (L + 2)), ez = Math.round(z + dz * (L + 2)), g = ground(ex, ez); if (g > 0) for (let q = 0; q < 14; q++) { const a1 = ex + Math.round((r() - .5) * 4), c1 = ez + Math.round((r() - .5) * 4), g1 = ground(a1, c1); if (g1 > 0) put(a1, g1 + 1, c1, r() < .6 ? B.deadLeaves : THIN); } } }
-  function fallen() { // whole tree down: root plate standing up at the base, trunk along the ground, dying crown at the end
-    const a = o.la ?? r() * 6.28, dx = Math.cos(a), dz = Math.sin(a), st = Math.abs(dx) > Math.abs(dz) ? 1 : 0, px = -dz, pz = dx;
-    for (let u = -1; u <= 1; u++) for (let v = 0; v <= 2; v++) { if (Math.abs(u) + v > 2 && v === 2) continue; put(Math.round(x + px * u), y + 1 + v, Math.round(z + pz * u), v === 2 ? B.dirt : r() < .5 ? B.dirt : B.soilDark || B.dirt); } // root plate
-    const L = Math.max(4, h); let ex = x, ez = z, eg = y;
-    for (let t = 1; t <= L; t++) { const a1 = Math.round(x + dx * t), c1 = Math.round(z + dz * t), g = ground(a1, c1); if (g < 0 || g > eg + 1) break; put(a1, g + 1, c1, t < L * .75 ? LOG : LIMB, st, true); ex = a1; ez = c1; eg = g; }
-    if (LEAF) for (let q = 0; q < 18; q++) { const a1 = ex + Math.round((r() - .5) * 5), c1 = ez + Math.round((r() - .5) * 5), g = ground(a1, c1); if (g > 0 && g <= eg + 1) put(a1, g + 1 + (r() < .3 ? 1 : 0), c1, r() < .55 ? B.deadLeaves : r() < .5 ? THIN : B.deadTuft); }
-    for (let k = 0; k < 2; k++) { const a1 = Math.round(x + dx * (2 + k * 3) + px), c1 = Math.round(z + dz * (2 + k * 3) + pz), g = ground(a1, c1); if (g > 0) put(a1, g + 1, c1, LIMB, st ? 0 : 1, true); } } // side limbs that broke off underneath
-  function ground(a, c) { for (let b = y + 4; b > y - 6; b--) { const v = Wd.get(a, b, c); if (v && Wd.DEF[v].solid && Wd.DEF[v].nat !== 'leaf' && Wd.DEF[v].nat !== 'tree') return b; } return -1; }
+  // ---- placing ----
+  function put(a, b, c, id, st = 0, wood = false) { if (!id) return false; const v = Wd.get(a, b, c); if (v && !(Wd.isPlant(v) || (wood && Wd.DEF[v].nat === 'leaf'))) return false; Wd.set(a, b, c, id); Wd.setState(a, b, c, st); placed.set(a + ',' + b + ',' + c, id); return true; }
+  function isWood(id) { return !!id && !Wd.DEF[id].plant && (Wd.DEF[id].nat === 'tree' || Wd.DEF[id].nat === 'burn'); }
+  function woodAt(a, b, c, axis, kind) { // axis 0 x, 1 y, 2 z of the step; kind 'log' full trunk block, 'limb' thin
+    if (kind === 'log') return put(a, b, c, LOG, axis === 0 ? 1 : axis === 2 ? 2 : 0, true);
+    return axis === 1 ? put(a, b, c, BR, 0, true) : put(a, b, c, LIMB, axis === 0 ? 1 : 0, true); }
+  // a face-connected path of wood from p to q: whenever the rounded line moves on two axes at once, step one axis at a time
+  function seg(p, q, kind) { let cur = p.map(Math.round); const d = [q[0] - p[0], q[1] - p[1], q[2] - p[2]], n = Math.max(1, Math.ceil(Math.hypot(...d) * 2)), out = [];
+    const order = [0, 1, 2].sort((a, b) => Math.abs(d[b]) - Math.abs(d[a]));
+    for (let i = 1; i <= n; i++) { const t = i / n, nx = [Math.round(p[0] + d[0] * t), Math.round(p[1] + d[1] * t), Math.round(p[2] + d[2] * t)];
+      for (const ax of order) while (cur[ax] !== nx[ax]) { cur = cur.slice(); cur[ax] += Math.sign(nx[ax] - cur[ax]); woodAt(cur[0], cur[1], cur[2], ax, kind); out.push(cur); } }
+    return out; }
+  function trunk(bx, bz, top, lean, thick) { // cells of the trunk, base to top; 2x2 low down on old trees, thin branch blocks at the very top
+    let last = [bx, y + 1, bz]; woodAt(bx, y + 1, bz, 1, 'log'); const cells = [last];
+    for (let j = 2; j <= top; j++) { const q = [bx + lean[0] * j, y + j, bz + lean[2] * j]; for (const c of seg(last, q, j > top - 2 && top > 4 && !thick ? 'limb' : 'log')) cells.push(c); last = q.map(Math.round); }
+    if (thick) for (const [a, b, c] of cells) if (b - y <= cells.length * thick) { put(a + 1, b, c, LOG, 0, true); put(a, b, c + 1, LOG, 0, true); put(a + 1, b, c + 1, LOG, 0, true); }
+    return cells; }
+  function roots(bx, bz, n, wide) { // surface roots: low, half buried, spreading from a flared base
+    for (let k = 0; k < n; k++) { const a = k / n * 6.28 + r() * .7, ox = bx + (wide ? .5 : 0), oz = bz + (wide ? .5 : 0), L = 1 + Math.round(r() * (wide ? 3 : 2)); let lx = null, lz = null;
+      for (let t = 1; t <= L + (wide ? 1 : 0); t++) { const cx = Math.round(ox + Math.cos(a) * t), cz = Math.round(oz + Math.sin(a) * t); if (cx === lx && cz === lz) continue;
+        const g = Wd.get(cx, y, cz), above = Wd.get(cx, y + 1, cz); if (!g || !Wd.DEF[g].solid) break; if (isWood(above)) { lx = cx; lz = cz; continue; } if (above && !Wd.isPlant(above)) break;
+        if (lx !== null && lx !== cx && lz !== cz) put(cx, y + 1, lz, ROOT, 1); // keep the root face-connected round a diagonal
+        put(cx, y + 1, cz, ROOT, Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? 1 : 0); lx = cx; lz = cz; } } }
+  function cluster(c, R, flat, hole) { // a leaf cluster round a branch tip: noisy ellipsoid, dense core, thin shell with gaps, tufts on top
+    const ri = Math.ceil(R + 1), ry = Math.ceil(R * flat + 1), sd = (Math.round(c[0] * 7 + c[2] * 3 + c[1] * 11)) | 0, cx = Math.round(c[0]), cy = Math.round(c[1]), cz = Math.round(c[2]);
+    for (let dx = -ri; dx <= ri; dx++) for (let dy = -ry; dy <= ry; dy++) for (let dz = -ri; dz <= ri; dz++) { const a = cx + dx, b = cy + dy, cc = cz + dz;
+      const d = Math.hypot(a - c[0], (b - c[1]) / flat, cc - c[2]) + (Wd.hash(a * 3 + b, cc * 3 - b, sd) - .5) * 1; if (d > R) continue;
+      const shell = d > R - 1; if (shell && Wd.hash(a, cc * 7 + b, sd + 5) < hole) continue; put(a, b, cc, shell ? THIN : LEAF); }
+    if (TUFT && sp !== 'willow') for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) for (let b = cy + ry; b >= cy - 1; b--) { const a = cx + dx, cc = cz + dz, v = Wd.get(a, b, cc);
+      if (!v) continue; if (Wd.DEF[v].nat === 'leaf' && !Wd.isPlant(v) && !Wd.get(a, b + 1, cc) && Wd.hash(a, cc, b + sd) < .5) put(a, b + 1, cc, TUFT); break; } }
+  function limb(p, dir, L, depth, maxD) { // grows a limb and forks it; leaves sit on the tips (and along long limbs)
+    const q = add(p, norm(add(dir, lop, .35)), L); seg(p, q, 'limb');
+    if (depth >= maxD) { cluster(add(q, [0, .5, 0]), rng(S.leafR) * Math.sqrt(sc) * (depth ? 1 : 1.15), S.flat, S.thin || .22); if (L > 2.4) cluster([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2 + .8, (p[2] + q[2]) / 2], rng(S.leafR) * .7, S.flat, .3); return; }
+    const kids = 2 + (r() < .35 ? 1 : 0); for (let k = 0; k < kids; k++) { const az = Math.atan2(dir[2], dir[0]) + (k - (kids - 1) / 2) * S.spread * 1.6 + (r() - .5) * .4, el = Math.asin(Math.max(-1, Math.min(1, dir[1]))) + .15 + (r() - .5) * .3;
+      limb(q, dirOf(az, Math.min(1.35, el)), L * S.decay * (.85 + r() * .3), depth + 1, maxD); } }
+  function deciduous(bx, bz, k, lean) { // trunk, then limbs from the crown base; maple, hickory and birch keep a leader up the middle
+    const top = Math.max(3, Math.round(h * k)), thick = o.size === 'old' && !S.slim ? .55 : 0, cells = trunk(bx, bz, top, lean, thick), maxD = Math.max(0, S.depth - (sc < 1 ? 1 : 0));
+    if (sc >= 1 && k === 1) roots(bx, bz, thick ? 6 : 4, !!thick);
+    const n = Math.max(2, Math.round(rng(S.limbs) * (sc < 1 ? .75 : 1))), a0 = r() * 6.28, c0 = Math.floor(cells.length * S.crown);
+    for (let i = 0; i < n; i++) { const at = cells[Math.min(cells.length - 1, c0 + Math.floor(r() * (cells.length - c0)))], az = a0 + i / n * 6.28 + (r() - .5) * .8;
+      limb(at, dirOf(az, rng(S.elev)), rng(S.len) * sc * k, 0, maxD); }
+    const tp = cells[cells.length - 1]; if (S.leader) limb(tp, [lop[0] * .3, 1, lop[2] * .3], 1.5 + r() * 1.5 * sc, Math.max(0, maxD - 1), maxD); else cluster(add(tp, [0, 1, 0]), rng(S.leafR) * Math.sqrt(sc), S.flat, S.thin || .22);
+    if (sp === 'willow') curtains(tp); }
+  function curtains(tp) { // willow: fuller curtains of different lengths hanging from the underside of the crown
+    const R = 7; for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) { const a = tp[0] + dx, c = tp[2] + dz, dist = Math.hypot(dx, dz); if (dist < 1.5 || Wd.hash(a, c, 71) < .3) continue;
+      let b = tp[1] + 5; while (b > y + 1 && !(Wd.get(a, b, c) && Wd.DEF[Wd.get(a, b, c)].nat === 'leaf' && !Wd.isPlant(Wd.get(a, b, c)))) b--; if (b <= y + 2) continue;
+      const len = Math.min(b - y - 2, Math.round(1 + dist * .45 + Wd.hash(c, a, 72) * 3)); for (let k = 1; k <= len; k++) put(a, b - k, c, k === 1 && Wd.hash(a, c, 73) < .6 ? B.willowLeaves : B.willowStrand); } }
+  function pine() { // tapered trunk, irregular tiers of drooping limbs with needle clusters on them, a narrow spire on top
+    const top = h, cells = trunk(x, z, top, [0, 0, 0], o.size === 'old' ? .3 : 0), bare = Math.round(cells.length * (sc >= 1 ? .32 : .15)), Rm = (2.2 + r() * .8) * Math.sqrt(sc), PL = B.pineLeaves, PT = B.pineTuft;
+    if (sc >= 1) roots(x, z, 4, o.size === 'old');
+    for (let j = bare; j < cells.length - 1; j += 1 + (r() < .55 ? 1 : 0)) { const t = (j - bare) / Math.max(1, cells.length - bare), rr = Math.max(.9, Rm * (1 - t) * (.8 + r() * .4)) + .3, c = cells[j], n = 3 + Math.floor(r() * 3), a0 = r() * 6.28;
+      for (let k = 0; k < n; k++) { if (r() < .15) continue; const az = a0 + k / n * 6.28 + (r() - .5) * .9, L = rr * (.75 + r() * .4), q = add(c, dirOf(az, -.12 - r() * .1), L); if (L > 1.2) seg(c, q, 'limb');
+        pad(q, Math.max(.9, rr * .42)); if (L > 2) pad(add(c, dirOf(az, 0), L * .55), rr * .35); } }
+    const tp = cells[cells.length - 1]; pad(tp, 1.1); put(tp[0], tp[1] + 1, tp[2], PL); put(tp[0], tp[1] + 2, tp[2], PT);
+    function pad(p, R) { const cx = Math.round(p[0]), cy = Math.round(p[1]), cz = Math.round(p[2]), ri = Math.ceil(R);
+      for (let dx = -ri; dx <= ri; dx++) for (let dz = -ri; dz <= ri; dz++) for (let dy = 0; dy <= 1; dy++) { const d = Math.hypot(dx, dz) + dy * .9 + (Wd.hash(cx + dx, cz + dz, cy + dy) - .5) * .7; if (d > R + .3) continue;
+        if (put(cx + dx, cy + dy, cz + dz, PL) && !Wd.get(cx + dx, cy + dy + 1, cz + dz) && Wd.hash(cx - dx, cz + dz, cy) < .55) put(cx + dx, cy + dy + 1, cz + dz, PT); } } }
+  function deadTree() { // standing dead hardwood: patchy bark (dead grey wood showing through), jagged top, broken stubs, a few bare forks
+    const kind = ['oak', 'maple', 'hickory'][Math.floor(r() * 3)], cells = trunk(x, z, h, [0, 0, 0], 0);
+    for (const [a, b, c] of cells) if (r() < .55 && Wd.get(a, b, c) === LOG) { Wd.set(a, b, c, B[kind + 'Log']); placed.set(a + ',' + b + ',' + c, B[kind + 'Log']); } // bark left on in patches
+    const tp = cells[cells.length - 1]; for (let k = 0; k < 2; k++) if (r() < .7) seg(tp, add(tp, dirOf(r() * 6.28, 1.1), 1 + r()), 'limb'); // splintered top
+    const n = 3 + Math.floor(r() * 3); for (let i = 0; i < n; i++) { const at = cells[Math.floor(cells.length * (.35 + r() * .55))], az = r() * 6.28, stub = r() < .45;
+      const q = add(at, dirOf(az, .3 + r() * .7), stub ? 1 : 2 + r() * 1.6); seg(at, q, 'limb'); if (!stub && r() < .6) { seg(q, add(q, dirOf(az + (r() - .5) * 1.4, .9), 1 + r()), 'limb'); if (r() < .3) put(Math.round(q[0]), Math.round(q[1]) + 1, Math.round(q[2]), B.deadTuft); } }
+    if (r() < .6) { const a = r() * 6.28, ax = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)); for (let t = 2; t < 4; t++) { const cx = Math.round(x + Math.cos(a) * t), cz = Math.round(z + Math.sin(a) * t), g = ground(cx, cz); if (g > 0 && put(cx, g + 1, cz, B.deadLimb, ax ? 1 : 0)) seeds.push([cx, g + 1, cz]); } } } // the fallen top
+  function burnedTree() { const cells = trunk(x, z, Math.max(4, Math.round(h * .85)), [0, 0, 0], o.size === 'old' ? .4 : 0);
+    for (let i = 0; i < 2 + Math.floor(r() * 3); i++) { const at = cells[Math.floor(cells.length * (.4 + r() * .5))]; seg(at, add(at, dirOf(r() * 6.28, .5 + r() * .6), 1 + r() * 1.5), 'limb'); }
+    roots(x, z, 3, false); scorch(2.3); }
+  function scorch(R) { for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) { if (Math.hypot(dx, dz) > R || r() < .3) continue; const g = Wd.get(x + dx, y, z + dz); if (g && Wd.DEF[g].nat && Wd.DEF[g].nat !== 'rock') Wd.set(x + dx, y, z + dz, r() < .5 ? B.ash : B.scorched); const p = Wd.get(x + dx, y + 1, z + dz); if (p && Wd.isPlant(p)) Wd.set(x + dx, y + 1, z + dz, 0); } }
+  function stump(brokenTop) { // cut stump shows its rings; a broken one ends in splinters
+    const top = 1 + (brokenTop ? 1 + Math.floor(r() * 2) : 0); trunk(x, z, top, [0, 0, 0], 0); roots(x, z, 3, false);
+    if (brokenTop) put(x, y + top + 1, z, BR); }
+  function lying(a, L, kind) { // a trunk lying on the ground along direction a, following the slope, face-connected; returns the last cell
+    const dx = Math.cos(a), dz = Math.sin(a), ax = Math.abs(dx) > Math.abs(dz) ? 0 : 2; let last = null;
+    for (let t = 1; t <= L; t++) { const cx = Math.round(x + dx * t), cz = Math.round(z + dz * t), g = ground(cx, cz); if (g < 0 || (last && Math.abs(g + 1 - last[1]) > 1)) break; const kd = kind(t / L);
+      if (last && last[0] !== cx && last[2] !== cz) woodAt(cx, last[1], last[2], ax, kd); if (last && g + 1 !== last[1]) woodAt(cx, Math.max(g + 1, last[1]), cz, ax, kd);
+      woodAt(cx, g + 1, cz, ax, kd); if (!last) seeds.push([cx, g + 1, cz]); last = [cx, g + 1, cz]; }
+    return last; }
+  function fallen() { // uprooted: root plate standing up with roots sticking out, disturbed soil, trunk along the ground, crown dying at the end
+    const a = o.la ?? r() * 6.28, dx = Math.cos(a), dz = Math.sin(a), px = -dz, pz = dx;
+    for (let u = -1; u <= 1; u++) for (let v = 0; v <= 2; v++) { if (Math.abs(u) === 1 && v === 2) continue; const cx = Math.round(x + px * u), cz = Math.round(z + pz * u); if (put(cx, y + 1 + v, cz, v === 2 || r() < .4 ? B.dirt : B.mud)) seeds.push([cx, y + 1 + v, cz]); } // root plate
+    for (const [u, v] of [[-2, 1], [2, 1], [0, 4]]) { const cx = Math.round(x + px * u), cz = Math.round(z + pz * u); put(cx, y + v, cz, ROOT, Math.abs(px) > .7 ? 1 : 0); } // roots out of the plate
+    for (let u = -1; u <= 1; u++) { const cx = Math.round(x - dx + px * u), cz = Math.round(z - dz + pz * u), g = Wd.get(cx, y, cz); if (g && Wd.DEF[g].nat && Wd.DEF[g].nat !== 'rock') Wd.set(cx, y, cz, r() < .5 ? B.mud : B.dryDirt); } // disturbed soil
+    const end = lying(a, Math.max(4, h + 2), t => t < .75 ? 'log' : 'limb');
+    if (end && LEAF) for (let q = 0; q < 16; q++) { const cx = end[0] + Math.round((r() - .5) * 5), cz = end[2] + Math.round((r() - .5) * 5), g = ground(cx, cz); if (g > 0 && Math.abs(g + 1 - end[1]) <= 1) put(cx, g + 1, cz, r() < .5 ? B.deadLeaves : r() < .5 ? THIN : B.deadTuft); } }
+  function snapped() { // trunk broken a few metres up (splintered top), the rest lying beside it
+    const s = 2 + Math.floor(r() * 3); trunk(x, z, s, [0, 0, 0], 0); put(x, y + s + 1, z, BR); roots(x, z, 3, false);
+    const a = o.la ?? r() * 6.28; x += Math.round(Math.cos(a + 1.57) * 1.4); z += Math.round(Math.sin(a + 1.57) * 1.4); // the top fell beside the stump
+    const end = lying(a, Math.max(3, h - s), t => t < .7 ? 'log' : 'limb');
+    if (end && LEAF) for (let q = 0; q < 12; q++) { const cx = end[0] + Math.round((r() - .5) * 4), cz = end[2] + Math.round((r() - .5) * 4), g = ground(cx, cz); if (g > 0 && Math.abs(g + 1 - end[1]) <= 1) put(cx, g + 1, cz, r() < .6 ? B.deadLeaves : THIN); } }
+  function rotten() { // an old log rotting on the floor: bark gone in places, a hollow gap, moss and mushrooms on it
+    const a = o.la ?? r() * 6.28; seeds.length = 0; let k = 0; lying(a, 3 + Math.floor(r() * 4), () => (k++ === 2 && r() < .6) ? 'limb' : 'log');
+    for (const key of [...placed.keys()]) { const [a1, b1, c1] = key.split(',').map(Number); if (Wd.get(a1, b1, c1) === LOG && r() < .5) { Wd.set(a1, b1, c1, B.deadLog); placed.set(key, B.deadLog); } if (!Wd.get(a1, b1 + 1, c1) && r() < .3) put(a1, b1 + 1, c1, r() < .5 ? B.mushrooms : B.fern); } }
+  function ground(a, c) { for (let b = y + 4; b > y - 6; b--) { const v = Wd.get(a, b, c); if (v && Wd.DEF[v].solid && Wd.DEF[v].nat !== 'leaf' && !isWood(v)) return b; } return -1; }
+  // connectivity: walk from the base through wood (leaves and tufts may hang off wood or other leaves, wood only grows from wood);
+  // anything this tree placed that the walk does not reach is removed, so no floating trunks, limbs or leaf clumps
+  function connect() { const seen = new Set(), q = [], solid = id => isWood(id) || id === B.dirt || id === B.mud;
+    for (const [a, b, c] of seeds) { const k = a + ',' + b + ',' + c; if (placed.has(k) && !seen.has(k)) { seen.add(k); q.push([a, b, c]); } }
+    while (q.length) { const [a, b, c] = q.pop(), here = placed.get(a + ',' + b + ',' + c);
+      for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) { const k = (a + dx) + ',' + (b + dy) + ',' + (c + dz); if (seen.has(k) || !placed.has(k)) continue;
+        if (solid(placed.get(k)) && !solid(here)) continue; seen.add(k); q.push([a + dx, b + dy, c + dz]); } }
+    let n = 0; for (const [k, id] of placed) { if (seen.has(k)) continue; const [a, b, c] = k.split(',').map(Number); if (Wd.get(a, b, c) === id) { Wd.set(a, b, c, 0); Wd.setState(a, b, c, 0); n++; } }
+    return n; }
 }

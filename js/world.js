@@ -154,6 +154,9 @@ for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark',
 for (const [n, pl, ph, lab, o] of [['oakTuft', 'pTuftOak*', [1, 1.4], 'Oak leaf tuft'], ['mapleTuft', 'pTuftMaple*', [1, 1.35], 'Maple leaf tuft'], ['hickoryTuft', 'pTuftHickory*', [1, 1.3], 'Hickory leaf tuft'],
   ['birchTuft', 'pTuftBirch*', [.8, 1.15], 'Birch leaf tuft'], ['pineTuft', 'pTuftPine*', [.8, 1.1], 'Pine bough tips', { pw: .8 }], ['deadTuft', 'pTuftDead*', [.8, 1.2], 'Dying leaves on twigs'], ['willowStrand', 'pStrand*', [1, 1.2], 'Hanging willow strands', { pg: null, pw: .55 }]])
   def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'leaf', pg: 'bush', pw: .72, ...(o || {}) });
+// Phase B3.1: surface roots, low and half buried (lying along z, the block state turns them)
+for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark', 'Maple'], ['hickory', 'hickoryBark', 'Hickory'], ['birch', 'birchBark', 'Birch'], ['pine', 'pineBark', 'Pine'], ['willow', 'willowBark', 'Willow'], ['dead', 'deadBark', 'Dead'], ['charred', 'charred', 'Burned']])
+  shaped(sp + 'Root', 'root', bark, { hard: .8, label: lab + ' surface root', nat: sp === 'charred' ? 'burn' : 'tree', solid: false });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
@@ -240,7 +243,7 @@ export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
-export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], root: [[.28, 0, 0, .72, .34, 1]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
@@ -675,8 +678,11 @@ export function generate() {
 let L = {}; // layer names -> index (set by init)
 const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 6, 'dryDirt*': 6, 'mud*': 6, 'riverMud*': 4, 'clay*': 4, 'meadow*': 8, 'patchy*': 8, 'litter*': 8, 'needles*': 6, 'moss*': 4,
   'limestone*': 4, 'limestoneTop*': 3, 'rock*': 6, 'mossRockSide*': 4, 'sand*': 6, 'wetSand*': 4, 'pebbles*': 6, 'ash*': 4, 'scorched*': 6, 'ivy*': 3, 'ivy_sparse*': 2, 'ivy_patch*': 2, 'ivy_climb*': 2, 'ivy_base*': 2, 'ivy_top*': 2, 'ivy_hang*': 2, 'ivy_spread*': 2, 'ivy_dead*': 2 };
+const LOG_END = [[0, 1], [2, 3], [4, 5]]; // faces that show the rings for a log lying along x, standing (y), lying along z
+export const logAxis = (id, x, y, z) => { const d = DEF[id]; if (!d.top || d.shape || (d.nat !== 'tree' && d.nat !== 'burn')) return 1; const s = getState(x, y, z) & 3; return s === 1 ? 0 : s === 2 ? 2 : 1; };
 function layerFor(id, face, x, y, z) {
-  const d = DEF[id]; let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
+  const d = DEF[id]; const ax = d.nat === 'tree' && d.top && !d.shape ? logAxis(id, x, y, z) : 1; if (ax !== 1) face = LOG_END[ax].includes(face) ? 2 : 0;
+  let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
   if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];
     return L[n.slice(0, -1) + (1 + Math.floor(hash(x, z, y) * variants[n]))]; }
   return L[n];
@@ -697,8 +703,9 @@ export function buildChunk(cx, cz) {
     const T = df.cutout ? C : O; const wv = df.plant ? 0 : wearOf(x, y, z, id), clean = wv === 0 && wear.has(cellKey(x, y, z));
     FACES.forEach((f, fi) => {
       P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
-      if (nb && (DEF[nb].opaque || (df.cutout && nb === id))) return;
+      if (nb && (DEF[nb].opaque || (df.cutout && (nb === id || (df.nat === 'leaf' && DEF[nb].nat === 'leaf' && !DEF[nb].plant))))) return; // no hidden faces between leaf blocks
       const layer = layerFor(id, fi, x, y, z); const base = T.p.length / 3; const ao = [];
+      const lax = df.nat === 'tree' && df.top ? logAxis(id, x, y, z) : 1, swap = lax !== 1 && !LOG_END[lax].includes(fi) && !(lax === 2 && f.d === 1); // lying log: bark grain runs along it
       const corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
       for (const [cu, cv] of corners) {
         Q[0] = x; Q[1] = y; Q[2] = z; if (f.s > 0) Q[f.d] += 1; Q[f.u] += cu; Q[f.v] += cv; T.p.push(Q[0], Q[1], Q[2]);
@@ -710,8 +717,9 @@ export function buildChunk(cx, cz) {
         // texture coords: tops use world x/z, sides use horizontal/vertical so images stay upright
         let tu, tv; const wx = Q[0] - x, wy = Q[1] - y, wz = Q[2] - z;
         if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = wy; } else { tu = f.s > 0 ? wx : 1 - wx; tv = wy; }
+        if (swap) { const t = tu; tu = tv; tv = t; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
-        T.l.push(layer); T.e.push(df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
+        T.l.push(layer); T.e.push(df.nat === 'leaf' ? -1 : df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
         const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
@@ -743,7 +751,7 @@ function addPlant(T, x, y, z) {
   for (let p = 0; p < n; p++) { const a = rot + p * Math.PI / n, ax = Math.cos(a) * w, az = Math.sin(a) * w, b = T.p.length / 3;
     T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
     if (flip) T.uv.push(1, 0, 0, 0, 0, 1, 1, 1); else T.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
-    for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
+    for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(df.nat === 'leaf' ? -1 : 0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
 }
 function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;

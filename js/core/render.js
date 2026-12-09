@@ -24,7 +24,17 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = .95;
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x9c6444, .016);
+// Fog (B3.1): weather haze as exp2 (fog.density, set by the weather) plus a fade over the last third of the view distance (fog.far),
+// so a clear day can see far without the chunk edge showing. A linear Fog carries both numbers: near = density, far = view edge.
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  #ifdef FOG_EXP2
+    float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
+  #else
+    float fogFactor = max( 1.0 - exp( - fogNear * fogNear * vFogDepth * vFogDepth ), smoothstep( fogFar * .62, fogFar, vFogDepth ) );
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif`;
+scene.fog = new THREE.Fog(0x9c6444, .016, 120); Object.defineProperty(scene.fog, 'density', { get() { return this.near; }, set(v) { this.near = v; } });
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, .05, 700);
 camera.rotation.order = 'YXZ';
 const vmScene = new THREE.Scene(), vmCam = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, .01, 10);
@@ -138,7 +148,7 @@ const WEAR_GLSL = `
     return col; }`;
 
 // ---------- world material (texture array + overlays + paint) ----------
-const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 }, uAmb: { value: 1 } };
+const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 }, uAmb: { value: 1 }, uLeaf: { value: .3 } };
 function worldMat(cutout) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, side: cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: cutout ? .5 : 0, transparent: false });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
@@ -148,7 +158,7 @@ function worldMat(cutout) {
       vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; vec4 wp0 = modelMatrix * vec4(position, 1.); vW = wp0.xyz;
       if (aS > .5) { float sw = sin(uTime * 1.8 + wp0.x * .7 + wp0.z * .5) * .08; transformed.x += sw; transformed.z += sw * .6; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw;
+      uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb, uLeaf; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
       ${WEAR_GLSL}`)
@@ -168,7 +178,7 @@ function worldMat(cutout) {
       // polished floors (DEF.shine): a soft sheen that catches window light and lamps, duller and patchier the more worn
       if (vSh > .5 && vNw.y > .5) { float pol = nn(vW.xz * .8 + 31.) * .6 + nn(vW.xz * 3.1) * .4; float r = .2 + vWr * .1 + smoothstep(.35, .85, pol) * (.16 + vWr * .07); roughnessFactor = clamp(mix(roughnessFactor, r, vSh / 4.), .2, .95); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * vE;
+      totalEmissiveRadiance += diffuseColor.rgb * max(vE, 0.) + (vE < -.5 ? diffuseColor.rgb * uLeaf : vec3(0.)); // leaves: sunlight passing through them (uLeaf follows the sun), so shaded foliage stays green, not black
       // polished floors: a faint sky-coloured gloss at grazing angles, as if the floor reflected the room (fades with wear and at night)
       if (vSh > .5 && vNw.y > .5) { vec3 vd = normalize(cameraPosition - vW); float fr = pow(1. - clamp(vd.y, 0., 1.), 4.); float gl = vSh / 4. * clamp(1.15 - vWr * .22, .2, 1.) * (.55 + .45 * nn(vW.xz * .8 + 31.));
         totalEmissiveRadiance += vec3(.72, .76, .8) * fr * gl * .16 * uAmb; }`);
@@ -195,7 +205,7 @@ function streamChunks(px, pz, budget = 2, all = false) { const ccx = Math.floor(
   if (key !== lastC) { lastC = key; const lim = (r + 1) * (r + 1) + r + 1; for (const [k, c] of [...chunks]) { const dx = c.cx - ccx, dz = c.cz - ccz; if (dx * dx + dz * dz > lim) dropChunk(k); } }
   let built = 0, missing = 0; for (const [dx, dz] of orderFor(r)) { const cx = ccx + dx, cz = ccz + dz; if (!inPlot(cx, cz) || chunks.has(cx + ',' + cz)) continue; if (all || built < budget || dx * dx + dz * dz <= 2) { rebuild(cx, cz, true); built++; } else missing++; } // your own chunk and its neighbours never wait
   return missing; }
-function setViewDist(n) { viewR = Math.max(2, Math.min(32, n | 0)); lastC = ''; }
+function setViewDist(n) { viewR = Math.max(2, Math.min(32, n | 0)); lastC = ''; scene.fog.far = viewR * CS - 6; }
 const chunkStats = () => ({ loaded: chunks.size, viewR, total: NX * NZ });
 const dirty = new Set();
 const markDirty = (x, z) => { const cx = Math.floor(x / CS), cz = Math.floor(z / CS); dirty.add(cx + ',' + cz);
