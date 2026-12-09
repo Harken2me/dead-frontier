@@ -11,6 +11,9 @@ export const MANIFEST_V = 1;
 export const GENERATORS = {
   classic_riverside: { v: 11, label: 'Classic Riverside', run: () => Wd.generate() },
   flat: { v: 1, label: 'Flat plot', run: m => Wd.generateFlat(m.ground || 'grass') },
+  // Phase A7: Riverside built from its template (js/data/riverside_dev.js) instead of code. Same town as Classic Riverside v11.
+  riverside_dev: { v: 1, label: 'Riverside (dev template)', run: async () => { const [{ default: t }, TW] = await Promise.all([import('../data/riverside_dev.js'), import('./tplworld.js')]);
+    Wd.generateFlat('grass'); const r = TW.stamp(t, 0, 0, 0, { visuals: false }); Wd.witems.push(...r.added.items); placeFromMarkers(); } },
 };
 export const genVersion = gen => GENERATORS[gen]?.v ?? 0;
 
@@ -39,7 +42,11 @@ export function checkManifest(m) {
   if (m.gv !== genVersion(m.gen)) return { ok: false, outdated: true, why: `generator ${m.gen} v${m.gv} -> v${genVersion(m.gen)}` };
   return { ok: true }; }
 
-export function runGenerator(m) { const g = GENERATORS[m.gen] || GENERATORS.classic_riverside; Wd.setSeed(m.seed >>> 0); g.run(m); }
+export async function runGenerator(m) { const g = GENERATORS[m.gen] || GENERATORS.classic_riverside; Wd.setSeed(m.seed >>> 0); await g.run(m); }
+// markers that stand for world things: the start spot, the note, telephone pole tops (they stay out of the marker list)
+function placeFromMarkers() { const keep = [];
+  for (const q of Wd.markers) { if (q.kind === 'player_spawn') Wd.spawns.player = [q.x, q.y, q.z, q.ry || 0]; else if (q.id === 'start_note') Wd.spawns.note = [q.x, q.y, q.z]; else if (q.kind === 'pole') Wd.poles.push([q.x, q.y, q.z]); else keep.push(q); }
+  Wd.markers.length = 0; Wd.markers.push(...keep); }
 
 // Seeded random numbers for generators: the same seed and keys always give the same sequence, on every device.
 export function rng(seed, ...keys) { let h = seed >>> 0; for (const k of keys) h = Math.imul(h ^ (k | 0), 2654435761) + 0x9e3779b9 >>> 0;
