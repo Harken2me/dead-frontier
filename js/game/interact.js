@@ -7,7 +7,7 @@ import { state, hooks } from '../core/state.js';
 import { camera, markDirty, scene } from '../core/render.js';
 import { breakDoor, doorAt, toggleDoor } from '../world/doors.js';
 import { task } from './tasks.js';
-import { breakFurn, carryCells, doAction, furnAt, openActions, placeCarry, removeFurnAt } from '../world/furniture.js';
+import { breakFurn, carryCells, doAction, fKey, furnAt, openActions, placeCarry, removeFurnAt } from '../world/furniture.js';
 import { noteMesh } from '../world/decor.js';
 import { addAmmo, isAmmo, isBlock } from '../data/items.js';
 import { countOf, cur, give, take } from './inventory.js';
@@ -49,7 +49,7 @@ function placeBlock() { const s = cur(); if (s && hooks.toolPlace && hooks.toolP
   const tg = state.target, hf = tg.dist !== undefined ? eyeV.y + dirV.y * tg.dist - tg.y : .25; setBlock(x, y, z, s.k, Wd.stateFor(s.k, P.yaw, [tg.nx, tg.ny, tg.nz], hf)); if (y === GY && s.k === B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; }
   if (!state.studio) take(state.sel); stats.placed++; sfx.place(); state.swing = .5; return true; }
 function interact() { if (task) return; if (P.carry) { placeCarry(); return; } aim(); const an = lookAnimal(); if (an) { interactAnimal(an); return; } const ca = lookCarcass(); if (ca) { harvestCarcass(ca); return; } const wi = lookWItem(); if (wiVisible(wi)) { pickWItem(wi.w); return; } const lt = lookLetter(); if (lt) { readLetter(lt); return; } const rd = lookRadio(); if (rd) { hooks.openRadio && hooks.openRadio(rd); return; } const zb = lookBody(); if (zb && (!state.target || state.target.dist > 1.2)) { searchBody(zb); return; } const ti = nearTrunk(); if (ti >= 0 && (!state.target || state.target.dist > 1.4 || state.target.y <= GY)) { openTrunk(ti); return; } if (!state.target) return;
-  if (state.target.id === B.furn) { const f = furnAt(state.target.x, state.target.y, state.target.z); if (!f) return; if (f.box && !f.locked && !CONT.has('f' + f.idx)) { state.actF = f; doAction('search'); } else openActions(f); return; } if (state.target.id === B.doorC || state.target.id === B.doorO) { const d = doorAt(state.target.x, state.target.y, state.target.z); if (d) toggleDoor(d); return; }
+  if (state.target.id === B.furn) { const f = furnAt(state.target.x, state.target.y, state.target.z); if (!f) return; if (f.box && !f.locked && !CONT.has(fKey(f))) { state.actF = f; doAction('search'); } else openActions(f); return; } if (state.target.id === B.doorC || state.target.id === B.doorO) { const d = doorAt(state.target.x, state.target.y, state.target.z); if (d) toggleDoor(d); return; }
   const [nx, ny, nz] = Wd.spawns.note || [-9, -9, -9]; if (!stats.noteRead && state.target.x === Math.floor(nx) && state.target.z === Math.floor(nz)) { stats.noteRead = true; scene.remove(noteMesh); openOv('noteOv'); return; }
   if (state.target.id === B.crate) { openCrate(state.target.x, state.target.y, state.target.z); return; }
   if (state.target.id === B.bed) { const night = state.clock > 20 * 60 || state.clock < 5 * 60; if (!night && P.sleep > 60) { toast('Not tired yet'); return; }
