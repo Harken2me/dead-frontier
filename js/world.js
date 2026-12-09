@@ -3,7 +3,10 @@ import * as THREE from 'three';
 // World size is fixed for one page load. Developer Studio projects pick their own plot size, passed in through
 // sessionStorage before the page (re)loads, so every module sees the right size from the start.
 export const BOOT = (() => { try { const b = JSON.parse(sessionStorage.getItem('df_boot') || 'null'); return b && b.mode === 'studio' ? b : null; } catch (_) { return null; } })();
-export const CS = 16, W = BOOT ? BOOT.W : 96, H = BOOT ? BOOT.H : 40, D = BOOT ? BOOT.D : 160, GY = BOOT ? BOOT.GY : 10;
+// Phase B: generators with their own footprint (the 512 m foothills test region) also set the size before the page loads.
+const GSIZE = (() => { try { const g = sessionStorage.getItem('df_boot_gen'); return g === 'foothills_test' ? { W: 512, H: 96, D: 512, GY: 36 } : null; } catch (_) { return null; } })();
+const SZ = BOOT || GSIZE;
+export const CS = 16, W = SZ ? SZ.W : 96, H = SZ ? SZ.H : 40, D = SZ ? SZ.D : 160, GY = SZ ? SZ.GY : 10;
 // ---- block types ----
 export const B = {}; export const DEF = [];
 function def(name, o) { const id = DEF.length; B[name] = id; DEF.push({ name, solid: true, opaque: true, cutout: false, plant: false, hard: 1, emit: 0, ...o }); }
