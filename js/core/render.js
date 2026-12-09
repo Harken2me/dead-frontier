@@ -149,7 +149,7 @@ const WEAR_GLSL = `
 
 // ---------- world material (texture array + overlays + paint) ----------
 const U = { uT: { value: null }, uOv: { value: null }, uDec: { value: null }, uTime: { value: 0 }, uAmb: { value: 1 }, uLeaf: { value: .3 } };
-function worldMat(cutout) {
+function worldMat(cutout, rep) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93, metalness: 0, side: cutout ? THREE.DoubleSide : THREE.FrontSide, alphaTest: cutout ? .5 : 0, transparent: false });
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
@@ -163,7 +163,7 @@ function worldMat(cutout) {
       float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
       ${WEAR_GLSL}`)
       .replace('#include <map_fragment>', `
-      vec2 tu = vec2(vT.x, 1. - vT.y); vec4 tc = texture(uT, vec3(tu, floor(vL + .5)));
+      vec2 tu = ${rep ? 'fract(vec2(vT.x, -vT.y))' : 'vec2(vT.x, 1. - vT.y)'}; vec4 tc = texture(uT, vec3(tu, floor(vL + .5)));
       ${cutout ? 'if (tc.a < .5) discard;' : ''}
       if (vDc > -.5) { vec4 d = texture(uDec, vec3(tu, vDc)); tc.rgb = mix(tc.rgb, d.rgb, d.a); }
       if (vO > -.5) { vec4 o = texture(uOv, vec3(tu, floor(vO + .5))); tc.rgb = mix(tc.rgb, o.rgb, o.a); }
@@ -186,6 +186,8 @@ function worldMat(cutout) {
   return m;
 }
 const matO = worldMat(false), matC = worldMat(true);
+/* master trees: UVs in metres, repeated per 1 m tile */
+const matTO = worldMat(false, true), matTC = worldMat(true, true);
 // Chunk meshes stream around the camera (Phase A3): only chunks within the view distance get a mesh, nearest first, a few per frame,
 // and chunks a ring past it are dropped and their geometry freed. Edits to a chunk that has no mesh need nothing: it is meshed fresh
 // from the blocks when you come back. View distance (in 16-block chunks) is a setting; fog hides the edge.
@@ -221,5 +223,6 @@ far.receiveShadow = true;
 scene.add(far);
 
 export { gradeU };
+export { matO, matC, matTO, matTC };
 export { sky, far, canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
   rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };

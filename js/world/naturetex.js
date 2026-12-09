@@ -276,6 +276,7 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   const AUT = [[96, 44, 26], [142, 64, 30], [176, 100, 38], [190, 136, 52]];
   // dense versions for crowns, thin versions for crown edges and young or dying trees
   add('oakLeaves', N.leaves(OAK, .2)); add('oakThin', N.leaves(OAK, .5, { n: 600 })); add('mapleLeaves', N.leaves(MAPLE, .2, { fall: .8, leaf: [1.8, 1.8, 1.2, 1] })); add('mapleThin', N.leaves(MAPLE, .5, { n: 600, fall: .78, leaf: [1.8, 1.8, 1.2, 1] }));
+  add('oakLeafVox', N.leaves(OAK, -1, { n: 1500, leaf: [1.2, 1.3, .8, .7] })); // master trees: dense leaf clusters for 12.5 cm leaf voxels (no see-through holes)
   add('mapleGreen', N.leaves(MAPLE, .2, { leaf: [1.8, 1.8, 1.2, 1] })); add('mapleGreenThin', N.leaves(MAPLE, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1] }));
   add('mapleAutumn', N.leaves(AUT, .22, { leaf: [1.8, 1.8, 1.2, 1], fall: .62 })); add('mapleAutumnThin', N.leaves(AUT, .5, { n: 600, leaf: [1.8, 1.8, 1.2, 1], fall: .6 }));
   add('birchLeaves', N.leaves(BIRCH, .3, { leaf: [1.2, 1.2, .9, .6] })); add('birchThin', N.leaves(BIRCH, .54, { n: 600, leaf: [1.2, 1.2, .9, .6] })); add('pineLeaves', N.needleLeaves());
