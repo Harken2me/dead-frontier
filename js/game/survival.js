@@ -10,6 +10,7 @@ import { P } from './player.js';
 import { SHAFT_U } from '../props.js';
 import { att, toast } from '../ui/hud.js';
 import { sfx } from '../core/audio.js';
+import * as Wd from '../world.js';
 import { closeOv, openOv } from '../ui/overlays.js';
 
 // ---------- survival, time, quests ----------
@@ -20,7 +21,7 @@ const QUEST = [ { t: 'Read the note in your motel room', done: () => stats.noteR
   { t: () => `Build a shelter: place blocks (${Math.min(stats.placed, 20)}/20)`, done: () => stats.placed >= 20 },
   { t: 'Make it to morning', done: () => state.day > 1 && state.clock > 6 * 60 } ];
 let questDone = [false, false, false, false];
-function drawQuest() { const ul = $('ql'); ul.innerHTML = ''; let shown = 0;
+function drawQuest() { const ul = $('ql'); ul.innerHTML = ''; let shown = 0; if (!Wd.spawns.note && !state.studio) $('quest').style.display = 'none'; // the motel story only exists on Riverside maps
   QUEST.forEach((q, i) => { const max = innerHeight < 430 ? 2 : 3; if (shown >= max) return; if (questDone[i] && QUEST.slice(i + 1).some(d => !d) && max < 3) return;
     const li = document.createElement('li'); li.textContent = typeof q.t === 'function' ? q.t() : q.t; if (questDone[i]) li.className = 'done'; ul.appendChild(li); shown++; }); }
 // quest tracker: collapsible (saved per device); the header opens the Quests screen
@@ -53,8 +54,8 @@ function applyTime() { const { el, dir } = sunState(); let p;
   skyU.uSun.value.copy(dir); scene.fog.color.copy(p[2]).multiplyScalar(.82); scene.fog.density = lerp(.016, .028, night);
   const sunUp = sm(-1, 4, el); SHAFT_U.uDay.value = sm(-1, 6, el) * (1 - (state.rain || 0) * .85) * lerp(1.25, 1, sm(8, 30, el)); SHAFT_U.uTime.value = performance.now() / 1000; const moonDir = dir.clone().negate(); moonDir.y = Math.abs(moonDir.y) + .5; moonDir.normalize();
   const L = sunUp > .01 ? dir : moonDir; sun.userData.dir = L.clone().multiplyScalar(80);
-  sun.intensity = sunUp * lerp(3.4, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35; sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
-  hemi.intensity = lerp(.85, .14, night) + sm(15, 40, el) * .3; hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7);
+  sun.intensity = sunUp * lerp(3.1, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35; sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
+  hemi.intensity = lerp(1, .14, night) + sm(0, 25, el) * .32 + sunUp * .22; // brighter fill on the shade side, already from early morning hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7);
   U.uAmb.value = hemi.intensity; vmHemi.intensity = lerp(1.2, .25, night); vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * .45;
   for (const s of signMeshes) if (s.material.emissiveIntensity > 0) s.material.emissiveIntensity = 1.2 + Math.sin(performance.now() / 90) * (rnd() < .02 ? 1.2 : .15);
   const hh = Math.floor(state.clock / 60) % 24, mm = Math.floor(state.clock % 60); $('time').textContent = `${(hh % 12) || 12}:${String(mm).padStart(2, '0')} ${hh < 12 ? 'AM' : 'PM'}`;

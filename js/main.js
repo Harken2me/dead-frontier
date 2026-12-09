@@ -6,7 +6,7 @@ import { buildTextures, arrayFromFiles } from './textures.js';
 import * as Wd from './world.js';
 import { state, hooks } from './core/state.js';
 import { $, isTouch } from './core/util.js';
-import { NX, NZ, U, applyQuality, canvas, rebuild, renderer, setupPost, streamChunks, setViewDist } from './core/render.js';
+import { NX, NZ, U, applyQuality, canvas, far, rebuild, renderer, setupPost, streamChunks, setViewDist } from './core/render.js';
 import { buildSigns, makeCar } from './world/scenery.js';
 import { buildDoors } from './world/doors.js';
 import { buildFurniture } from './world/furniture.js';
@@ -46,7 +46,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
     for (let i = 0; i < L.length; i += 32) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return [r / c, g / c, b / c]; });
   if (STUDIO) $('load').textContent = 'Opening ' + STUDIO.name + '…'; const bootGen = ssGet('df_boot_gen'); ssDel('df_boot_gen'); // a world made by another generator reloads the page with it (A7)
-  state.manifest = STUDIO ? newManifest({ gen: 'flat', ground: STUDIO.ground, seed: 0, size: 'classic' }) : newManifest(bootGen && GENERATORS[bootGen] ? { gen: bootGen } : {}); await runGenerator(state.manifest); { const sp = Wd.spawns.player || [Wd.W / 2, 0, Wd.D / 2]; setViewDist(hooks.SET?.view || (isTouch ? 6 : 8)); streamChunks(sp[0], sp[2], 0, true); } computeTops();
+  state.manifest = STUDIO ? newManifest({ gen: 'flat', ground: STUDIO.ground, seed: 0, size: 'classic' }) : newManifest(bootGen && GENERATORS[bootGen] ? { gen: bootGen } : {}); await runGenerator(state.manifest); far.position.y = (Wd.spawns.edgeY ?? Wd.GY) + .98; { const sp = Wd.spawns.player || [Wd.W / 2, 0, Wd.D / 2]; setViewDist(hooks.SET?.view || (isTouch ? 6 : 8)); streamChunks(sp[0], sp[2], 0, true); } computeTops();
   takeBase(); buildSigns(); Wd.cars.forEach(makeCar); buildDoors(); buildDecor(); buildFurniture(); buildWItems(); if (!STUDIO && GENERATORS[state.manifest.gen]?.life !== false) { spawnAnimals(); buildPoles(); buildNote(); }
   setupPost(); applyQuality(); fitView(true);
   const infM = Wd.markers.filter(m => m.kind === 'infected'); // templates place their infected with markers (A7); Classic Riverside keeps its list

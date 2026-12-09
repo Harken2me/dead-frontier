@@ -43,6 +43,8 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
   // wetlands: soggy hollows on the flood plain, pressed down close to the water table
   const wet = new Float32Array(N); for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, d = rivD[i]; if (d < 12 || d > 85) continue;
     const t = smooth(.49, .58, fbm(x / 45, z / 45, S + 29, 3)) * smooth(85, 50, d) * smooth(12, 18, d) * smooth(WL + 15, WL + 7, hgt[i]); if (t <= 0) continue; wet[i] = t; const lo = WL + 1.2 + fbm(x / 9, z / 9, S + 27, 2) * 1.2; hgt[i] = hgt[i] + (lo - hgt[i]) * t; }
+  // map edge: the hills ease down to flood-plain height over the last 40 m so the land meets the far ground ring without a cliff
+  const EH = WL + 4; for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (rivD[i] < 12) continue; const e = Math.min(x, z, W - 1 - x, D - 1 - z); if (e >= 40) continue; hgt[i] = EH + (hgt[i] - EH) * smooth(0, 40, e) * smooth(12, 20, rivD[i]) + (hgt[i] - EH) * (1 - smooth(12, 20, rivD[i])); }
   // farms: the flattest open ground near the road, away from the river. One big farm split into corn, wheat and fallow,
   // and a smaller field on the other side of the valley. Each field is levelled with a soft 12 m blend into the land.
   const farms = [], flat = (x, z, w, d) => { let mn = 1e9, mx = -1e9; for (let dz = 0; dz < d; dz += 6) for (let dx = 0; dx < w; dx += 6) { const v = hgt[(z + dz) * W + x + dx]; mn = Math.min(mn, v); mx = Math.max(mx, v); } return [mx - mn, Math.round((mn + mx) / 2)]; };
@@ -143,6 +145,7 @@ export function generateFoothills(m) {
     else if (b === BIOME.hills) { if (v < .5) deco('boulder', x, z, Math.floor(r() * 5), r() * 6.28); else if (v < .7) deco('stones', x, z, 1, r() * 6.28); }
     else if (b === BIOME.bank) { if (v < .4) deco('driftwood', x, z, Math.floor(r() * 2), r() * 6.28); else if (v < .6) deco('stones', x, z, 1, 0); }
     else if (b === BIOME.meadow && v < .05) deco('boulder', x, z, 0, r() * 6.28); }
+  delete Wd.spawns.note; Wd.spawns.edgeY = WL + 4; // top block of the edge ground: the far ground ring sits level with it
   // 6 start on the road just north of the bridge, facing south over the valley
   const sz = Math.round(P.riverZ(Math.round(P.roadX(0)))) - 30, sx = Math.round(P.roadX(sz)); Wd.spawns.player = [sx + .5, surf(sx, sz) + 1, sz + .5, Math.PI];
   const mk = (x, z, n) => Wd.markers.push({ kind: 'infected', x: x + .5, y: surf(x, z) + 1, z: z + .5, n }); mk(sx + 3, sz - 25, 1); mk(sx - 30, sz - 20, 2);

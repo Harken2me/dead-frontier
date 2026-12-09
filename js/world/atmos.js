@@ -162,8 +162,9 @@ function breath(dt, cold) { breathT -= dt; if (cold && breathT <= 0) { breathT =
 const MOODS = [[[.86, .96, 1.12], .62], [[1.05, 1.04, .8], .72], [[1.12, .98, .84], 1.05], [[1, 1, 1], .42]];
 let inside = 0, insideT = 0, moodA = 0; const moodT = new THREE.Vector3(1, 1, 1); let moodS = 1, coldMood = false;
 const rainSrc = []; let rainScanT = 0;
-function covered(cp) { let up = 0, side = 0; for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (Wd.raycast({ x: cp.x + dx, y: cp.y, z: cp.z + dz }, { x: 1e-4, y: 1, z: 1e-4 }, 24)) up++;
-  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; if (Wd.raycast({ x: cp.x, y: cp.y, z: cp.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 9)) side++; } return (up / 5) * Math.min(1, side / 6.5); }
+const solidCover = id => id !== 0 && id !== Wd.B.collide && Wd.DEF[id].nat !== 'leaf' && !Wd.isPlant(id); // tree canopies are not a roof
+function covered(cp) { let up = 0, side = 0; for (const [dx, dz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) if (Wd.raycast({ x: cp.x + dx, y: cp.y, z: cp.z + dz }, { x: 1e-4, y: 1, z: 1e-4 }, 24, solidCover)) up++;
+  for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283; if (Wd.raycast({ x: cp.x, y: cp.y, z: cp.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 9, solidCover)) side++; } return (up / 5) * Math.min(1, side / 6.5); }
 function scanRain(cp) { rainSrc.length = 0; const B = Wd.B, x0 = Math.floor(cp.x), y0 = Math.floor(cp.y), z0 = Math.floor(cp.z); if (!B.ceilBroken) return;
   for (let x = x0 - 10; x <= x0 + 10; x++) for (let z = z0 - 10; z <= z0 + 10; z++) for (let y = y0 - 2; y <= y0 + 8; y++) { if (Wd.get(x, y, z) !== B.ceilBroken) continue; let sky = true; for (let k = y + 1; k < y + 30; k++) if (Wd.solid(x, k, z)) { sky = false; break; } if (sky) rainSrc.push({ x: x + .3 + Math.random() * .4, y, z: z + .3 + Math.random() * .4, v: 1, rain: true }); } }
 const nearCrit = [], paperSrc = [];

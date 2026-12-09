@@ -44,4 +44,11 @@ if (pts.farm) await shot('farm', pts.farm[0] - 80, pts.farm[1], 3, -Math.PI / 2,
 await shot('ridge', pts.ridge[0], pts.ridge[1], 3, Math.PI * .8, -.18);
 for (const k of ['forest', 'pine', 'wetland', 'meadow', 'scrub']) if (pts[k]) await shot(k, pts[k][0], pts[k][1], 1.7, 0.6, -.06);
 await shot('air', B[0] - 30, B[1] - 70, 18, Math.PI * .85, -.35, false); await ev(() => { __dbg.t = 18 * 60 + 40; }); await shot('dusk', B[0], B[1] - 45, 1.7, Math.PI, -.12);
+// lighting checks Lucas asked for: forest at sunrise and evening, the night sky from a hill, the map edge
+await ev(() => { __dbg.t = 5 * 60 + 50; }); await shot('morning_forest', pts.forest[0], pts.forest[1], 1.7, 0.6, -.06);
+await ev(() => { __dbg.t = 19 * 60 + 15; }); await shot('evening_forest', pts.forest[0], pts.forest[1], 1.7, 2.2, -.06);
+await ev(() => { __dbg.t = 45; }); await shot('night_sky', pts.ridge[0], pts.ridge[1], 2, 2.4, .35);
+await ev(() => { __dbg.t = 5 * 60 + 37; }); await shot('dawn_sky', pts.ridge[0], pts.ridge[1], 2, 0.9, .3);
+await ev(() => { __dbg.t = 10 * 60; }); await shot('edge', 470, 60, 10, -Math.PI / 2, -.15, false);
+ok('quest', await ev(() => document.getElementById('quest').style.display));
 ok('errors', errs.slice(0, 5)); console.log('B2 ' + JSON.stringify(R));

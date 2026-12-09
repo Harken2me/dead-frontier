@@ -7,7 +7,7 @@ import { updateLights } from '../world/decor.js';
 import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
-import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sun, streamChunks } from '../core/render.js';
+import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sky, sun, streamChunks } from '../core/render.js';
 import { siren } from '../world/scenery.js';
 import { toggleDoor, updateDoors } from '../world/doors.js';
 import { endTask, startTask, task, taskVM, updateTask } from './tasks.js';
@@ -136,7 +136,7 @@ function update(dt) {
   updateDoors(dt); updateCarry(); candleL.intensity = 2 + Math.sin(U.uTime.value * 9) * .25 + Math.sin(U.uTime.value * 23) * .15; sirenT += dt; const on = Math.floor(sirenT * 3) % 2; for (const [r, b] of siren) { r.material.emissiveIntensity = on ? 3 : 0; b.material.emissiveIntensity = on ? 0 : 3; }
   // shadows follow the player, snapped to texels to avoid shimmer
   const sd = sun.userData.dir || new THREE.Vector3(0, 80, 0), snap = 72 / sun.shadow.mapSize.x; const cx = Math.round(P.pos.x / snap) * snap, cz = Math.round(P.pos.z / snap) * snap;
-  sun.target.position.set(cx, GY, cz); sun.position.set(cx + sd.x, GY + sd.y, cz + sd.z);
+  const gy = Math.max(GY, Math.round(P.pos.y) - 2); sun.target.position.set(cx, gy, cz); sun.position.set(cx + sd.x, gy + sd.y, cz + sd.z); sky.position.copy(camera.position); // sky dome and shadow box follow the player (hills sit far above GY)
   // HUD
   hudT -= dt; if (hudT <= 0) { hudT = .15; drawBars(); if (!state.studio) checkQuest(); }
   state.autoT -= dt; if (state.autoT <= 0) { state.autoT = 45; saveGame(); }
