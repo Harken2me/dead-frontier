@@ -84,6 +84,7 @@ function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) pla
   if (hpl && (!state.target || hpl.t < state.target.dist) && (!hz || hpl.t < hz.t) && (!ha || hpl.t < ha.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hooks.hitPlayer(hpl.peer, Math.round(STR() * M.dmg * .6), dirV, false); } state.breakT = 0; return; }
   if (ha && (!state.target || ha.t < state.target.dist) && (!hz || ha.t < hz.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); } state.breakT = 0; return; }
   if (hz && (!state.target || hz.t < state.target.dist)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtZombie(hz.z, Math.round(STR() * M.dmg), dirV, hz.part, M.sh); } state.breakT = 0; return; }
+  if (hooks.treeHit && hooks.treeHit(k, dt, pressed, eyeV, dirV)) { state.breakT = 0; return; } /* master trees: chop or saw (felling.js) */
   if (!state.target) { state.breakT = 0; return; } const id = state.target.id, d = DEF[id]; if (d.hard >= 999) { state.breakT = 0; return; }
   const key = state.target.x + ',' + state.target.y + ',' + state.target.z; if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; }
   const wood = [B.planks, B.boards, B.log, B.crate, B.shelf, B.door, B.doorC, B.doorO, B.bed, B.furn, B.leaves, B.siding, B.sidingBlue, B.trim].includes(id);

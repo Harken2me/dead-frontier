@@ -5,6 +5,7 @@
 import * as Wd from '../world.js';
 import { rng } from './manifest.js';
 import { growTree } from './trees.js';
+import { treeSolidCells } from './treemodel.js';
 const { B } = Wd;
 // integer hash (Math.imul keeps every bit; the float multiply in world.js loses low bits and makes boxy noise at large seeds)
 const hash = (x, z, s = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
@@ -84,7 +85,7 @@ export function biomeShares(P) { const c = new Array(BIOME_NAMES.length).fill(0)
 export const debug = {}; // last generated map's stand and fire lookups, for tests
 export function generateFoothills(m) {
   Wd.generateFlat('grass'); Wd.clearBlocks(); // resets every world list, then an empty block store
-  const P = planFoothills(m.seed >>> 0), { W, D, hgt, biome, rivD } = P, r = rng(m.seed >>> 0, 77), set = Wd.set, H = FOOT.H;
+  const P = planFoothills(m.seed >>> 0), { W, D, hgt, biome, rivD, roadD } = P, r = rng(m.seed >>> 0, 77), set = Wd.set, H = FOOT.H;
   const nz = (x, z, s) => hash(x, z, P.seed + s);
   // 1 columns: bedrock, stone, soil, a surface that fits the biome; limestone shows on steep ground and in the hills
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, h = Math.max(2, Math.min(H - 10, Math.round(hgt[i]))), b = biome[i], sl = P.slope(x, z), lime = b === BIOME.hills || sl > 1.6;
@@ -175,6 +176,17 @@ export function generateFoothills(m) {
   delete Wd.spawns.note; Wd.spawns.edgeY = WL + 4; // top block of the edge ground: the far ground ring sits level with it
   // 6 start on the road just north of the bridge, facing south over the valley
   const sz = Math.round(P.riverZ(Math.round(P.roadX(0)))) - 30, sx = Math.round(P.roadX(sz)); Wd.spawns.player = [sx + .5, surf(sx, sz) + 1, sz + .5, Math.PI];
+  // 7 master-tree test grove (felling): one of each species plus young/old/autumn/dead, beside the road near the start. The old
+  // block trees in that patch are cleared first; each tree gets trunk colliders (treemodel treeSolidCells)
+  { const SPG = [['mt_oak', 0], ['mt_maple', 0], ['mt_birch', 0], ['mt_hickory', 0], ['mt_pine', 0], ['mt_willow', 0], ['mt_oak', 1], ['mt_oak', 2], ['mt_maple', 10], ['mt_pine', 4]], R2 = rng(m.seed, 'grove'); let k = 0;
+    const cand = []; for (let dz = -26; dz <= 14; dz += 10) for (let dx = -44; dx <= 44; dx += 11) { if (Math.abs(dx) < 10) continue; const x = sx + dx, z = sz + dz, i = z * W + x; if (x < 8 || z < 8 || x >= W - 8 || z >= D - 8) continue;
+      if (roadD[i] < 7 || rivD[i] < 8 || biome[i] === BIOME.river || biome[i] === BIOME.farm || P.slope(x, z) > 1.1 || surf(x, z) <= WL) continue; cand.push([x, z, Math.hypot(dx, dz)]); }
+    cand.sort((a, b) => a[2] - b[2]);
+    for (const [x, z] of cand) { if (k >= SPG.length) break; const [type, v] = SPG[k++], y = surf(x, z) + 1;
+      for (let cz = z - 7; cz <= z + 7; cz++) for (let cx = x - 7; cx <= x + 7; cx++) for (let cy = y - 3; cy < y + 30; cy++) { const id = Wd.get(cx, cy, cz); if (id && (Wd.DEF[id].nat === 'tree' || Wd.DEF[id].nat === 'leaf')) Wd.set(cx, cy, cz, 0); }
+      for (let q = Wd.decor.length - 1; q >= 0; q--) if (Math.hypot(Wd.decor[q].x - x - .5, Wd.decor[q].z - z - .5) < 3) Wd.decor.splice(q, 1);
+      const o = { type, v, x: x + .5, y, z: z + .5, ry: R2() * 6.28, sd: (x * 13 + z * 7) | 0, cond: 2 }; Wd.decor.push(o);
+      for (const [cx, cy, cz] of treeSolidCells(o)) if (!Wd.get(cx, cy, cz) || Wd.isPlant(Wd.get(cx, cy, cz))) Wd.set(cx, cy, cz, B.collide); } }
   const mk = (x, z, n) => Wd.markers.push({ kind: 'infected', x: x + .5, y: surf(x, z) + 1, z: z + .5, n }); mk(sx + 3, sz - 25, 1); mk(sx - 30, sz - 20, 2);
   return P;
 }

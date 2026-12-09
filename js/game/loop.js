@@ -49,6 +49,7 @@ function zWaypoint(z, tp, dt) { z.pathT = (z.pathT || 0) - dt; const gy = Math.f
   return P2[0] || null; }
 // infected, animals, projectiles: run every frame; in multiplayer they keep running while this player is paused or dead
 function worldSim(dt, night) {
+  if (hooks.treeTick) hooks.treeTick(dt); /* falling trees (felling.js) */
   if (state.netGuest) { zPuppets(dt); updateSpit(dt); updateShots(dt); updateAnimals(dt); return; }
   const TG = playerTargets();
   // infected

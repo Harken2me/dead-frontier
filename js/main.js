@@ -24,6 +24,7 @@ import { spawnAnimals } from './game/creatures.js';
 import { closeOv, openOv } from './ui/overlays.js';
 import { spawnPlayer } from './ui/settings.js';
 import { update } from './game/loop.js';
+import './game/felling.js';
 import { GENERATORS, newManifest, runGenerator } from './world/manifest.js';
 // session storage can throw in some browsers and embedded views ("The operation is insecure"): never let it stop the game
 const ssGet = k => { try { return sessionStorage.getItem(k); } catch (_) { return null; } }, ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) {} }, ssDel = k => { try { sessionStorage.removeItem(k); } catch (_) {} };

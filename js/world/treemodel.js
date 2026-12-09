@@ -89,6 +89,7 @@ function prepare(name) { let P = cache.get(name); if (P) return P; let T, mat = 
 export { MT_LOOKS };
 export function treeModelOf(o) { if (!o.type || !o.type.startsWith('mt_')) return { name: o.model || 'oak_master', bare: o.v === 1 };
   const L = MT_LOOKS[o.v | 0] || MT_LOOKS[0]; return { name: ['gen', o.type.slice(3), L[0], L[1], ((o.sd | 0) % 4 + 4) % 4].join('|'), bare: !!L[3], leaf: L[4] }; }
+export { prepare as prepareTree, buildGeo as buildTreeGeo, coarse as coarseTree, isW, rootLift };
 export const treeReport = name => prepare(typeof name === 'string' ? name : treeModelOf(name).name).report;
 
 // downsampled occupancy for distant views: a cell is wood if any wood falls in it, else leaf if enough leaves do
@@ -126,7 +127,8 @@ function buildGeo(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = Wd.layerN
       T2.p.push(wx, yy, -wy); T2.n.push(gn[0], gn[1], gn[2]); T2.c.push(col[0], col[1], col[2]);
       // world-repeat texture, 1 m per tile; bark grain follows the limb: v runs along the limb axis
       let tu, tv; if (d === 2) { tu = wx; tv = wy; } else if (d === 0) { tu = wy; tv = wz; } else { tu = wx; tv = wz; }
-      if (isW(m) && gr !== 2) { if (d === 2) { tu = gr === 0 ? wy : wx; tv = gr === 0 ? wx : wy; } else if (d !== gr) { tu = wz; tv = gr === 0 ? wx : wy; } }
+      if (m === 3 && d === 2 && opt.ring) { const G2 = opt.ring; tu = (wx - G2[0]) / (2 * G2[2]) + .5; tv = (wy - G2[1]) / (2 * G2[2]) + .5; } /* a felled stump: growth rings centred on the trunk */
+      else if (isW(m) && gr !== 2) { if (d === 2) { tu = gr === 0 ? wy : wx; tv = gr === 0 ? wx : wy; } else if (d !== gr) { tu = wz; tv = gr === 0 ? wx : wy; } }
       if (m === 2) { tu *= 2; tv *= 2; } /* leaf texture at 50 cm so single leaves show on 12.5 cm cells */ T2.uv.push(tu, tv); T2.l.push(m === 2 ? leafL : m === 3 ? topL : barkL); T2.e.push(m === 2 ? -1 : -.6); /* bark: a little light bounced from the ground and leaves, so shaded trunks stay brown */ }
     if (s > 0) T2.i.push(base, base + 1, base + 2, base, base + 2, base + 3); else T2.i.push(base, base + 2, base + 1, base, base + 3, base + 2); }
   const mk = T2 => { const gg = new THREE.BufferGeometry(); if (!T2.p.length) return gg; const n = T2.p.length / 3;
@@ -144,12 +146,13 @@ function rootLift(o) { const g0 = groundAt(o.x, o.z, o.y); const memo = new Map(
     const t = Math.min(1, (r - .8) / .9), fade = 1 - Math.max(0, (wz - .5) / .7); return h * t * Math.max(0, fade); };
   let flat = true; for (let a = 0; a < 8 && flat; a++) for (const r of [2, 3.5]) if (Math.abs(groundAt(o.x + Math.cos(a * .785) * r, o.z + Math.sin(a * .785) * r, o.y) - g0) > .01) { flat = false; break; }
   return flat ? null : f; }
-function groundAt(x, z, y0) { const X = Math.floor(x), Z = Math.floor(z); for (let y = Math.floor(y0) + 4; y > Math.floor(y0) - 6; y--) { const id = Wd.get(X, y, Z); if (id && Wd.DEF[id].solid && !Wd.DEF[id].plant && Wd.DEF[id].nat !== 'leaf') return y + (Wd.halfAt(X, y, Z) ? .5 : 1); } return y0; }
+function groundAt(x, z, y0) { const X = Math.floor(x), Z = Math.floor(z); for (let y = Math.floor(y0) + 4; y > Math.floor(y0) - 6; y--) { const id = Wd.get(X, y, Z); if (id && id !== Wd.B.collide && Wd.DEF[id].solid && !Wd.DEF[id].plant && Wd.DEF[id].nat !== 'leaf') return y + (Wd.halfAt(X, y, Z) ? .5 : 1); } return y0; }
 
 // the placed tree: LOD group (full detail near, 25 cm and 50 cm occupancy further out). Geometry is shared by every copy on flat ground.
-export function treeVisual(o) { const { name, bare, leaf } = treeModelOf(o), P = prepare(name), lift = rootLift(o), key = name + (bare ? ':bare' : '') + (leaf ? ':' + leaf : '');
+export function treeVisual(o) { const { name, bare, leaf } = treeModelOf(o), P = prepare(name), lift = rootLift(o), key = name + (bare ? ':bare' : '') + (leaf ? ':' + leaf : ''), live = o._L; /* felling: this tree's own cut occupancy */
   const lvl = (f, dist) => { const k = key + ':' + f + (lift ? ':' + o.x + ',' + o.z : ''); let G = cache.get(k);
-    if (!G) { const T = f === 1 ? P.T : coarse(P.T, f); G = buildGeo(T, { e: f === 1 ? P.e : null, ax: f === 1 ? P.ax : null, noLeaf: bare, lift, ...P.mat, ...(leaf ? { leaf } : {}) }); if (!lift) cache.set(k, G); }
+    if (live) { const T = f === 1 ? live : coarse(live, f); G = buildGeo(T, { e: f === 1 ? P.e : null, ax: f === 1 ? P.ax : null, noLeaf: bare, lift, ring: o._ring, ...P.mat, ...(leaf ? { leaf } : {}) }); }
+    else if (!G) { const T = f === 1 ? P.T : coarse(P.T, f); G = buildGeo(T, { e: f === 1 ? P.e : null, ax: f === 1 ? P.ax : null, noLeaf: bare, lift, ...P.mat, ...(leaf ? { leaf } : {}) }); if (!lift) cache.set(k, G); }
     const grp = new THREE.Group(), mw = new THREE.Mesh(G.wood, matO), ml = new THREE.Mesh(G.leaf, matC); mw.castShadow = mw.receiveShadow = true; ml.receiveShadow = true; ml.castShadow = f <= 2; grp.add(mw, ml); return [grp, dist]; };
   const lod = new THREE.LOD(); for (const [m, d] of [lvl(1, 0), lvl(2, 38), lvl(4, 90)]) lod.addLevel(m, d); lod.userData.tree = name; return lod; }
 // 1 m cells the trunk and the thick limb bases really fill (for walking into the tree); the crown stays walk-through
