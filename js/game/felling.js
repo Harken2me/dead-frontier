@@ -13,7 +13,7 @@ import * as Wd from '../world.js';
 import { state, hooks } from '../core/state.js';
 import { scene, matTO, matTC } from '../core/render.js';
 import { sfx } from '../core/audio.js';
-import { prepareTree, buildTreeGeo, coarseTree, treeModelOf, isW } from '../world/treemodel.js';
+import { prepareTree, buildTreeGeo, coarseTree, treeModelOf, isW, treeModelReady, liveReady, meshGridSoon } from '../world/treemodel.js';
 import { decorVisual, removeDecorVisual } from '../world/decor.js';
 import { P } from './player.js';
 import { zombies, hurtZombie } from './zombies.js';
@@ -36,7 +36,7 @@ const BAND = 3, needCut = o => { const id = treeId(o); let h = 7; for (let i = 0
 function weakLevel(o) { const T = live(o), B0 = base(o).T, z0 = -T.off[2]; let weakest = 1, wz = -1; const levels = new Set(); for (const i of o.cut || []) levels.add(xyz(T, i)[2]);
   const starts = new Set(); for (const z of levels) for (let k = 0; k < BAND; k++) starts.add(z - k);
   for (const z of starts) { if (z < z0 - 1 || (z - z0) * T.vs > 3 || z < 0) continue; let a = 0, b = 0, best = -1, bestCut = -1; const per = new Array(BAND).fill(0);
-    for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const i0 = ix(T, x, y, z); if (!isW(B0.g[i0]) || !trunkCell(o, x, y, z)) continue; b++; let cut = false;
+    const [x0, x1, y0, y1] = trunkBox(T); for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i0 = ix(T, x, y, z); if (!isW(B0.g[i0]) || !trunkCell(o, x, y, z)) continue; b++; let cut = false;
       for (let k = 0; k < BAND && z + k < T.nz; k++) { const i = ix(T, x, y, z + k); if (isW(B0.g[i]) && !isW(T.g[i])) { cut = true; per[k]++; } } if (!cut) a++; }
     for (let k = 0; k < BAND; k++) if (per[k] > bestCut) { bestCut = per[k]; best = z + k; }
     if (b > 4 && a / b < weakest) { weakest = a / b; wz = best; } }
@@ -45,7 +45,7 @@ const G = 9.8;
 
 // ---- live occupancy (the tree's own copy once it has been cut) ----
 function base(o) { const { name } = treeModelOf(o), PR = prepareTree(name); return PR; }
-function live(o) { if (o._L) return o._L; const T = base(o).T; o._L = { ...T, g: T.g.slice() }; for (const i of o.cut || []) if (isW(o._L.g[i])) o._L.g[i] = 0; return o._L; }
+function live(o) { if (o._L) return o._L; const T = base(o).T; occ(T); o._L = { ...T, g: T.g.slice() }; for (const i of o.cut || []) if (isW(o._L.g[i])) o._L.g[i] = 0; return o._L; }
 const ix = (T, x, y, z) => (z * T.ny + y) * T.nx + x;
 const xyz = (T, i) => [i % T.nx, ((i / T.nx) | 0) % T.ny, (i / (T.nx * T.ny)) | 0];
 // model metres <-> game coordinates (same mapping as treemodel: model x east, y north, z up; ry turns the tree)
@@ -56,7 +56,7 @@ const inG = (T, c) => c[0] >= 0 && c[1] >= 0 && c[2] >= 0 && c[0] < T.nx && c[1]
 
 // first wood cell along a ray (standing part only)
 function rayTree(eye, dir, maxD) { let best = null;
-  for (const o of trees()) { if (o.fell && o.fell.stage) { /* fallen: the stump can still be hit */ } if (Math.hypot(o.x - eye.x, o.z - eye.z) > maxD + 2) continue; const T = live(o);
+  for (const o of trees()) { if (o.fell && o.fell.stage) { /* fallen: the stump can still be hit */ } if (Math.hypot(o.x - eye.x, o.z - eye.z) > maxD + 2) continue; if (!o._L && !treeModelReady(o)) continue; const T = o._L || base(o).T; /* looking only: no private copy of the grid until a stroke lands */
     for (let t = .05; t <= maxD; t += .04) { const m = toModel(o, eye.x + dir.x * t, eye.y + dir.y * t, eye.z + dir.z * t), c = cellOf(T, m); if (!inG(T, c)) continue; const i = ix(T, ...c);
       if (isW(T.g[i])) { if (!best || t < best.t) best = { o, t, i, m, c }; break; } } }
   return best; }
@@ -74,23 +74,28 @@ function cutAt(o, m, tool, dir) { const T = live(o), TL = TOOLS[tool], r = TL.r,
 // apply cut cells (also used to replay other players' cuts and saved cuts)
 function applyCut(o, cells, local) { const T = live(o); let n = 0; o.cut = o.cut || []; for (const i of cells) if (isW(T.g[i])) { T.g[i] = 0; o.cut.push(i); n++; }
   if (!n) return 0; o._cutZ = o._cutZ ?? xyz(T, cells[0])[2];
-  const res = settle(o, local); if (!res) refresh(o); return n; }
+  let t0 = performance.now(); const res = settle(o, local); pt('settle', t0); t0 = performance.now(); if (!res) refresh(o); pt('refresh', t0); return n; }
 
 // after a cut: does anything still connect to the roots? if the weakest level is nearly cut through, the hinge breaks
 function settle(o, local) { if (o.fell) return false; const T = live(o), B0 = base(o).T, { g, nx, ny, nz } = T;
   // weakest level near the cuts (only trunk/limb levels that were actually cut)
-  const { weakest, wz } = weakLevel(o), need = needCut(o);
+  let t1 = performance.now(); const { weakest, wz } = weakLevel(o), need = needCut(o); pt('weak', t1);
   if (wz >= 0 && 1 - weakest >= need) { fell(o, wz, local); return true; }
   if (wz >= 0 && local && !o._warn && 1 - weakest >= need - .12) { o._warn = 1; sfx.creak && sfx.creak(); toast('The trunk creaks: one or two more cuts'); }
   // a limb cut through on its own: whatever no longer reaches the roots drops off
-  const reach = grounded(T); let lost = 0, cx = 0, cy = 0, cz = 0; for (let i = 0; i < g.length; i++) if (isW(g[i]) && !reach[i]) { const [x, y, z] = xyz(T, i); cx += x; cy += y; cz += z; lost++; g[i] = 0; o.cut.push(i); }
-  if (lost) { for (let i = 0; i < g.length; i++) if (g[i] === 2 && !touchesWood(T, i)) g[i] = 0; const p = toGame(o, (cx / lost + T.off[0]) * T.vs, (cy / lost + T.off[1]) * T.vs, (cz / lost + T.off[2]) * T.vs);
+  t1 = performance.now(); const reach = grounded(T); pt('ground', t1); let lost = 0, cx = 0, cy = 0, cz = 0; for (const i of occ(T)) if (isW(g[i]) && !reach[i]) { const [x, y, z] = xyz(T, i); cx += x; cy += y; cz += z; lost++; g[i] = 0; o.cut.push(i); }
+  if (lost) { for (const i of occ(T)) if (g[i] === 2 && !touchesWood(T, i)) g[i] = 0; const p = toGame(o, (cx / lost + T.off[0]) * T.vs, (cy / lost + T.off[1]) * T.vs, (cz / lost + T.off[2]) * T.vs);
     burst(p, 0x6a5238, Math.min(24, 6 + lost / 20)); sfx.thud && sfx.thud(); if (local) give('sticks', Math.max(1, Math.round(lost / 150)), true); }
   return false; }
+// the cell box that holds the trunk footprint (r < 1.4 m), so the per-stroke checks skip the crown's width
+const trunkBox = T => T._tb || (T._tb = [Math.max(0, Math.floor(-1.4 / T.vs - T.off[0]) - 1), Math.min(T.nx, Math.ceil(1.4 / T.vs - T.off[0]) + 1), Math.max(0, Math.floor(-1.4 / T.vs - T.off[1]) - 1), Math.min(T.ny, Math.ceil(1.4 / T.vs - T.off[1]) + 1)]);
 // cells within the trunk's own footprint at that height (so a cut limb does not count as the trunk's cross-section)
 function trunkCell(o, x, y, z) { const T = live(o), r = Math.hypot((x + T.off[0] + .5) * T.vs, (y + T.off[1] + .5) * T.vs); return r < 1.4; }
-function grounded(T) { const { g, nx, ny, nz } = T, seen = new Uint8Array(g.length), st = []; const zg = Math.max(0, -T.off[2] + 2);
-  for (let z = 0; z <= zg; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = ix(T, x, y, z); if (isW(g[i])) { seen[i] = 1; st.push(i); } }
+// every cell the model had (cuts only ever remove cells, so the loops below look at these and not the whole box)
+function occ(T) { if (T._occ) return T._occ; let n = 0; for (let i = 0; i < T.g.length; i++) if (T.g[i]) n++; const a = new Int32Array(n); n = 0; for (let i = 0; i < T.g.length; i++) if (T.g[i]) a[n++] = i; return (T._occ = a); }
+let SEEN = new Uint8Array(0); /* reused between strokes (a fresh 2 MB array each stroke costs more than clearing it) */
+function grounded(T) { const { g, nx, ny, nz } = T; if (SEEN.length < g.length) SEEN = new Uint8Array(g.length); else SEEN.fill(0, 0, g.length); const seen = SEEN.length === g.length ? SEEN : SEEN.subarray(0, g.length), st = [], zl = (Math.max(0, -T.off[2] + 2) + 1) * nx * ny;
+  for (const i of occ(T)) { if (i >= zl) break; if (isW(g[i])) { seen[i] = 1; st.push(i); } }
   while (st.length) { const j = st.pop(), [x, y, z] = xyz(T, j); for (const [dx, dy, dz] of N6) { const a = x + dx, b = y + dy, c = z + dz; if (a < 0 || b < 0 || c < 0 || a >= nx || b >= ny || c >= nz) continue; const k = ix(T, a, b, c); if (!seen[k] && isW(g[k])) { seen[k] = 1; st.push(k); } } }
   return seen; }
 const N6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
@@ -98,51 +103,52 @@ function touchesWood(T, i) { const [x, y, z] = xyz(T, i); for (const [dx, dy, dz
 
 // ---- the fall ----
 // split into stump (still on the roots) and the falling top; direction = toward the notch, plus lean and crown weight
-function plan(o, wz) { const T = live(o), B0 = base(o).T, { g, nx, ny } = T;
-  let ccx = 0, ccy = 0, cn = 0, nx2 = 0, ny2 = 0, nn = 0; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { for (const z of [wz - 1, wz, wz + 1]) { if (z < 0 || z >= T.nz) continue; const i = ix(T, x, y, z); if (!isW(B0.g[i]) || !trunkCell(o, x, y, z)) continue; ccx += x; ccy += y; cn++; if (!isW(g[i])) { nx2 += x; ny2 += y; nn++; } } }
+function plan(o, wz) { const T = live(o), B0 = base(o).T, { g, nx, ny } = T, tb = trunkBox(T);
+  let ccx = 0, ccy = 0, cn = 0, nx2 = 0, ny2 = 0, nn = 0; for (let y = tb[2]; y < tb[3]; y++) for (let x = tb[0]; x < tb[1]; x++) { for (const z of [wz - 1, wz, wz + 1]) { if (z < 0 || z >= T.nz) continue; const i = ix(T, x, y, z); if (!isW(B0.g[i]) || !trunkCell(o, x, y, z)) continue; ccx += x; ccy += y; cn++; if (!isW(g[i])) { nx2 += x; ny2 += y; nn++; } } }
   ccx /= cn || 1; ccy /= cn || 1;
   // the notch side: every trunk cell cut so far, measured from the trunk centre at its own height (the side that lost most wood)
-  const cen = new Map(), centre = z => { if (!cen.has(z)) { let a = 0, b = 0, n = 0; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = ix(T, x, y, z); if (isW(B0.g[i]) && trunkCell(o, x, y, z)) { a += x; b += y; n++; } } cen.set(z, n ? [a / n, b / n] : null); } return cen.get(z); };
+  const cen = new Map(), centre = z => { if (!cen.has(z)) { let a = 0, b = 0, n = 0; for (let y = tb[2]; y < tb[3]; y++) for (let x = tb[0]; x < tb[1]; x++) { const i = ix(T, x, y, z); if (isW(B0.g[i]) && trunkCell(o, x, y, z)) { a += x; b += y; n++; } } cen.set(z, n ? [a / n, b / n] : null); } return cen.get(z); };
   let sx = 0, sy = 0; for (const i of o.cut) { const [x, y, z] = xyz(T, i); if (Math.abs(z - wz) > 6 || !trunkCell(o, x, y, z)) continue; const c = centre(z); if (!c) continue; sx += x - c[0]; sy += y - c[1]; }
   // the tree tips over its hinge toward the notch: the side the first strokes bit into
   let fx = 0, fy = 0; { const lim = Math.max(12, Math.floor(o.cut.length / 4)); let k = 0; for (const i of o.cut) { if (k >= lim) break; const [x, y, z] = xyz(T, i); if (Math.abs(z - wz) > 6 || !trunkCell(o, x, y, z)) continue; const c = centre(z); if (!c) continue; k++; fx += x - c[0]; fy += y - c[1]; } } /* the first strokes: the notch */
   const first = Math.hypot(fx, fy) > .3 ? [fx, fy] : Math.hypot(sx, sy) > .5 ? [sx, sy] : [1, 0];
   const notch = first;
   // the hinge (whatever wood is left in the weakest level) breaks
-  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = ix(T, x, y, wz); if (isW(g[i]) && trunkCell(o, x, y, wz)) { g[i] = 0; o.cut.push(i); } }
+  for (let y = tb[2]; y < tb[3]; y++) for (let x = tb[0]; x < tb[1]; x++) { const i = ix(T, x, y, wz); if (isW(g[i]) && trunkCell(o, x, y, wz)) { g[i] = 0; o.cut.push(i); } }
   const reach = grounded(T), top = new Uint8Array(g.length); let mx = 0, my = 0, mz = 0, mn = 0;
-  for (let i = 0; i < g.length; i++) if (g[i] && (isW(g[i]) ? !reach[i] : !touchesStump(T, reach, i))) { top[i] = g[i]; const [x, y, z] = xyz(T, i); if (isW(g[i])) { mx += x; my += y; mz += z; mn++; } }
+  for (const i of occ(T)) if (g[i] && (isW(g[i]) ? !reach[i] : !touchesStump(T, reach, i))) { top[i] = g[i]; const [x, y, z] = xyz(T, i); if (isW(g[i])) { mx += x; my += y; mz += z; mn++; } }
   const com = [mx / (mn || 1) - ccx, my / (mn || 1) - ccy], nl = Math.hypot(...notch) || 1, cl = Math.hypot(...com) || 1;
   let d = [notch[0] / nl + com[0] / cl * .45 * Math.min(1, cl / 8), notch[1] / nl + com[1] / cl * .45 * Math.min(1, cl / 8)]; const dl = Math.hypot(...d) || 1; d = [d[0] / dl, d[1] / dl];
   const hinge = [(ccx + T.off[0] + .5) * T.vs + d[0] * .15, (ccy + T.off[1] + .5) * T.vs + d[1] * .15, (wz + T.off[2] + .5) * T.vs];
-  let L = 0; for (let i = 0; i < g.length; i++) if (top[i] && isW(top[i])) { const [x, y, z] = xyz(T, i); L = Math.max(L, (z - wz) * T.vs); }
+  let L = 0; for (const i of occ(T)) if (top[i] && isW(top[i])) { const [x, y, z] = xyz(T, i); L = Math.max(L, (z - wz) * T.vs); }
   // the stump's cut face: growth rings centred on the trunk
   let rr = 0; for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) { const i = ix(T, x, y, wz - 1); if (wz > 0 && isW(g[i]) && reach[i] && trunkCell(o, x, y, wz - 1)) { g[i] = 3; rr = Math.max(rr, Math.hypot(x - ccx, y - ccy) * T.vs); } }
   o._ring = [(ccx + T.off[0] + .5) * T.vs, (ccy + T.off[1] + .5) * T.vs, rr + T.vs * .7];
-  for (let i = 0; i < g.length; i++) if (top[i]) g[i] = 0; // the stump keeps only what is still rooted
-  for (let i = 0; i < g.length; i++) if (g[i] === 2 && !touchesWood(T, i)) g[i] = 0;
+  for (const i of occ(T)) if (top[i]) g[i] = 0; // the stump keeps only what is still rooted
+  for (const i of occ(T)) if (g[i] === 2 && !touchesWood(T, i)) g[i] = 0;
   return { top, d, hinge, L: Math.max(2, L), mass: mn, notch: notch.map(v => +(v / nl).toFixed(2)), com: com.map(v => +v.toFixed(1)) }; }
 function touchesStump(T, reach, i) { const [x, y, z] = xyz(T, i); for (const [dx, dy, dz] of N6) { const c = [x + dx, y + dy, z + dz]; if (!inG(T, c)) continue; const k = ix(T, ...c); if (isW(T.g[k]) && reach[k]) return true; } return false; }
 
 // twigs and leaves that break off when the crown hits the ground (chosen by cell hash, so every machine breaks the same ones)
 const hh = (i, s) => { let h = Math.imul(i ^ 0x9e3779b9, 2654435761) ^ s; h = Math.imul(h ^ (h >>> 15), 2246822519); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
-function shatter(T, top) { let n = 0; for (let i = 0; i < top.length; i++) { if (top[i] === 2 && hh(i, 7) < .38) { top[i] = 0; n++; } }
+function shatter(T, top) { let n = 0; for (const i of occ(T)) { if (top[i] === 2 && hh(i, 7) < .38) { top[i] = 0; n++; } }
   // thin wood (few wood neighbours) snaps here and there; then nothing may float
-  for (let i = 0; i < top.length; i++) if (isW(top[i]) && hh(i, 9) < .25) { let w = 0; const [x, y, z] = xyz(T, i); for (const [dx, dy, dz] of N6) { const c = [x + dx, y + dy, z + dz]; if (inG(T, c) && isW(top[ix(T, ...c)])) w++; } if (w <= 2) { top[i] = 0; n++; } }
+  for (const i of occ(T)) if (isW(top[i]) && hh(i, 9) < .25) { let w = 0; const [x, y, z] = xyz(T, i); for (const [dx, dy, dz] of N6) { const c = [x + dx, y + dy, z + dz]; if (inG(T, c) && isW(top[ix(T, ...c)])) w++; } if (w <= 2) { top[i] = 0; n++; } }
   // keep the biggest wood piece (the trunk with its limbs) and the leaves touching it
-  const lab = new Int32Array(top.length); let best = 0, bestN = 0, k = 0; for (let i = 0; i < top.length; i++) { if (!isW(top[i]) || lab[i]) continue; k++; let c = 0; const st = [i]; lab[i] = k;
+  const lab = new Int32Array(top.length); let best = 0, bestN = 0, k = 0; for (const i of occ(T)) { if (!isW(top[i]) || lab[i]) continue; k++; let c = 0; const st = [i]; lab[i] = k;
     while (st.length) { const j = st.pop(); c++; const [x, y, z] = xyz(T, j); for (const [dx, dy, dz] of N6) { const cc = [x + dx, y + dy, z + dz]; if (!inG(T, cc)) continue; const q = ix(T, ...cc); if (!lab[q] && isW(top[q])) { lab[q] = k; st.push(q); } } }
     if (c > bestN) { bestN = c; best = k; } }
-  for (let i = 0; i < top.length; i++) if (isW(top[i]) && lab[i] !== best) { top[i] = 0; n++; }
-  for (let i = 0; i < top.length; i++) if (top[i] === 2) { const [x, y, z] = xyz(T, i); let ok = false; for (const [dx, dy, dz] of N6) { const c = [x + dx, y + dy, z + dz]; if (inG(T, c) && isW(top[ix(T, ...c)])) { ok = true; break; } } if (!ok) { top[i] = 0; } }
+  for (const i of occ(T)) if (isW(top[i]) && lab[i] !== best) { top[i] = 0; n++; }
+  for (const i of occ(T)) if (top[i] === 2) { const [x, y, z] = xyz(T, i); let ok = false; for (const [dx, dy, dz] of N6) { const c = [x + dx, y + dy, z + dz]; if (inG(T, c) && isW(top[ix(T, ...c)])) { ok = true; break; } } if (!ok) { top[i] = 0; } }
   return n; }
 // bucked: the thick trunk wood is cut into logs; the limbs and leaves stay as a pile
 function thick(T, top, i) { const [x, y, z] = xyz(T, i); let w = 0; for (let c = -2; c <= 2; c++) for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const q = [x + a, y + b, z + c]; if (inG(T, q) && isW(top[ix(T, ...q)])) w++; } return w >= 70; }
 
-function fell(o, wz, local) { const T = live(o), F = plan(o, wz); o.fell = { wz, d: F.d, stage: 1 }; o._F = { ...F, ang: 0, w: 0, wait: local === 'load' ? 0 : 1.3, done: local === 'load' }; if (local !== 'load') FALL.add(o);
+function fell(o, wz, local) { const t0 = performance.now(), T = live(o), F = plan(o, wz); pt('plan', t0); o.fell = { wz, d: F.d, stage: 1 }; o._F = { ...F, ang: 0, w: 0, wait: local === 'load' ? 0 : 1.3, done: local === 'load' }; if (local !== 'load') FALL.add(o);
   // the trunk's collision cells go (the stump is short enough to step around; it keeps cells only below the cut)
-  clearCollide(o, wz); refresh(o); topMesh(o); /* the top stays visible while it creaks */
-  if (local === 'load') { finishFall(o, true); return; }
+  clearCollide(o, wz);
+  if (local === 'load') { refresh(o, true); topMesh(o, true); finishFall(o, true); return; }
+  o._swap = true; liveReady(o); topMesh(o); /* the standing tree stays until both the stump and the top meshes are ready (built off the main thread) */
   sfx.creak && sfx.creak(); toast('Timber! It’s going'); noiseAt && noiseAt(30); }
 function clearCollide(o, wz) { const cutY = o.y + (wz + live(o).off[2]) * live(o).vs; for (const k of (o._cc || [])) { const [x, y, z] = k; if (y + 1 > cutY && Wd.get(x, y, z) === Wd.B.collide) setBlock(x, y, z, 0); } }
 function landAngle(o, F) { // how far it turns before the trunk lies on the ground ahead (sampled under the falling trunk)
@@ -151,9 +157,12 @@ function landAngle(o, F) { // how far it turns before the trunk lies on the grou
     if (gy === null) continue; const a = Math.atan2(t, hg.y - gy + .35); best = Math.min(best + .4, Math.max(.6, a)); }
   return Math.min(Math.PI * .62, best); }
 
-function topMesh(o) { const F = o._F, T = live(o); if (o._top) { scene.remove(o._top); o._top.traverse(m => m.geometry && m !== o._top && m.geometry.dispose()); o._top = null; }
-  if (o.fell && o.fell.stage >= 3) return; const top = F.top.slice(); if (o.fell.stage >= 2) for (let i = 0; i < top.length; i++) if (isW(top[i]) && F.thickSet && F.thickSet.has(i)) top[i] = 0;
-  const { name } = treeModelOf(o), PR = prepareTree(name), TT = { ...T, g: top }, Gm = buildTreeGeo(TT, { e: PR.e, ax: PR.ax, ...PR.mat });
+function topMesh(o, now) { const F = o._F, T = live(o), req = o._topReq = (o._topReq || 0) + 1;
+  if (o.fell && o.fell.stage >= 3) { dropTop(o); return; } const top = F.top.slice(); if (o.fell.stage >= 2) for (const i of occ(T)) if (isW(top[i]) && F.thickSet && F.thickSet.has(i)) top[i] = 0;
+  const TT = { ...T, g: top }, put = Gm => { if (req !== o._topReq) { Gm.wood.dispose(); Gm.leaf.dispose(); return; } if (o._swap) { o._topG = Gm; return; } showTop(o, Gm); };
+  if (now) { const PR = prepareTree(treeModelOf(o).name); put(buildTreeGeo(TT, { e: PR.e, ax: PR.ax, ...PR.mat })); } else meshGridSoon(o, TT, put); }
+function dropTop(o) { if (o._top) { scene.remove(o._top); o._top.traverse(m => m.geometry && m !== o._top && m.geometry.dispose()); o._top = null; o._pivot = null; } }
+function showTop(o, Gm) { const F = o._F; dropTop(o);
   const pivot = new THREE.Group(), inner = new THREE.Group(), mw = new THREE.Mesh(Gm.wood, matTO), ml = new THREE.Mesh(Gm.leaf, matTC); mw.castShadow = mw.receiveShadow = ml.receiveShadow = true;
   inner.add(mw, ml); inner.position.set(-F.hinge[0], -F.hinge[2], F.hinge[1]); pivot.add(inner);
   const outer = new THREE.Group(); outer.position.copy(toGame(o, ...F.hinge)); outer.rotation.y = o.ry || 0; outer.add(pivot);
@@ -163,7 +172,7 @@ function topMesh(o) { const F = o._F, T = live(o); if (o._top) { scene.remove(o.
 function setAngle(o, a) { if (o._pivot) o._pivot.quaternion.setFromAxisAngle(o._pivot.userData.axis, a); }
 
 function finishFall(o, quiet) { const F = o._F, T = live(o); F.done = true; F.ang = F.ang || landAngle(o, F); if (!quiet) F.ang = landAngle(o, F);
-  if (!F.shattered) { shatter(T, F.top); F.shattered = true; } F.thickSet = new Set(); for (let i = 0; i < F.top.length; i++) if (isW(F.top[i]) && thick(T, F.top, i)) F.thickSet.add(i);
+  if (!F.shattered) { shatter(T, F.top); F.shattered = true; } F.thickSet = new Set(); for (const i of occ(T)) if (isW(F.top[i]) && thick(T, F.top, i)) F.thickSet.add(i);
   o.fell.stage = Math.max(o.fell.stage, 1); topMesh(o); setAngle(o, F.ang);
   if (quiet) return;
   // landing: hurt what is under it, crush light blocks, dust and leaves fly
@@ -180,21 +189,25 @@ function finishFall(o, quiet) { const F = o._F, T = live(o); F.done = true; F.an
 
 // per frame: the falling trunk speeds up like a toppling pole (with a little bounce at the end)
 const FALL = new Set(); /* trees in the middle of falling */
-function tick(dt) { for (const o of FALL) { const F = o._F; if (!F || F.done || !Wd.decor.includes(o)) { FALL.delete(o); continue; } if (F.wait > 0) { F.wait -= dt; F.ang = .02 * (1 - F.wait / 1.3); setAngle(o, F.ang); continue; }
-  if (!o._top) topMesh(o); const end = F.end ?? (F.end = landAngle(o, F)); F.w += (3 * G / (2 * F.L)) * Math.sin(F.ang + .05) * dt; F.ang += F.w * dt;
+function tick(dt) { for (const o of REDRAW) if (liveReady(o)) refresh(o);
+  for (const o of FALL) if (o._swap && o._topG && liveReady(o)) { o._swap = false; refresh(o); showTop(o, o._topG); o._topG = null; }
+  for (const o of FALL) { const F = o._F; if (!F || F.done || !Wd.decor.includes(o)) { FALL.delete(o); continue; } if (o._swap) continue; /* meshes still on their way */ if (F.wait > 0) { F.wait -= dt; F.ang = .02 * (1 - F.wait / 1.3); setAngle(o, F.ang); continue; }
+  if (!o._top && !o._topReq) topMesh(o); const end = F.end ?? (F.end = landAngle(o, F)); F.w += (3 * G / (2 * F.L)) * Math.sin(F.ang + .05) * dt; F.ang += F.w * dt;
   if (F.ang >= end) { F.ang = end; F.bounce = (F.bounce || 0) + 1; if (F.bounce === 1) { F.w = -F.w * .18; if (Math.abs(F.w) < .05) finishFall(o); else { sfx.thud && sfx.thud(); } } else finishFall(o); }
   setAngle(o, F.ang); } }
 
 // ---- visuals ----
-function refresh(o) { if (o.g) removeDecorVisual(o); decorVisual(o); }
+const REDRAW = new Set(); /* cut trees waiting for their upper mesh from the worker */
+function refresh(o, now) { if (!now && !liveReady(o)) { REDRAW.add(o); return; } REDRAW.delete(o); if (o.g) removeDecorVisual(o); decorVisual(o); }
 
 // ---- the axe and the saw ----
-hooks.treeHit = (k, dt, pressed, eye, dir) => { const T0 = TOOLS[k]; const h = rayTree(eye, dir, 2.6); if (!h) return false; const tg = state.target;
+export const fellPerf = {}; const pt = (k, t0) => { fellPerf[k] = Math.round((fellPerf[k] || 0) + performance.now() - t0); };
+hooks.treeHit = (k, dt, pressed, eye, dir) => { const T0 = TOOLS[k]; let t0 = performance.now(); const h = rayTree(eye, dir, 2.6); pt('ray', t0); if (!h) return false; const tg = state.target;
   if (tg && tg.id !== Wd.B.collide && tg.dist < h.t) return false;
   if (!T0) { if (pressed) toast(k ? 'That won’t cut wood: use an axe, hatchet or saw' : 'You need an axe, hatchet or saw to cut a tree'); return true; }
   if (state.atkCD > 0) return true; const str = STR ? STR() : 1; state.atkCD = T0.cd / Math.max(.6, str); state.swing = 1;
   T0.kind === 'saw' ? (sfx.saw ? sfx.saw() : sfx.chop()) : sfx.chop();
-  const cells = cutAt(h.o, h.m, k, dir); if (!cells.length) return true; const hp = eye.clone().addScaledVector(dir, h.t); burst(hp, T0.kind === 'saw' ? 0xc8a878 : 0x9a7a52, T0.kind === 'saw' ? 3 : 6, 2);
+  t0 = performance.now(); const cells = cutAt(h.o, h.m, k, dir); pt('cutAt', t0); if (!cells.length) return true; const hp = eye.clone().addScaledVector(dir, h.t); burst(hp, T0.kind === 'saw' ? 0xc8a878 : 0x9a7a52, T0.kind === 'saw' ? 3 : 6, 2);
   const n = applyCut(h.o, cells, true); if (n && hooks.treeNet) hooks.treeNet({ k: 'cut', id: treeId(h.o), c: cells }); return true; };
 
 // bucking and clearing (E on the fallen tree)
@@ -213,7 +226,7 @@ function setStage(o, st, local) { o.fell.stage = st; topMesh(o); if (o._F) setAn
 // ---- persistence and multiplayer ----
 // save: { id: [cut cells (base 36, comma separated), stage] }; load replays the cuts, so the fall comes out the same
 hooks.treeSave = () => { const out = {}; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
-hooks.treeLoad = tr => { for (const o of trees()) { if (o._top) { scene.remove(o._top); o._top = null; } delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } if (!tr) return;
+hooks.treeLoad = tr => { for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } if (!tr) return;
   const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { const o = byId.get(id); if (!o) continue; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
 function replay(o, cells, st, wz) { const T = live(o); o.cut = []; o._cc = o._cc || collideCells(o);
   // replay in order: the fall happens at the same cut as it did live

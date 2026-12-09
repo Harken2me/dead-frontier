@@ -194,7 +194,7 @@ function worldMat(cutout, rep) {
 }
 const matO = worldMat(false), matC = worldMat(true);
 /* master trees: UVs in metres, repeated per 1 m tile */
-const matTO = worldMat(false, true), matTC = worldMat(true, true);
+const matTO = worldMat(false, true), matTC = worldMat(true, true), matTOI = worldMat(false, true), matTCI = worldMat(true, true); /* *I: instanced copies only (one material for both kinds makes three re-check the shader on every draw) */
 // Chunk meshes stream around the camera (Phase A3): only chunks within the view distance get a mesh, nearest first, a few per frame,
 // and chunks a ring past it are dropped and their geometry freed. Edits to a chunk that has no mesh need nothing: it is meshed fresh
 // from the blocks when you come back. View distance (in 16-block chunks) is a setting; fog hides the edge.
@@ -230,6 +230,6 @@ far.receiveShadow = true;
 scene.add(far);
 
 export { gradeU };
-export { matO, matC, matTO, matTC };
+export { matO, matC, matTO, matTC, matTOI, matTCI };
 export { sky, far, canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
   rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };

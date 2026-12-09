@@ -71,7 +71,7 @@ export function prepCore(name) { let P, T, mat = { bark: 'oakBarkM', leaf: 'oakL
   if (name.startsWith('gen|')) { const [, sp, size, dmg, sd] = name.split('|'); gen = genTree(sp, size, dmg, +sd); T = { ...gen.T, g: gen.T.g.slice() }; mat = { bark: gen.bark, leaf: gen.leaf, top: gen.top }; carve = gen.carve; }
   else T = decode(TREE_MODELS[name]);
   const before = validate(T), lobes = carve ? shapeFoliage(T, carve, true) : dropLoose(T), after = validate(T);
-  P = { T, mat, e: toU8(exposure(T)), ax: grain(T), report: { before, foliageCut: lobes, after, joined: gen ? gen.joined : 0, genMs: gen ? gen.ms : 0 } }; return P; }
+  T._occ = occOf(T.g); P = { T, mat, e: toU8(exposure(T)), ax: grain(T), report: { before, foliageCut: lobes, after, joined: gen ? gen.joined : 0, genMs: gen ? gen.ms : 0 } }; return P; }
 // downsampled occupancy for distant views: a cell is wood if any wood falls in it, else leaf if enough leaves do
 export function coarse(T, f) { const nx = Math.ceil(T.nx / f), ny = Math.ceil(T.ny / f), nz = Math.ceil(T.nz / f), g = new Uint8Array(nx * ny * nz), cnt = new Uint16Array(g.length);
   for (let z = 0; z < T.nz; z++) for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { const v = T.g[(z * T.ny + y) * T.nx + x]; if (!v) continue; const j = (((z / f) | 0) * ny + ((y / f) | 0)) * nx + ((x / f) | 0); if (isW(v)) g[j] = g[j] === 1 ? 1 : v; else cnt[j]++; }
@@ -81,7 +81,7 @@ export function coarse(T, f) { const nx = Math.ceil(T.nx / f), ny = Math.ceil(T.
 // ---- meshing ----
 // faces between occupied cells are hidden; equal faces in a plane merge into rectangles (same material, shade step and grain)
 export function buildArrays(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr = opt.Lr, barkL = Lr[opt.bark || 'oakBarkM'] ?? Lr.oakBark, topL = Lr[opt.top || 'oakTop'] ?? barkL, leafL = Lr[opt.leaf || 'oakLeafVox'] ?? Lr.oakLeaves;
-  const e = opt.e, ax = opt.ax, lift = opt.lift, wood = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] }, leaf = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] };
+  const e = opt.e, ax = opt.ax, lift = typeof opt.lift === 'function' ? opt.lift : opt.lift ? liftFn(opt.lift) : null, wood = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] }, leaf = { p: [], n: [], c: [], uv: [], l: [], e: [], i: [] };
   const at = (x, y, z) => x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz ? 0 : g[(z * ny + y) * nx + x];
   for (let d = 0; d < 3; d++) for (const s of [1, -1]) { const u = (d + 1) % 3, v = (d + 2) % 3, dimA = [nx, ny, nz];
     for (let p = 0; p < dimA[d]; p++) { const W = dimA[u], H = dimA[v], key = new Int32Array(W * H).fill(-1);
@@ -114,3 +114,14 @@ export function buildArrays(T, opt) { const { g, nx, ny, nz, vs, off } = T, Lr =
   const mk = T2 => { const n = T2.p.length / 3; return { n, p: new Float32Array(T2.p), nr: new Float32Array(T2.n), c: new Float32Array(T2.c), uv: new Float32Array(T2.uv), l: new Float32Array(T2.l), e: new Float32Array(T2.e), i: n > 65535 ? new Uint32Array(T2.i) : new Uint16Array(T2.i) }; };
   return { wood: mk(wood), leaf: mk(leaf) }; }
 export const arraysTransfer = A => [A.wood, A.leaf].flatMap(t => [t.p, t.nr, t.c, t.uv, t.l, t.e, t.i].map(a => a.buffer));
+
+// roots follow the ground: L = heights (m, relative to the trunk foot) sampled every L.st m in model x/y around the trunk.
+// Wood low down and away from the trunk moves with the ground under it, smoothly from the flare outwards.
+export function liftFn(L) { return (wx, wy, wz) => { if (wz > 1.2) return 0; const r = Math.hypot(wx, wy); if (r < .8) return 0;
+  const i = Math.max(0, Math.min(L.n - 1, Math.floor((wx - L.x0) / L.st))), j = Math.max(0, Math.min(L.n - 1, Math.floor((wy - L.x0) / L.st))), h = L.h[j * L.n + i];
+  const t = Math.min(1, (r - .8) / .9), fade = 1 - Math.max(0, (wz - .5) / .7); return h * t * Math.max(0, fade); }; }
+// how far the low wood (roots) reaches from the trunk, for the size of the lift grid
+export function rootReach(T) { let R = 1; const { g, nx, ny, vs, off } = T, zt = Math.min(T.nz, Math.ceil(1.2 / vs) - off[2]); for (let z = 0; z < zt; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (isW(g[(z * ny + y) * nx + x])) R = Math.max(R, Math.hypot((x + off[0] + .5) * vs, (y + off[1] + .5) * vs)); return R + .25; }
+
+// indices of every occupied cell (felling loops over these instead of the whole box)
+export function occOf(g) { let n = 0; for (let i = 0; i < g.length; i++) if (g[i]) n++; const a = new Int32Array(n); n = 0; for (let i = 0; i < g.length; i++) if (g[i]) a[n++] = i; return a; }
