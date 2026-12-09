@@ -7,7 +7,7 @@ await p.click('#play'); await wait(500); await p.fill('#wName', 'A5'); await p.c
 ok('gen', await ev(async () => { const M = await import('/js/world/manifest.js'), { state } = await import('/js/core/state.js'), m = state.manifest;
   return { gen: m.gen, gv: m.gv, seedOk: Number.isInteger(m.seed), size: m.size, toggles: m.toggles, check: M.checkManifest(m) }; }));
 ok('determinism', await ev(async () => { const M = await import('/js/world/manifest.js'), W = __wd.Wd, { state } = await import('/js/core/state.js');
-  const base = W.copyBlocks(), h0 = M.worldHash(); M.runGenerator(state.manifest); const h1 = M.worldHash(); M.runGenerator({ ...state.manifest, seed: 12345 }); const h2 = M.worldHash();
+  const base = W.copyBlocks(), h0 = M.worldHash(); await M.runGenerator(state.manifest); const h1 = M.worldHash(); await M.runGenerator({ ...state.manifest, seed: 12345 }); const h2 = M.worldHash();
   // put the original world back exactly (generation reset blocks only; the scene objects are untouched)
   W.clearBlocks(); for (const [k, s] of base) W.sections.set(k, s); return { same: h0 === h1, classicIgnoresSeed: h1 === h2, hash: h0 }; }));
 ok('rng', await ev(async () => { const M = await import('/js/world/manifest.js'); const a = M.rng(7, 1, -2), b = M.rng(7, 1, -2), c = M.rng(8, 1, -2);
