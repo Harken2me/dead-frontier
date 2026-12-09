@@ -148,6 +148,12 @@ shaped('ivy', 'vine', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Iv
 for (const [k, lab] of [['sparse', 'Ivy, young and sparse'], ['patch', 'Ivy, small patch'], ['climb', 'Ivy, climbing stems (stack them)'], ['base', 'Ivy, growing up from the ground'], ['top', 'Ivy, top ends of the stems'],
   ['hang', 'Ivy, hanging over an edge'], ['spread', 'Ivy, spreading sideways'], ['dead', 'Ivy, dead and brown']]) shaped('ivy' + k[0].toUpperCase() + k.slice(1), 'vine', 'ivy_' + k + '*', { solid: false, cutout: true, hard: .2, label: lab, climb: k !== 'patch', nat: 'over' });
 shaped('ivyCorner', 'vineL', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy, wrapping round a corner', climb: true, nat: 'over' });
+// Phase B3 tree parts: limbs (lying along z, the block state turns them) and upright branches for every bark, leaf tufts that soften crown edges
+for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark', 'Maple'], ['hickory', 'hickoryBark', 'Hickory'], ['birch', 'birchBark', 'Birch'], ['pine', 'pineBark', 'Pine'], ['willow', 'willowBark', 'Willow'], ['dead', 'deadBark', 'Dead'], ['charred', 'charred', 'Burned']]) {
+  shaped(sp + 'Limb', 'limb', bark, { hard: .9, label: lab + ' limb', nat: sp === 'charred' ? 'burn' : 'tree' }); shaped(sp + 'Branch', 'limbUp', bark, { hard: .9, label: lab + ' branch', nat: sp === 'charred' ? 'burn' : 'tree' }); }
+for (const [n, pl, ph, lab, o] of [['oakTuft', 'pTuftOak*', [1, 1.4], 'Oak leaf tuft'], ['mapleTuft', 'pTuftMaple*', [1, 1.35], 'Maple leaf tuft'], ['hickoryTuft', 'pTuftHickory*', [1, 1.3], 'Hickory leaf tuft'],
+  ['birchTuft', 'pTuftBirch*', [.8, 1.15], 'Birch leaf tuft'], ['pineTuft', 'pTuftPine*', [.8, 1.1], 'Pine bough tips', { pw: .8 }], ['deadTuft', 'pTuftDead*', [.8, 1.2], 'Dying leaves on twigs'], ['willowStrand', 'pStrand*', [1, 1.2], 'Hanging willow strands', { pg: null, pw: .55 }]])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'leaf', pg: 'bush', pw: .72, ...(o || {}) });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
@@ -234,7 +240,7 @@ export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
-export const SHAPES = { pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };

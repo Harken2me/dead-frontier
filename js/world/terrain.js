@@ -4,6 +4,7 @@
 // Water itself comes in B4: the channel is carved and the water level (WL) is known, so B4 only has to fill it.
 import * as Wd from '../world.js';
 import { rng } from './manifest.js';
+import { growTree } from './trees.js';
 const { B } = Wd;
 // integer hash (Math.imul keeps every bit; the float multiply in world.js loses low bits and makes boxy noise at large seeds)
 const hash = (x, z, s = 0) => { let h = (Math.imul(x | 0, 374761393) + Math.imul(z | 0, 668265263) + Math.imul(s | 0, 982451653)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
@@ -77,20 +78,6 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
 export function biomeShares(P) { const c = new Array(BIOME_NAMES.length).fill(0); for (const b of P.biome) c[b]++; const o = {}; BIOME_NAMES.forEach((n, i) => o[n] = +(c[i] / P.biome.length * 100).toFixed(1)); return o; }
 
 // ---- trees (simple species shapes; B3 replaces these with the modular trees) ----
-function treeAt(T, x, y, z, sp, r) { const put = (a, b, c, id, over = false) => { const v = Wd.get(a, b, c); if (v === 0 || (over && Wd.isPlant(v))) Wd.set(a, b, c, id); };
-  const LOG = { oak: B.oakLog, maple: B.mapleLog, hickory: B.hickoryLog, birch: B.birchLog, pine: B.pineLog, willow: B.willowLog, dead: B.deadLog }[sp];
-  const LV = { oak: [B.oakLeaves, B.oakThin], maple: [B.mapleLeaves, B.mapleThin], hickory: [B.hickoryLeaves, B.hickoryThin], birch: [B.birchLeaves, B.birchThin], willow: [B.willowLeaves, B.willowLeaves] }[sp];
-  const h = sp === 'pine' ? 9 + Math.floor(r() * 7) : sp === 'birch' ? 7 + Math.floor(r() * 4) : sp === 'dead' ? 5 + Math.floor(r() * 5) : 6 + Math.floor(r() * 5);
-  for (let j = 1; j <= h; j++) put(x, y + j, z, LOG, true);
-  if (sp === 'pine') { for (let j = 3; j <= h + 1; j++) { const rad = Math.max(0, (h + 1 - j) * .38 + (j % 2 ? .6 : 0)); for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) if (Math.hypot(dx, dz) <= rad && r() < .88) put(x + dx, y + j, z + dz, B.pineLeaves); } put(x, y + h + 2, z, B.pineLeaves); return; }
-  if (sp === 'dead') { for (let b = 0; b < 3; b++) { const a = r() * 6.28, by = y + h - 1 - b * 2; for (let t = 1; t <= 2; t++) put(x + Math.round(Math.cos(a) * t), by + t, z + Math.round(Math.sin(a) * t), B.deadLog); } return; }
-  // deciduous: two to four leaf clusters around branch ends, dense inside, thin on the outside
-  const n = sp === 'birch' ? 2 : 3 + Math.floor(r() * 2), R0 = sp === 'birch' ? 1.8 : sp === 'willow' ? 2.8 : 2.4 + r() * .8;
-  for (let c = 0; c < n; c++) { const a = c / n * 6.28 + r(), off = c === 0 ? 0 : 1.6 + r(), cx = x + Math.round(Math.cos(a) * off), cz = z + Math.round(Math.sin(a) * off), cy = y + h - (c === 0 ? 0 : 1 + Math.floor(r() * 2)), rad = R0 * (c === 0 ? 1 : .8);
-    if (c) for (let t = 1; t <= off; t++) put(x + Math.round(Math.cos(a) * t), cy - 1, z + Math.round(Math.sin(a) * t), LOG);
-    for (let dx = -4; dx <= 4; dx++) for (let dy = -3; dy <= 3; dy++) for (let dz = -4; dz <= 4; dz++) { const d = Math.hypot(dx, dy * 1.4, dz) + (r() - .5) * .9; if (d > rad) continue; const shell = d > rad - 1; if (shell && r() < .25) continue; put(cx + dx, cy + dy, cz + dz, LV[shell ? 1 : 0]); } }
-  if (sp === 'willow') for (let k = 0; k < 14; k++) { const a = r() * 6.28, d = R0 - .3, hx = x + Math.round(Math.cos(a) * d), hz = z + Math.round(Math.sin(a) * d); for (let j = 0; j < 2 + Math.floor(r() * 3); j++) put(hx, y + h - 2 - j, hz, B.willowLeaves); } // hanging curtains
-}
 
 export function generateFoothills(m) {
   Wd.generateFlat('grass'); Wd.clearBlocks(); // resets every world list, then an empty block store
@@ -129,14 +116,26 @@ export function generateFoothills(m) {
   const trees = []; const surf = (x, z) => Math.round(hgt[z * W + x]);
   for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x, b = biome[i], h = surf(x, z), v = nz(x, z, 4), w = nz(x, z, 5); if (b === BIOME.road || b === BIOME.farm || b === BIOME.river) continue; if (Wd.get(x, h + 1, z)) continue;
     const pl = id => set(x, h + 1, z, id);
-    if (b === BIOME.forest) { if (v < .022) trees.push([x, h, z, w < .35 ? 'oak' : w < .6 ? 'maple' : w < .82 ? 'hickory' : w < .94 ? 'birch' : 'dead']); else if (v < .12) pl(w < .35 ? B.fern : w < .55 ? B.undergrowth : w < .7 ? B.shrub : w < .8 ? B.sapling : w < .88 ? B.berryBush : B.mushrooms); else if (v < .16) pl(B.tallGrass); }
+    if (b === BIOME.forest) { if (v < .034 * smooth(.3, .48, fbm(x / 40, z / 40, P.seed + 95, 2))) trees.push([x, h, z, w < .35 ? 'oak' : w < .6 ? 'maple' : w < .82 ? 'hickory' : w < .94 ? 'birch' : 'dead']); else if (v < .12) pl(w < .35 ? B.fern : w < .55 ? B.undergrowth : w < .7 ? B.shrub : w < .8 ? B.sapling : w < .88 ? B.berryBush : B.mushrooms); else if (v < .16) pl(B.tallGrass); }
     else if (b === BIOME.pine) { if (v < .03) trees.push([x, h, z, w < .9 ? 'pine' : 'dead']); else if (v < .07) pl(w < .4 ? B.fern : w < .7 ? B.dryGrass : B.deadBush); }
     else if (b === BIOME.meadow) { if (v < .5) pl(B.tallGrass); else if (v < .66) pl(B.tallGrass2); else if (v < .71) pl(B.wildflowers); else if (v < .75) pl(B.weeds); else if (v < .76) pl(B.dryShrub); else if (v < .762) trees.push([x, h, z, w < .5 ? 'oak' : 'hickory']); }
     else if (b === BIOME.scrub) { if (v < .1) pl(B.dryShrub); else if (v < .18) pl(B.thorns); else if (v < .26) pl(B.sapling); else if (v < .4) pl(B.dryGrass); else if (v < .45) pl(B.deadBush); else if (v < .46) trees.push([x, h, z, w < .5 ? 'birch' : 'dead']); }
     else if (b === BIOME.wetland) { if (v < .3) pl(B.reeds); else if (v < .4) pl(B.tallGrass); else if (v < .43) pl(B.fern); else if (v < .45) trees.push([x, h, z, w < .5 ? 'willow' : 'dead']); }
-    else if (b === BIOME.bank) { if (rivD[i] > 7 && v < .35) pl(B.reeds); else if (rivD[i] > 8 && v < .4) trees.push([x, h, z, 'willow']); }
+    else if (b === BIOME.bank) { if (rivD[i] > 7 && v < .35) pl(B.reeds); else if (rivD[i] > 9 && v < .5) pl(w < .5 ? B.shrub : w < .8 ? B.undergrowth : B.berryBush); else if (rivD[i] > 8 && v < .42 && w < .1) trees.push([x, h, z, 'willow']); }
     else if (b === BIOME.hills) { if (v < .14) pl(w < .5 ? B.dryGrass : B.weeds); else if (v < .16) trees.push([x, h, z, 'pine']); else if (v < .17) pl(B.thorns); } }
-  for (const [x, h, z, sp] of trees) treeAt(null, x, h, z, sp, rng(m.seed >>> 0, x, z));
+  // trees: keep crowns apart (bigger species need more room), pick an age, and a share of damage from the collapse years:
+  // standing dead, snapped, leaning, fallen, and one burned stand where a fire went through
+  const taken = new Uint8Array(W * D), room = { oak: 5, maple: 4, hickory: 4, birch: 2, willow: 5, pine: 3, dead: 3 };
+  const fire = (x, z) => fbm(x / 70, z / 70, P.seed + 91, 2) > .7 && biome[z * W + x] !== BIOME.wetland;
+  for (const [x, h, z, sp0] of trees) { const rr = rng(m.seed >>> 0, x, z), sp = sp0, gap = room[sp] || 3; let clash = false;
+    for (let dz = -gap; dz <= gap && !clash; dz++) for (let dx = -gap; dx <= gap; dx++) { const a = x + dx, c = z + dz; if (a >= 0 && c >= 0 && a < W && c < D && taken[c * W + a] && dx * dx + dz * dz <= gap * gap) { clash = true; break; } }
+    if (clash) continue; taken[z * W + x] = 1;
+    const u = rr(), edge = biome[z * W + x] !== BIOME.forest && biome[z * W + x] !== BIOME.pine, size = u < .16 ? 'old' : u < (edge ? .5 : .38) ? 'young' : 'mature', q = rr();
+    const dmg = fire(x, z) ? (q < .75 ? 'burned' : q < .9 ? 'fallen' : null) : q < .04 ? 'snapped' : q < .1 ? 'leaning' : q < .13 ? 'fallen' : null;
+    if (dmg === 'burned' || dmg === 'fallen' || dmg === 'snapped') Wd.set(x, h + 1, z, 0);
+    growTree(sp, x, h, z, rr, { size, dmg });
+    if (!dmg && sp !== 'pine') for (let k = 0; k < 4; k++) { const a = x + Math.round((rr() - .5) * 6), c = z + Math.round((rr() - .5) * 6); if (a < 1 || c < 1 || a >= W - 1 || c >= D - 1) continue; const g = surf(a, c); if (Wd.get(a, g + 1, c)) continue; const t = rr(); Wd.set(a, g + 1, c, t < .4 ? B.fern : t < .75 ? B.undergrowth : t < .9 ? B.shrub : B.sapling); } } // shade plants round the trunk
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (fire(x, z) && biome[z * W + x] === BIOME.forest && nz(x, z, 21) < .5) { const h = surf(x, z); if (Wd.get(x, h, z) === B.litter || Wd.get(x, h, z) === B.soilDark || Wd.get(x, h, z) === B.moss) { Wd.set(x, h, z, nz(x, z, 22) < .5 ? B.ash : B.scorched); const p = Wd.get(x, h + 1, z); if (p && Wd.isPlant(p)) Wd.set(x, h + 1, z, nz(x, z, 23) < .3 ? B.deadBush : 0); } } // the burned stand's floor
   // 5 natural objects (placed props: each one removable on its own)
   const deco = (type, x, z, v, ry) => Wd.decor.push({ type, v, x: x + .5, y: surf(x, z) + 1, z: z + .5, ry, sd: (x * 13 + z * 7) | 0, cond: 2 });
   for (let k = 0; k < 900; k++) { const x = 4 + Math.floor(r() * (W - 8)), z = 4 + Math.floor(r() * (D - 8)), b = biome[z * W + x], v = r(); if (Wd.get(x, surf(x, z) + 1, z)) continue;
