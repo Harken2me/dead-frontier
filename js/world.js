@@ -103,20 +103,20 @@ shaped('ductGrille', 'ductj', 'duct', { hard: 1.5, label: 'Duct with supply gril
 def('soilDark', { top: 'soilDark*', side: 'soilDark*', bottom: 'soilDark*', hard: .6, label: 'Dark forest soil', nat: 'soil' });
 def('dryDirt', { all: 'dryDirt*', hard: .6, label: 'Dry cracked dirt', nat: 'soil' });
 def('mud', { all: 'mud*', hard: .5, label: 'Mud', nat: 'soil' });
-def('riverMud', { all: 'riverMud', hard: .5, label: 'River silt', nat: 'soil' });
-def('clay', { top: 'clay', side: 'claySide', bottom: 'claySide', hard: .9, label: 'Red clay bank', nat: 'soil' });
+def('riverMud', { all: 'riverMud*', hard: .5, label: 'River silt', nat: 'soil' });
+def('clay', { top: 'clay*', side: 'claySide', bottom: 'claySide', hard: .9, label: 'Red clay bank', nat: 'soil' });
 def('tilled', { top: 'tilled', side: 'soilDark1', bottom: 'soilDark1', hard: .6, label: 'Abandoned furrowed field', nat: 'soil' });
 def('meadow', { top: 'meadow*', side: 'meadowSide', bottom: 'dirt', hard: .7, label: 'Meadow grass block', nat: 'grass' });
 def('patchy', { top: 'patchy*', side: 'patchySide', bottom: 'dirt', hard: .7, label: 'Patchy worn grass', nat: 'grass' });
 def('litter', { top: 'litter*', side: 'soilDark2', bottom: 'soilDark2', hard: .6, label: 'Forest floor, leaf litter', nat: 'grass' });
 def('needles', { top: 'needles*', side: 'soilDark3', bottom: 'soilDark3', hard: .6, label: 'Forest floor, pine needles', nat: 'grass' });
 def('moss', { top: 'moss*', side: 'mossSide', bottom: 'dirt', hard: .6, label: 'Mossy ground (damp shade)', nat: 'grass' });
-def('limestone', { top: 'limestoneTop', side: 'limestone', bottom: 'limestone', hard: 3, label: 'Limestone (layered)', nat: 'rock' });
-def('rock', { all: 'rock', hard: 3.2, label: 'Grey fieldstone', nat: 'rock' });
-def('mossRock', { top: 'moss*', side: 'mossRockSide', bottom: 'rock', hard: 3, label: 'Mossy rock', nat: 'rock' });
+def('limestone', { top: 'limestoneTop*', side: 'limestone*', bottom: 'limestone*', hard: 3, label: 'Limestone (layered)', nat: 'rock' });
+def('rock', { all: 'rock*', hard: 3.2, label: 'Grey fieldstone', nat: 'rock' });
+def('mossRock', { top: 'moss*', side: 'mossRockSide*', bottom: 'rock*', hard: 3, label: 'Mossy rock', nat: 'rock' });
 def('sand', { all: 'sand*', hard: .5, label: 'River sand', nat: 'soil' });
-def('wetSand', { all: 'wetSand', hard: .5, label: 'Wet sand (waterline)', nat: 'soil' });
-def('pebbles', { all: 'pebbles', hard: .7, label: 'River pebbles', nat: 'soil' });
+def('wetSand', { all: 'wetSand*', hard: .5, label: 'Wet sand (waterline)', nat: 'soil' });
+def('pebbles', { all: 'pebbles*', hard: .7, label: 'River pebbles', nat: 'soil' });
 def('ash', { top: 'ash*', side: 'scorched1', bottom: 'dirt', hard: .5, label: 'Ash (burned ground)', nat: 'burn' });
 def('scorched', { top: 'scorched*', side: 'scorched2', bottom: 'dirt', hard: .6, label: 'Scorched earth', nat: 'burn' });
 // trunks and canopies
@@ -126,17 +126,25 @@ def('birchLog', { top: 'birchTop', side: 'birchBark', bottom: 'birchTop', hard: 
 def('pineLog', { top: 'pineTop', side: 'pineBark', bottom: 'pineTop', hard: 1.4, label: 'Pine trunk', nat: 'tree' });
 def('deadLog', { top: 'deadTop', side: 'deadBark', bottom: 'deadTop', hard: 1.2, label: 'Dead grey trunk', nat: 'tree' });
 def('charredLog', { all: 'charred', hard: 1, label: 'Burned trunk', nat: 'burn' });
+def('willowLog', { top: 'oakTop', side: 'willowBark', bottom: 'oakTop', hard: 1.3, label: 'Willow trunk', nat: 'tree' });
+def('hickoryLog', { top: 'oakTop', side: 'hickoryBark', bottom: 'oakTop', hard: 1.8, label: 'Shagbark hickory trunk', nat: 'tree' });
 for (const [n, t, lab] of [['oakLeaves', 'oakLeaves', 'Oak leaves'], ['mapleLeaves', 'mapleLeaves', 'Maple leaves (turning)'], ['birchLeaves', 'birchLeaves', 'Birch leaves'],
-  ['pineLeaves', 'pineLeaves', 'Pine needles'], ['willowLeaves', 'willowLeaves', 'Willow leaves'], ['deadLeaves', 'deadLeaves', 'Dying brown leaves']])
+  ['pineLeaves', 'pineLeaves', 'Pine needles'], ['willowLeaves', 'willowLeaves', 'Willow leaves'], ['deadLeaves', 'deadLeaves', 'Dying brown leaves'], ['hickoryLeaves', 'hickoryLeaves', 'Hickory leaves'],
+  ['oakThin', 'oakThin', 'Oak leaves, thin'], ['mapleThin', 'mapleThin', 'Maple leaves, thin'], ['birchThin', 'birchThin', 'Birch leaves, thin'], ['hickoryThin', 'hickoryThin', 'Hickory leaves, thin']])
   def(n, { all: t, opaque: false, cutout: true, hard: .25, label: lab, nat: 'leaf' });
 // ground plants: cross sprites (pl = texture, ph = [min, max] height in blocks). Not solid, one block each, removable like grass.
-for (const [n, pl, ph, lab] of [['tallGrass', 'pTallGrass', [.8, 1.2], 'Tall grass'], ['tallGrass2', 'pTallGrass2', [.9, 1.3], 'Tall grass, seeding'], ['fern', 'pFern', [.6, .9], 'Fern'],
-  ['reeds', 'pReeds', [1.4, 1.8], 'Cattails and reeds'], ['deadWheat', 'pDeadWheat', [.8, 1.1], 'Dead wheat (unharvested)'], ['deadCorn', 'pDeadCorn', [1.5, 1.9], 'Dead corn stalks (unharvested)'],
-  ['weeds', 'pWeeds', [.6, 1], 'Weeds (thistle, dock)'], ['thorns', 'pThorns', [.7, 1.1], 'Blackberry brambles'], ['wildflowers', 'pFlowers', [.5, .8], 'Wildflowers'],
-  ['mushrooms', 'pMushrooms', [.3, .45], 'Mushrooms'], ['sapling', 'pSapling', [1, 1.5], 'Sapling'], ['deadBush', 'pDeadBush', [.7, 1.1], 'Dead bush']])
-  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'plant' });
+for (const [n, pl, ph, lab, o] of [['tallGrass', 'pTallGrass*', [.8, 1.2], 'Tall grass'], ['tallGrass2', 'pSeedGrass*', [.9, 1.3], 'Tall grass, seeding'], ['fern', 'pFern*', [.6, .95], 'Fern'],
+  ['reeds', 'pReeds*', [1.4, 1.8], 'Cattails and reeds'], ['deadWheat', 'pDeadWheat*', [.8, 1.1], 'Dead wheat (unharvested)'], ['deadCorn', 'pDeadCorn*', [1.7, 2.1], 'Dead corn stalks (unharvested)', { pw: .5 }],
+  ['weeds', 'pWeeds*', [.6, 1], 'Weeds (thistle, dock)'], ['thorns', 'pThorns*', [.7, 1.1], 'Blackberry brambles'], ['wildflowers', 'pFlowers*', [.5, .8], 'Wildflowers'],
+  ['mushrooms', 'pMushrooms*', [.3, .45], 'Mushrooms'], ['sapling', 'pSapling*', [1, 1.6], 'Sapling'], ['deadBush', 'pDeadBush*', [.7, 1.1], 'Dead bush'],
+  ['shrub', 'pShrub*', [.9, 1.3], 'Leafy shrub', { pg: 'bush', pw: .62 }], ['berryBush', 'pBerryBush*', [.9, 1.2], 'Blackberry bush', { pg: 'bush', pw: .6 }], ['dryShrub', 'pDryShrub*', [.8, 1.2], 'Dry shrub', { pg: 'bush', pw: .58 }],
+  ['undergrowth', 'pUnder*', [1, 1.5], 'Thick forest undergrowth', { pg: 'bush', pw: .66 }], ['dryGrass', 'pDryGrass*', [.6, 1], 'Dry grass tufts'], ['cropWeeds', 'pCropWeeds*', [.7, 1.2], 'Abandoned field (dead crop and weeds)']])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'plant', ...(o || {}) });
 // overgrowth layer: ivy hangs on the face it is put against (block state turns it), climbable like a ladder
-shaped('ivy', 'vine', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy (on a wall)', climb: true, nat: 'over' });
+shaped('ivy', 'vine', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy, thick mature growth', climb: true, nat: 'over' });
+for (const [k, lab] of [['sparse', 'Ivy, young and sparse'], ['patch', 'Ivy, small patch'], ['climb', 'Ivy, climbing stems (stack them)'], ['base', 'Ivy, growing up from the ground'], ['top', 'Ivy, top ends of the stems'],
+  ['hang', 'Ivy, hanging over an edge'], ['spread', 'Ivy, spreading sideways'], ['dead', 'Ivy, dead and brown']]) shaped('ivy' + k[0].toUpperCase() + k.slice(1), 'vine', 'ivy_' + k + '*', { solid: false, cutout: true, hard: .2, label: lab, climb: k !== 'patch', nat: 'over' });
+shaped('ivyCorner', 'vineL', 'ivy*', { solid: false, cutout: true, hard: .2, label: 'Ivy, wrapping round a corner', climb: true, nat: 'over' });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
@@ -224,10 +232,10 @@ export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
-  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
+  ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };
-export const SHAPE_VIS = { vine: [[0, 0, .015, 1, 1, .015]], prail: [[.02, 0, .04, .09, 1.06, .1], [0, 1, .03, 1, 1.07, .11], [0, .52, .045, 1, .57, .095], [0, 0, .02, .11, .03, .12]], ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
+export const SHAPE_VIS = { vine: [[0, 0, .015, 1, 1, .015]], vineL: [[0, 0, .015, 1, 1, .015], [.015, 0, 0, .015, 1, 1]], prail: [[.02, 0, .04, .09, 1.06, .1], [0, 1, .03, 1, 1.07, .11], [0, .52, .045, 1, .57, .095], [0, 0, .02, .11, .03, .12]], ladder: [[.12, 0, .01, .2, 1, .09], [.8, 0, .01, .88, 1, .09], [.2, .1, .03, .8, .15, .08], [.2, .35, .03, .8, .4, .08], [.2, .6, .03, .8, .65, .08], [.2, .85, .03, .8, .9, .08], [.1, .45, 0, .22, .5, .02], [.78, .45, 0, .9, .5, .02]], grail: [[.04, 0, .04, .1, 1.02, .13], [.9, 0, .04, .96, 1.02, .13], [0, .06, .075, 1, .94, .095], [0, .94, .03, 1, 1.03, .14], [0, 0, .05, 1, .06, .12]], rail: [[.06, 0, .03, .14, 1.02, .11], [.86, 0, .03, .94, 1.02, .11], [0, .98, .02, 1, 1.06, .12], [0, .5, .05, 1, .55, .09], [.46, 0, .05, .54, .5, .09]] };
 const FULL = [[0, 0, 0, 1, 1, 1]];
 function turnBox(b, o, flip) { let [x0, y0, z0, x1, y1, z1] = b; if (flip) [y0, y1] = [1 - y1, 1 - y0];
   for (let i = 0; i < o; i++) [x0, z0, x1, z1] = [z0, 1 - x1, z1, 1 - x0]; return [x0, y0, z0, x1, y1, z1]; }
@@ -315,7 +323,7 @@ const cellBoxes = (id, x, y, z, vis) => DEF[id].conn ? connBoxes(id, connMask(id
 export function boxesAt(x, y, z) { const id = get(x, y, z); if (!id || !DEF[id].solid) return null; return DEF[id].shape ? cellBoxes(id, x, y, z, false) : FULL; }
 // state a newly placed shaped block gets from where the player looks and which face was clicked
 export function stateFor(id, yaw, n, hitFrac) { const sh = DEF[id].shape; if (!sh) return 0; const turn = ((Math.round(yaw / (Math.PI / 2)) % 4) + 4) % 4;
-  if ((sh === 'panel' || sh === 'ladder' || sh === 'vine') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
+  if ((sh === 'panel' || sh === 'ladder' || sh === 'vine' || sh === 'vineL') && n && !n[1]) return n[2] === 1 ? 0 : n[0] === 1 ? 1 : n[2] === -1 ? 2 : 3;
   if (sh === 'ceil') return 0; const flip = (sh === 'slab' || sh === 'stair') && n && (n[1] === -1 || (!n[1] && hitFrac > .5)) ? 4 : 0; return turn | flip; }
 export const loot = new Set(); export const lootKey = (x, y, z) => x + ',' + y + ',' + z;
 export const signs = [], cars = [], poles = [], spawns = {}, doors = [], decor = [], furniture = [], witems = [];
@@ -656,7 +664,8 @@ export function generate() {
 
 // ---- meshing ----
 let L = {}; // layer names -> index (set by init)
-const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 3, 'dryDirt*': 2, 'mud*': 2, 'meadow*': 3, 'patchy*': 3, 'litter*': 3, 'needles*': 3, 'moss*': 2, 'sand*': 2, 'ash*': 2, 'scorched*': 2, 'ivy*': 3 };
+const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 6, 'dryDirt*': 6, 'mud*': 6, 'riverMud*': 4, 'clay*': 4, 'meadow*': 8, 'patchy*': 8, 'litter*': 8, 'needles*': 6, 'moss*': 4,
+  'limestone*': 4, 'limestoneTop*': 3, 'rock*': 6, 'mossRockSide*': 4, 'sand*': 6, 'wetSand*': 4, 'pebbles*': 6, 'ash*': 4, 'scorched*': 6, 'ivy*': 3, 'ivy_sparse*': 2, 'ivy_patch*': 2, 'ivy_climb*': 2, 'ivy_base*': 2, 'ivy_top*': 2, 'ivy_hang*': 2, 'ivy_spread*': 2, 'ivy_dead*': 2 };
 function layerFor(id, face, x, y, z) {
   const d = DEF[id]; let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
   if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];
@@ -713,13 +722,19 @@ function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id)
       if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy); }
       T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
+// plants: crossed sprites. Each block picks a sprite variant, turns, leans off centre and gets its own size and tint, so no two clumps match.
+// df.pl sprite ('name*' = variants), df.ph [min, max] height, df.pw half width, df.pg 'bush' = three planes (fuller shrubs)
+const PLV = {}; // 'pFern*' -> variant count, filled by setLayers
 function addPlant(T, x, y, z) {
-  const df = DEF[get(x, y, z)], ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1), layer = df.pl ? L[df.pl] : L['plant' + k];
+  const df = DEF[get(x, y, z)], ground = get(x, y - 1, z), k = ground === B.dead ? 2 : (hash(x, z, 4) < .5 ? 0 : 1);
+  let layer = L['plant' + k]; if (df.pl) layer = df.pl.endsWith('*') ? L[df.pl.slice(0, -1) + (1 + Math.floor(hash(x, z, 9) * (PLV[df.pl] || 1)))] : L[df.pl];
   const h = df.ph ? df.ph[0] + hash(x, z, 6) * (df.ph[1] - df.ph[0]) : .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
-  const tint = .85 + hash(x, z, 1) * .3;
-  for (const [ax, az] of [[.45, .45], [.45, -.45]]) { const b = T.p.length / 3;
+  const tint = (df.pl ? 1.02 : .85) + hash(x, z, 1) * .3, hue = (hash(x, z, 11) - .5) * .12, tr = tint * (1 + hue), tg = tint, tb = tint * (1 - hue);
+  const n = df.pg === 'bush' ? 3 : 2, w = (df.pw || .45) * (.85 + hash(x, z, 12) * .3) * Math.SQRT2, rot = df.pl ? hash(x, z, 10) * Math.PI : Math.PI / 4, flip = hash(x, z, 13) < .5;
+  for (let p = 0; p < n; p++) { const a = rot + p * Math.PI / n, ax = Math.cos(a) * w, az = Math.sin(a) * w, b = T.p.length / 3;
     T.p.push(cx - ax, y, cz - az, cx + ax, y, cz + az, cx + ax, y + h, cz + az, cx - ax, y + h, cz - az);
-    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tint, tint, tint); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
+    if (flip) T.uv.push(1, 0, 0, 0, 0, 1, 1, 1); else T.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+    for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(0); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
 }
 function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;
@@ -727,7 +742,7 @@ function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return 
   g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(T.uv, 2));
   g.setAttribute('aL', new THREE.Float32BufferAttribute(T.l, 1)); g.setAttribute('aO', new THREE.Float32BufferAttribute(T.o, 1)); g.setAttribute('aD', new THREE.Float32BufferAttribute(T.dc, 1));
   g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(T.w, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
-export function setLayers(names) { L = names; }
+export function setLayers(names) { L = names; for (const n in names) { const m = /^(p[A-Z]\w*?)(\d+)$/.exec(n); if (m) PLV[m[1] + '*'] = Math.max(PLV[m[1] + '*'] || 0, +m[2]); } }
 export const layerNames = () => L;
 
 // ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.

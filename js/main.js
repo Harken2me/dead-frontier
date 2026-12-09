@@ -40,7 +40,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 64, 64); return new Uint8Array(g.getImageData(0, 0, 64, 64).data.buffer); }
 (async () => {
   try { await Promise.race([document.fonts.load('700 40px Oswald'), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
-  const { tex, names, layers } = await buildTextures(loadPx); state.LAYERS = layers; state.LNAMES = names; U.uT.value = tex; Wd.setLayers(names);
+  const { tex, names, layers } = await buildTextures(loadPx); state.LAYERS = layers; state.LNAMES = names; { const gl = renderer.getContext(), mx = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS); state.maxLayers = mx; if (layers.length > mx) console.warn('Texture layers ' + layers.length + ' exceed this device limit ' + mx); } U.uT.value = tex; Wd.setLayers(names);
   U.uOv.value = await arrayFromFiles(loadPx, Array.from({ length: 12 }, (_, i) => `tex/DF_ROAD_005_V${String(i + 1).padStart(2, '0')}_overlay_v2.png`));
   U.uDec.value = await arrayFromFiles(loadPx, ['tex/DF_ROAD_007_V14_v1.png']);
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
