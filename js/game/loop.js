@@ -7,7 +7,7 @@ import { updateLights } from '../world/decor.js';
 import { ZTYPES } from '../infected.js';
 import { state, hooks } from '../core/state.js';
 import { $, clamp, isTouch, lerp, rnd } from '../core/util.js';
-import { U, camera, dirty, flash, muzzle, rebuild, scene, sun } from '../core/render.js';
+import { U, camera, chunkStats, dirty, flash, muzzle, rebuild, scene, sun, streamChunks } from '../core/render.js';
 import { siren } from '../world/scenery.js';
 import { toggleDoor, updateDoors } from '../world/doors.js';
 import { endTask, startTask, task, taskVM, updateTask } from './tasks.js';
@@ -144,7 +144,15 @@ function update(dt) {
   const head = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360; const cw = $('compass').clientWidth; cs.style.transform = `translateX(${cw / 2 - (head + 360) * PXD}px)`;
   const qt = questTarget(); if (qt) { const b = ((Math.atan2(qt[0] - P.pos.x, -(qt[1] - P.pos.z)) * 180 / Math.PI) + 360) % 360; let rel = ((b - head + 540) % 360) - 180; $('cq').style.left = ((head + rel + 360) * PXD) + 'px'; $('cq').style.display = 'block'; } else $('cq').style.display = 'none';
   if (dirty.size) { for (const k of dirty) { const [a, b] = k.split(',').map(Number); rebuild(a, b); } dirty.clear(); }
+  streamChunks(camera.position.x, camera.position.z, state.quality ? 2 : 1); // Phase A3: mesh what's in view, drop what's far
+  unloadTick(dt);
 }
+// Phase A6: every 2 s, free the blocks of columns far from the player, the camera, every infected, animal and other player.
+// Edits stay as a small diff and the column comes back the moment anything touches it, so nothing falls through.
+let unlT = 0;
+function unloadTick(dt) { if ((unlT += dt) < 2) return; unlT = 0; const keep = chunkStats().viewR + 2, pts = [[P.pos.x, P.pos.z], [camera.position.x, camera.position.z]];
+  for (const z of zombies) if (!z.dead) pts.push([z.pos.x, z.pos.z]); for (const a of animals) if (a.pos) pts.push([a.pos.x, a.pos.z]);
+  for (const r of hooks.remoteTargets ? hooks.remoteTargets() : []) if (r.p) pts.push([r.p.x, r.p.z]); Wd.unloadFar(pts, keep); }
 function questTarget() { if (state.studio) return null; if (!stats.noteRead) return [Wd.spawns.note[0], Wd.spawns.note[2]]; if (stats.crates < 3) { let best = null, bd = 1e9;
   for (const k of Wd.loot) { const [x, , z] = k.split(',').map(Number); const d = Math.hypot(x - P.pos.x, z - P.pos.z); if (d < bd) { bd = d; best = [x + .5, z + .5]; } } return best; } return null; }
 window.__dbg = { useItem, zLabel, worlds: () => state.worldList, cur: () => state.curWorld, saveGame, openSettings, startHudEdit, SET, openInv, openCraft, tapSlot, drawBag, give, startTask, endTask, getTask: () => task && { label: task.label, t: task.t, dur: task.dur }, animals, spawnAnimal, harvestCarcass, lookCarcass, interactAnimal, lookAnimal, adoptMenu, dogMenu, hurtAnimal, WITEMS, dropItem, lookWItem, placeSpot, pickWItem, iconFor, lookBody, searchBody, CONT, shots, explode, spits, ZTYPES, GUNS, fire: () => { const k = cur()?.k; if (GUNS[k]) fire(k, GUNS[k]); }, reload, setAim(v) { state.aiming = v; }, rollLoot, equip, unequip, lookOf, ARMOR, openInv, setTab(t) { state.invTab = t; }, zombies, hurtZombie, rayZombie, makeZombie, gibs, act: id => doAction(id), carry: () => P.carry && P.carry.name, P, CONT, openTrunk, nearTrunk, cars: Wd.cars, furniture: Wd.furniture, prompt: () => promptText(), save: () => saveGame(true), snap: () => snapshot(), rain(v) { state.rain = state.rainTgt = v; }, give, craft: () => drawCraft(), doors: Wd.doors, toggleDoor, tp(x, y, z, yaw, pitch = 0) { P.pos.set(x, y, z); P.vel.set(0, 0, 0); P.yaw = yaw; P.pitch = pitch; }, set t(v) { state.clock = v; }, zombies, get target() { return state.target; }, stats, slots, set mouse(v) { state.mouseL = v; }, place: () => placeBlock(), shoot: () => attack(0, true), sel: i => { state.sel = i; drawHotbar(); }, ix: () => interact(), makeZombie };

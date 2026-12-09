@@ -74,9 +74,9 @@ function openLocal(code) {
     if (d.k === 'm') for (const f of msgFns) f(d.from, null, d.o);
     else if (d.k === 'p') for (const f of presFns) f(d.from, d.o, null);
     else if (d.k === 'bye') { seen.delete(d.from); for (const f of leftFns) f(d.from); } };
-  // presence is re-sent every second so newcomers get it; a peer silent for 4 s has left
+  // presence is re-sent every second so newcomers get it; a peer silent for 20 s has left
   const iv = setInterval(() => { if (!alive) return; bc.postMessage({ k: 'p', from: me, o: pres }); const now = performance.now();
-    for (const [p, t] of seen) if (now - t > 4000) { seen.delete(p); for (const f of leftFns) f(p); } }, 1000);
+    for (const [p, t] of seen) if (now - t > 20000) { seen.delete(p); for (const f of leftFns) f(p); } }, 1000);
   return { kind: 'local', me,
     send: obj => { if (alive) bc.postMessage({ k: 'm', from: me, o: JSON.parse(JSON.stringify(obj)) }); return Promise.resolve(); },
     presence: obj => { pres = { ...pres, ...obj }; for (const k in obj) if (obj[k] === null) delete pres[k]; if (alive) bc.postMessage({ k: 'p', from: me, o: pres }); return Promise.resolve(); },

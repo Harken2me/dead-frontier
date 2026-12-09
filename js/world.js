@@ -103,11 +103,67 @@ DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
-export const vox = new Uint8Array(W * H * D);
-const ix = (x, y, z) => (y * D + z) * W + x;
+// Blocks live in sparse 16 x 16 x 16 sections (Phase A2): a section exists only once something non-air is put in it, so open sky and
+// empty plot space cost nothing. Sections are found by their integer section coordinates, which may be negative, so storage has no
+// edge of its own; the world box (W, H, D) is only enforced by inb() until worlds stop having one. get/set keep their names.
+export const SEC = 16; const SEC3 = 4096;
+export const sections = new Map(); // key secKey(sx, sy, sz) -> Uint8Array(4096), index ((y & 15) * 16 + (z & 15)) * 16 + (x & 15)
+export const secKey = (sx, sy, sz) => ((sy + 512) * 8192 + (sz + 4096)) * 8192 + (sx + 4096); // +-65 km across, +-8 km up and down
+let lastK = -1, lastS = null; // one-entry cache: neighbouring lookups nearly always hit the same section
+const secAt = k => { if (k === lastK) return lastS; lastK = k; return (lastS = sections.get(k) || null); };
+const ix = (x, y, z) => (y * D + z) * W + x; // flat cell number: still what saves and wear/state maps use for a cell
 export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
-export const get = (x, y, z) => inb(x, y, z) ? vox[ix(x, y, z)] : (y < 0 ? B.bedrock : 0);
-export const set = (x, y, z, v) => { if (inb(x, y, z)) vox[ix(x, y, z)] = v; };
+export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); if (s) return s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
+  return unloaded.size && loadColumn(x >> 4, z >> 4) ? get(x, y, z) : 0; }; // an unloaded column comes back the moment anything looks at it (A6)
+export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; if (trackCols) dirtyCols.add(colN(x >> 4, z >> 4)); const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s && unloaded.size && loadColumn(x >> 4, z >> 4)) s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
+// Phase A4: every lasting thing (door, furniture) has a permanent id. Generated things get one from what and where they were made,
+// which comes out the same on every load; things placed later keep the one they were given (templates and project saves carry it).
+// Saves, containers and multiplayer messages refer to these ids, never to positions in a list.
+export const byId = new Map();
+export function idOf(o, kind) { if (o.id && byId.get(o.id) === o) return o.id;
+  if (o.id && !byId.has(o.id)) { byId.set(o.id, o); return o.id; }
+  const base = kind + '_' + Math.floor(o.x) + '_' + Math.floor(o.y) + '_' + Math.floor(o.z); let id = base, n = 1; while (byId.has(id) && byId.get(id) !== o) id = base + '_' + (++n); o.id = id; byId.set(id, o); return id; }
+export function ensureIds() { byId.clear(); for (const d of doors) idOf(d, 'door'); for (const f of furniture) idOf(f, 'furn'); }
+export const findId = id => { const o = byId.get(id); if (o) return o; ensureIds(); return byId.get(id) || null; };
+export function clearBlocks() { sections.clear(); unloaded.clear(); dirtyCols.clear(); lastK = -1; lastS = null; }
+// saves: a copy of every section, and the changed cells between two sets of sections as [flat cell, block] pairs (same format as before A2)
+export function copyBlocks() { const m = new Map(); for (const [k, s] of sections) m.set(k, s.slice()); return m; }
+const unKey = k => { const sx = k % 8192 - 4096, r = Math.floor(k / 8192), sz = r % 8192 - 4096, sy = Math.floor(r / 8192) - 512; return [sx, sy, sz]; };
+export function diffBlocks(base) { const out = [], seen = new Set();
+  const cmp = (k, a, b) => { const [sx, sy, sz] = unKey(k); for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va === vb) continue; const x = sx * 16 + (i & 15), z = sz * 16 + ((i >> 4) & 15), y = sy * 16 + (i >> 8); if (inb(x, y, z)) out.push(ix(x, y, z), va); } };
+  for (const [k, s] of sections) { seen.add(k); cmp(k, s, base.get(k)); } for (const [k, b] of base) if (!seen.has(k)) cmp(k, null, b); return out; }
+export const setCell = (i, v) => { const x = i % W, r = (i - x) / W, z = r % D, y = (r - z) / D; set(x, y, z, v); };
+// Phase A6: columns (16 x 16 cells, every height) can be unloaded. Their edits are kept as a short diff against the column
+// source (what the generator made, never edited) and the blocks are freed; loadColumn rebuilds them on first touch.
+// dirtyCols lists columns changed since the last save, so a save writes only those.
+const SY0 = -8, SY1 = 31; // section rows a column can have (-128 m .. +512 m)
+export const colN = (cx, cz) => (cx + 32768) * 65536 + (cz + 32768);
+export const colXZ = n => [Math.floor(n / 65536) - 32768, n % 65536 - 32768];
+export const unloaded = new Map(); // colN -> [local cell, block, ...] against the column source
+export const dirtyCols = new Set(); let trackCols = false;
+export const trackColumns = on => { trackCols = !!on; dirtyCols.clear(); };
+let colSource = null; export const setColSource = f => { colSource = f; }; // (cx, cz) -> Map(sy -> Uint8Array) or null
+const cellLi = (sy, i) => (sy - SY0) * SEC3 + i;
+export function columnPairs(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n)) return unloaded.get(n).slice(); const src = colSource ? colSource(cx, cz) : null, out = [];
+  for (let sy = SY0; sy <= SY1; sy++) { const a = sections.get(secKey(cx, sy, cz)), b = src && src.get(sy); if (!a && !b) continue; for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va !== vb) out.push(cellLi(sy, i), va); } } return out; }
+export function unloadColumn(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n) || !colSource) return false; const d = columnPairs(cx, cz);
+  for (let sy = SY0; sy <= SY1; sy++) sections.delete(secKey(cx, sy, cz)); lastK = -1; lastS = null; unloaded.set(n, d); return true; }
+export function loadColumn(cx, cz) { const n = colN(cx, cz), d = unloaded.get(n); if (!d) return false; unloaded.delete(n); const src = colSource ? colSource(cx, cz) : null;
+  if (src) for (const [sy, a] of src) sections.set(secKey(cx, sy, cz), a.slice());
+  for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, k = secKey(cx, sy, cz); let s = sections.get(k); if (!s) { s = new Uint8Array(SEC3); sections.set(k, s); } s[i] = d[j + 1]; }
+  lastK = -1; lastS = null; return true; }
+// a saved column's pairs back into the world (on top of what is there, like the old flat diff)
+export function applyColumn(cx, cz, d, map) { for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, v = map ? map[d[j + 1]] ?? 0 : d[j + 1];
+  set(cx * 16 + (i & 15), sy * 16 + (i >> 8), cz * 16 + ((i >> 4) & 15), v); } }
+// every column that has blocks now or had them when generated (for a full save)
+export function knownColumns(extra) { const c = new Set(unloaded.keys()); for (const k of sections.keys()) { const [sx, , sz] = unKey(k); c.add(colN(sx, sz)); } if (extra) for (const n of extra) c.add(n); return c; }
+// drop columns far from every point (in chunks, square distance); returns how many went
+export function unloadFar(points, keep) { const near = (cx, cz) => points.some(([x, z]) => Math.max(Math.abs((x >> 4) - cx), Math.abs((z >> 4) - cz)) <= keep); let n = 0;
+  const loaded = new Set(); for (const k of sections.keys()) { const [sx, , sz] = unKey(k); loaded.add(colN(sx, sz)); }
+  for (const c of loaded) { const [cx, cz] = colXZ(c); if (!near(cx, cz) && unloadColumn(cx, cz)) n++; } return n; }
+// the world's seed from its manifest (Phase A5). Classic Riverside ignores it; seeded generators read it through manifest.rng
+export let worldSeed = 0; export const setSeed = v => { worldSeed = v >>> 0; };
+export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { unloaded: unloaded.size, sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
 export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);
@@ -271,7 +327,7 @@ function building(x0, z0, x1, z1, h, wall, o = {}) {
 }
 // door leaf in the 1 x 2 opening at (x, y..y+1, z). b: 0 = hinge on the low-z side, PI = hinge on the high-z side. sIn: interior direction along x.
 function addDoor(x, y, z, b, sIn, style, state, num = 0, axis = 'x') { const id = state === 'open' || state === 'hanging' ? B.doorO : state === 'fallen' ? 0 : B.doorC;
-  set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); return d; }
+  set(x, y, z, id); set(x, y + 1, z, id); const d = { x, y, z, b, sIn, style, state, num, axis, seed: x * 131 + z * 7 + y }; doors.push(d); idOf(d, 'door'); return d; }
 const deco = (type, x, y, z, ry = 0, o = {}) => decor.push({ type, x, y, z, ry, ...o });
 
 export const FNAME = { fridge: ['Fridge', 1], stove: ['Stove', 0], cabinet: ['Kitchen cabinet', 1], sink: ['Sink cabinet', 1], table: ['Table', 0], chair: ['Chair', 0], couch: ['Couch', 1], tv: ['Old TV', 0], dresser: ['Dresser', 1], washer: ['Washing machine', 1], shelfunit: ['Shelf', 1],
@@ -291,7 +347,7 @@ const rollCond = (x, z) => { const r = hash(x, z, 91); return r < .04 ? 0 : r < 
 function put(type, x, z, ry, o = {}) { const y = GY + 1, cells = [[x, y, z]]; if (TALL.has(type)) cells.push([x, y + 1, z]);
   const alongZ = Math.abs(Math.sin(ry)) > .5; if (LONG.has(type)) cells.push(alongZ ? [x, y, z + 1] : [x + 1, y, z]); if (SQUARE.has(type)) cells.push([x + 1, y, z], [x, y, z + 1], [x + 1, y, z + 1]);
   if (cells.some(([a, b, c]) => get(a, b, c) !== 0 && get(a, b, c) !== B.plant)) return; cells.forEach(([a, b, c]) => set(a, b, c, B.furn));
-  const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); }
+  const L2 = LONG.has(type), SQ = SQUARE.has(type); furniture.push({ type, cells, ry, x: x + ((L2 && !alongZ) || SQ ? 1 : .5), y, z: z + ((L2 && alongZ) || SQ ? 1 : .5), name: FNAME[type][0], box: !!FNAME[type][1], tilt: !!o.tilt, cond: o.cond ?? rollCond(x, z), locked: !!o.locked }); idOf(furniture[furniture.length - 1], 'furn'); }
 // bed: 2 x 2 cells with the min corner (xmin, zmin), head toward ry (0 = +x, PI = -x, -PI/2 = +z, PI/2 = -z)
 function bedAt(xm, zm, ry) { const org = { 0: [xm, zm], [Math.PI]: [xm + 2, zm + 2], [-Math.PI / 2]: [xm + 2, zm], [Math.PI / 2]: [xm, zm + 2] }[ry];
   const cells = [[xm, zm], [xm + 1, zm], [xm, zm + 1], [xm + 1, zm + 1]]; cells.forEach(([a, c]) => set(a, GY + 1, c, B.bed)); deco('bed', org[0], GY + 1, org[1], ry, { cells }); }
@@ -369,12 +425,12 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
 export function generateFlat(top = 'grass') {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear();
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
 export function generate() {
-  vox.fill(0); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0;
+  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear();
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
     set(x, 0, z, B.bedrock); fill(x, 1, z, x, 6, z, B.stone); fill(x, 7, z, x, GY - 1, z, B.dirt);
     let top = vn(x * .12 + 30, z * .12) > .62 ? B.dead : B.grass;

@@ -6,7 +6,7 @@ import { buildTextures, arrayFromFiles } from './textures.js';
 import * as Wd from './world.js';
 import { state, hooks } from './core/state.js';
 import { $, isTouch } from './core/util.js';
-import { NX, NZ, U, applyQuality, canvas, rebuild, renderer, setupPost } from './core/render.js';
+import { NX, NZ, U, applyQuality, canvas, rebuild, renderer, setupPost, streamChunks, setViewDist } from './core/render.js';
 import { buildSigns, makeCar } from './world/scenery.js';
 import { buildDoors } from './world/doors.js';
 import { buildFurniture } from './world/furniture.js';
@@ -24,6 +24,9 @@ import { spawnAnimals } from './game/creatures.js';
 import { closeOv, openOv } from './ui/overlays.js';
 import { spawnPlayer } from './ui/settings.js';
 import { update } from './game/loop.js';
+import { GENERATORS, newManifest, runGenerator } from './world/manifest.js';
+// session storage can throw in some browsers and embedded views ("The operation is insecure"): never let it stop the game
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch (_) { return null; } }, ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch (_) {} }, ssDel = k => { try { sessionStorage.removeItem(k); } catch (_) {} };
 import { WKEY, applySave, connectDb, deleteWorld, fitView, frame, loadIndex, loadWorldData, nameTaken, saveGame, saveIndex, takeBase } from './game/save.js';
 import * as Tpl from './world/template.js';
 import * as TplWorld from './world/tplworld.js';
@@ -33,7 +36,7 @@ window.__tpl = { T: Tpl, W: TplWorld, R: Reg };
 const { GY, B, DEF } = Wd;
 
 // ---------- boot ----------
-async function loadPx(src) { const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Missing ' + src)); i.src = src; });
+async function loadPx(src) { const im = await new Promise((res, rej) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => rej(new Error('Missing ' + src)); i.src = src; });
   const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, 64, 64); return new Uint8Array(g.getImageData(0, 0, 64, 64).data.buffer); }
 (async () => {
   try { await Promise.race([document.fonts.load('700 40px Oswald'), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
@@ -42,10 +45,13 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   U.uDec.value = await arrayFromFiles(loadPx, ['tex/DF_ROAD_007_V14_v1.png']);
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
     for (let i = 0; i < L.length; i += 32) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return [r / c, g / c, b / c]; });
-  if (STUDIO) { Wd.generateFlat(STUDIO.ground); $('load').textContent = 'Opening ' + STUDIO.name + '…'; } else Wd.generate(); for (let cz = 0; cz < NZ; cz++) for (let cx = 0; cx < NX; cx++) rebuild(cx, cz); computeTops();
+  if (STUDIO) $('load').textContent = 'Opening ' + STUDIO.name + '…'; const bootGen = ssGet('df_boot_gen'); ssDel('df_boot_gen'); // a world made by another generator reloads the page with it (A7)
+  state.manifest = STUDIO ? newManifest({ gen: 'flat', ground: STUDIO.ground, seed: 0, size: 'classic' }) : newManifest(bootGen && GENERATORS[bootGen] ? { gen: bootGen } : {}); await runGenerator(state.manifest); { const sp = Wd.spawns.player || [Wd.W / 2, 0, Wd.D / 2]; setViewDist(hooks.SET?.view || (isTouch ? 6 : 8)); streamChunks(sp[0], sp[2], 0, true); } computeTops();
   takeBase(); buildSigns(); Wd.cars.forEach(makeCar); buildDoors(); buildDecor(); buildFurniture(); buildWItems(); if (!STUDIO) { spawnAnimals(); buildPoles(); buildNote(); }
   setupPost(); applyQuality(); fitView(true);
-  if (!STUDIO) for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
+  const infM = Wd.markers.filter(m => m.kind === 'infected'); // templates place their infected with markers (A7); Classic Riverside keeps its list
+  if (!STUDIO && infM.length) for (const m of infM) for (let i = 0; i < (m.n || 1); i++) makeZombie(m.x + i * .6, m.z, m.zt || undefined);
+  else if (!STUDIO) for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
   slots[0] = { k: 'hatchet', n: 1 }; slots[1] = { k: 'pistol', n: 1 }; slots[2] = { k: B.planks, n: 12 }; slots[3] = { k: B.brick, n: 8 }; slots[4] = { k: B.grass, n: 4 };
   spawnPlayer(); drawHotbar(); drawQuest(); addXP(0); applyTime(); update(0); renderer.setAnimationLoop(frame);
   $('load').textContent = ''; if (isTouch) { $('keys').style.display = 'none'; $('touchHelp').style.display = ''; } const pb = $('play'); pb.disabled = false; $('loadB').disabled = false;
@@ -53,8 +59,9 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } };
   hooks.startGame = startGame; hooks.studioTick = studioTick;
   if (STUDIO) { await studioBoot(); $('load').textContent = ''; return; } netBoot();
-  $('studioB').onclick = () => openStudioList(); if (sessionStorage.getItem('df_after') === 'studio') { sessionStorage.removeItem('df_after'); openStudioList(); }
-  const playWorld = async w => { $('load').textContent = 'Loading ' + w.name + '…'; const sv = await loadWorldData(w.id); $('load').textContent = ''; closeOv('worldsOv', true);
+  $('studioB').onclick = () => openStudioList(); if (ssGet('df_after') === 'studio') { ssDel('df_after'); openStudioList(); }
+  const playWorld = async w => { $('load').textContent = 'Loading ' + w.name + '…'; const sv = await loadWorldData(w.id); $('load').textContent = '';
+    const gen = sv?.mf?.gen || 'classic_riverside'; if (sv && gen !== state.manifest.gen && GENERATORS[gen]) { ssSet('df_boot_gen', gen); ssSet('df_after', 'play:' + w.id); location.reload(); return; } closeOv('worldsOv', true);
     if (!sv) { toast('That world could not be found on this device'); openWorlds(); return; } state.curWorld = w; applySave(sv); startGame(); toast(`${w.name} · Day ${state.day}. Welcome back.`); };
   const newWorld = name => { state.pendingWorld = { id: 'w' + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36), name, created: Date.now() }; closeOv('worldsOv', true); openCreator(); };
   const fmtWhen = t => { if (!t) return ''; const d = new Date(t); return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
@@ -74,18 +81,22 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
       else { btn('Play', 'p', () => playWorld(w)); btn('Rename', '', () => { wRen = w.id; drawWorlds(); }); btn(wDelArm === w.id ? 'Tap again to delete' : 'Delete', 'r', () => { if (wDelArm !== w.id) { wDelArm = w.id; drawWorlds(); setTimeout(() => { if (wDelArm === w.id) { wDelArm = null; drawWorlds(); } }, 3500); return; } wDelArm = null; deleteWorld(w.id).then(() => { drawWorlds(); refreshCont(); }); toast(`Deleted ${w.name}`); }); }
       c.onclick = () => { wSel = w.id; drawWorlds(); }; c.ondblclick = () => playWorld(w); L.appendChild(c); }
     const N = $('wNew'); if (N.querySelector('#wName')) return; const def = (() => { for (let i = state.worldList.length + 1; ; i++) if (!nameTaken('World ' + i)) return 'World ' + i; })();
-    N.innerHTML = `<div class="wform"><div class="dSec">Create a new world</div><p>A fresh Riverside with its own survivor, gear and progress. Your other worlds stay exactly as you left them.</p><label for="wName">World name</label><input id="wName" maxlength="24" placeholder="${def}" autocomplete="off"><p id="wErr" style="color:#ef8a6a;min-height:1em;margin:4px 0"></p><button class="p" id="wCreate" style="width:100%">Create world and make your survivor</button></div>`;
-    const go = () => { const v = ($('wName').value.trim() || $('wName').placeholder).slice(0, 24); if (nameTaken(v)) { $('wErr').textContent = 'You already have a world called ' + v + '. Pick another name.'; return; } newWorld(v); };
+    N.innerHTML = `<div class="wform"><div class="dSec">Create a new world</div><p>A fresh Riverside with its own survivor, gear and progress. Your other worlds stay exactly as you left them.</p><label for="wName">World name</label><input id="wName" maxlength="24" placeholder="${def}" autocomplete="off"><p id="wErr" style="color:#ef8a6a;min-height:1em;margin:4px 0"></p><label for="wGen">Map</label><select id="wGen" style="width:100%;margin-bottom:8px"><option value="classic_riverside">Classic Riverside</option><option value="riverside_dev">Riverside (dev template, for testing)</option></select><button class="p" id="wCreate" style="width:100%">Create world and make your survivor</button></div>`;
+    const go = () => { const v = ($('wName').value.trim() || $('wName').placeholder).slice(0, 24); if (nameTaken(v)) { $('wErr').textContent = 'You already have a world called ' + v + '. Pick another name.'; return; }
+      const g = $('wGen').value; if (g !== state.manifest.gen) { ssSet('df_boot_gen', g); ssSet('df_after', 'create:' + v); location.reload(); return; } newWorld(v); };
     $('wCreate').onclick = go; $('wName').onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') go(); }; $('wName').oninput = () => { $('wErr').textContent = ''; }; }
   $('worldsClose').onclick = () => closeOv('worldsOv', true);
   const refreshCont = () => { const last = state.worldList.slice().sort((a, b) => (b.t || 0) - (a.t || 0))[0]; const c = $('cont'); c.disabled = !last; c.onclick = last ? () => playWorld(last) : null; c.setAttribute('aria-label', last ? 'Continue ' + last.name : 'Continue'); };
   $('loadB').onclick = () => openWorlds(false);
   try { state.worldList = JSON.parse(localStorage.getItem(WKEY) || '[]'); } catch (_) {} refreshCont();
+  { const af = ssGet('df_after') || ''; if (/^(play|create):/.test(af)) { ssDel('df_after'); const v = af.slice(af.indexOf(':') + 1);
+    if (af[0] === 'p') { const w = state.worldList.find(q => q.id === v); if (w) playWorld(w); } else newWorld(v); }
+    else if (af.startsWith('join:')) { ssDel('df_after'); setTimeout(() => { openWorlds(false); const c = $('wJoinCode'); if (c) { c.value = af.slice(5); $('wJoinGo').click(); } }, 300); } }
   connectDb().then(loadIndex).then(() => { refreshCont(); if ($('worldsOv').classList.contains('show') && !wRen) drawWorlds(); });
   $('setB').onclick = () => $('setP').classList.add('show'); $('setClose').onclick = () => $('setP').classList.remove('show');
   $('quitB').onclick = () => $('quitP').classList.add('show'); $('quitClose').onclick = () => $('quitP').classList.remove('show');
   $('qual2').textContent = $('qual').textContent; $('qual2').onclick = () => { state.quality = 1 - state.quality; applyQuality(); $('qual2').textContent = $('qual').textContent; };
-  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
+  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; state.manifest = newManifest({ gen: state.manifest.gen }); P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
   const beginNew = () => { setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } if (!countOf('flashlight')) { const [nx, ny, nz] = Wd.spawns.note; addWItem('flashlight', 1, nx + .3, restAt(nx + .3, ny + .6, nz), nz + .06, 1.1); } toast(`${state.curWorld.name}: find the note on the crate by the bed.`); setTimeout(() => saveGame(), 300); };
 })().catch(e => { $('load').textContent = 'Could not start: ' + e.message; console.error(e); });
