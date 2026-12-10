@@ -80,7 +80,10 @@ function liftGrid(o) { const g0 = o.y; /* heights are relative to the trunk foot
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const wx = x0 + (i + .5) * st, wy = x0 + (j + .5) * st; if (Math.hypot(wx, wy) > R + st) continue; const X = o.x + wx * c - wy * s, Z = o.z - wx * s - wy * c, k = Math.floor(X * 4) + ',' + Math.floor(Z * 4);
     let v = memo.get(k); if (v === undefined) { v = groundAt(X, Z, o.y) - g0; memo.set(k, v); } h[j * n + i] = v; }
   return { x0, st, n, h }; }
-function groundAt(x, z, y0) { const X = Math.floor(x), Z = Math.floor(z); for (let y = Math.floor(y0) + 4; y > Math.floor(y0) - 6; y--) { const id = Wd.get(X, y, Z); if (id && id !== Wd.B.collide && Wd.DEF[id].solid && !Wd.DEF[id].plant && Wd.DEF[id].nat !== 'leaf') return y + (Wd.halfAt(X, y, Z) ? .5 : 1); } return y0; }
+// the ground under a root: the first solid block going down that has solid ground under it too, so a porch roof, a slab, a fence rail
+// or a log over the roots is not taken for the ground (that lifted root faces metres up into thin lines; Lucas 2026-12-10)
+const ground = id => id && id !== Wd.B.collide && Wd.DEF[id].solid && !Wd.DEF[id].plant && Wd.DEF[id].nat !== 'leaf' && Wd.DEF[id].nat !== 'tree';
+function groundAt(x, z, y0) { const X = Math.floor(x), Z = Math.floor(z); for (let y = Math.floor(y0) + 2; y > Math.floor(y0) - 6; y--) { if (ground(Wd.get(X, y, Z)) && ground(Wd.get(X, y - 1, Z))) return Math.max(y0 - 2.5, Math.min(y0 + 2, y + (Wd.halfAt(X, y, Z) ? .5 : 1))); } return y0; }
 
 // the placed tree: LOD group (full detail near, 25 cm and 50 cm occupancy further out). Geometry is shared by every copy on flat ground.
 export function treeVisual(o, dists) { const { name, bare, leaf } = treeModelOf(o), P = prepare(name), lift = rootLift(o), key = name + (bare ? ':bare' : '') + (leaf ? ':' + leaf : ''), live = o._L; /* felling: this tree's own cut occupancy */

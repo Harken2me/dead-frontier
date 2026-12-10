@@ -127,7 +127,7 @@ export function buildStead(M, B, S) {
     for (const y of fy) { for (let u = hu0 + 2; u <= hu1 - 2; u += 2) { if (u === mid && y === FY + 2) continue; const [id, p] = win(y === FY + 2 && story === 'barricade'); set(u, y, hw0, id, p ? paneSt(1, 0) : 0); const [id2, p2] = win(y === FY + 2 && story === 'barricade'); set(u, y, hw1, id2, p2 ? paneSt(1, 0) : 0); }
       for (let w = hw0 + 2; w <= hw1 - 2; w += 3) for (const u of [hu0, hu1]) { if (get(u, y, w) === B.brick) continue; const [id, p] = win(y === FY + 2 && story === 'barricade'); set(u, y, w, id, p ? paneSt(0, 1) : 0); } }
     const fs = story === 'barricade' ? 'boarded' : story === 'fled' ? 'open' : story === 'note' ? 'closed' : burned ? 'fallen' : doorState();
-    door(mid, FY + 1, hw0, 0, 1, fs, 'wood', { locked: story === 'note' && chance(.5) }); door(hu0 + HW - 5, FY + 1, hw1, 0, -1, story === 'barricade' ? 'boarded' : doorState());
+    door(mid, FY + 1, hw0, 0, 1, fs, 'wood', { locked: story === 'note' && chance(.5) }); door(hu0 + (two ? 6 : 5), FY + 1, hw1, 0, -1, story === 'barricade' ? 'boarded' : doorState());
     // porch: plank deck on the foundation, posts, rails, a roof over it, steps down at the door
     fill(hu0, FY, hw0 - 2, hu1, FY, hw0 - 1, B.planks); for (let u = hu0; u <= hu1; u++) set(u, Y, hw0 - 2, B.rock);
     for (const u of [hu0, mid - 2, mid + 2, hu1]) for (let y = FY + 1; y <= FY + 3; y++) set(u, y, hw0 - 2, B.fencePost);
@@ -137,52 +137,55 @@ export function buildStead(M, B, S) {
     // ivy up one corner and the side away from the sun
     if (chance(.75)) { const iu = chance(.5) ? hu0 - 1 : hu1 + 1, out = iu < hu0 ? -1 : 1, w0 = hw0 + Math.floor(r() * 3), len = 2 + Math.floor(r() * 4), ht = 3 + Math.floor(r() * (two ? 6 : 3));
       for (let w = w0; w < Math.min(hw1, w0 + len); w++) { const hh = ht - Math.floor(r() * 3); for (let y = FY; y <= FY + hh; y++) if (!get(iu, y, w) || PL.has(get(iu, y, w))) set(iu, y, w, y === FY ? B.ivyBase : y === FY + hh ? B.ivyTop : chance(.5) ? B.ivy : B.ivyClimb, faceSt(out, 0)); } }
-    if (two) { // ---- inside, two storeys ----
-      const fl1 = FY + 1, fl2 = FY + 5, i = k => hu0 + k, j = k => hw0 + k;
-      // stairs up the right wall toward the back, hole in the floor above them, a rail round it
-      for (let k = 0; k < 4; k++) { set(i(HW - 2), fl1 + k, j(2 + k), B.plankStair, edgeSt(0, 1)); } fill(i(HW - 2), FY + 4, j(2), i(HW - 2), FY + 4, j(4), 0);
-      for (let k = 2; k <= 4; k++) set(i(HW - 3), fl2, j(k), B.fenceRail, edgeSt(1, 0)); set(i(HW - 2), fl2, j(1), B.fenceRail, edgeSt(0, 1)); fill(i(HW - 2), fl1, j(4), i(HW - 2), fl1 + 1, j(4), B.wallpaper);
-      // ground floor walls: living room in front, kitchen and a small bathroom behind
-      for (let y = fl1; y <= fl1 + 2; y++) { for (let k = 1; k <= HW - 3; k++) set(i(k), y, j(4), B.wallpaper); for (let k = 5; k <= HD - 2; k++) set(i(HW - 4), y, j(k), B.wallpaper); }
-      door(i(3), fl1, j(4), 0, 1, doorState()); door(i(HW - 4), fl1, j(6), 1, 0, doorState());
+    if (two) { // ---- inside, two storeys (15 x 12 outside, rooms 5-7 m across; Lucas 2026-12-10: the first 11 x 9 house was too cramped) ----
+      const fl1 = FY + 1, fl2 = FY + 5, i = k => hu0 + k, j = k => hw0 + k, wp = (u, y, w) => { if (!get(u, y, w)) set(u, y, w, B.wallpaper); };
+      // stairs up the right wall from the front, a solid base under them, the hole above, a rail along it upstairs
+      for (let k = 0; k < 4; k++) { set(i(13), fl1 + k, j(1 + k), B.plankStair, edgeSt(0, 1)); for (let y = fl1; y < fl1 + k; y++) set(i(13), y, j(1 + k), B.planks); } fill(i(13), FY + 4, j(1), i(13), FY + 4, j(3), 0);
+      for (let k = 1; k <= 3; k++) set(i(12), fl2, j(k), B.fenceRail, edgeSt(1, 0));
+      // ground floor: living room and a den in front, kitchen and bathroom behind
+      for (let y = fl1; y <= fl1 + 2; y++) { for (let k = 1; k <= 13; k++) wp(i(k), y, j(6)); for (let k = 1; k <= 5; k++) wp(i(8), y, j(k)); for (let k = 7; k <= 10; k++) wp(i(9), y, j(k)); }
+      door(i(4), fl1, j(6), 0, 1, doorState()); door(i(10), fl1, j(6), 0, 1, doorState()); door(i(8), fl1, j(3), 1, 0, doorState());
       // living room
-      put('tv', i(2), j(1), fl1, 0, 1); put('bookshelf', i(1), j(1), fl1, 1, 0, { tilt: chance(.25) }); put('couch', i(1), j(3), fl1, 0, -1); put('coffeetable', i(2), j(2), fl1, 0, 1); put('armchair', i(6), j(2), fl1, -1, 0);
-      deco('rug', i(2) + .5, fl1, j(2) + .5, ryOf(0, 1), { w: 2.4, d: 2.2 }); deco('frame', i(4) + .5, fl1 + 1.5, j(4) - .03, ryOf(0, -1), { photo: true }); deco('clock', i(1) + .5, fl1 + .6, j(1) + .4, ryOf(0, 1));
-      decal('torn', i(3) + .5, fl1 + 1.3, j(4) - .02, ryOf(0, -1), 1.4, 1.3); decal('dirt', i(3), fl1 + .011, j(2), r() * 6, 2.6, 2.6, { floor: true }); decal(chance(.5) ? 'leaves' : 'papers', i(4), fl1 + .012, j(1) + .5, r() * 6, 1.6, 1.6, { floor: true });
-      deco('glass', i(2) + .5, fl1 + .01, j(1) + .3, r() * 6); deco(chance(.5) ? 'books' : 'litter', i(4) + .5, fl1 + .01, j(3) + .5, r() * 6);
-      // kitchen
-      put('fridge', i(1), j(HD - 2), fl1, 0, -1); put('stove', i(2), j(HD - 2), fl1, 0, -1); put('sink', i(3), j(HD - 2), fl1, 0, -1); put('cabinet', i(4), j(HD - 2), fl1, 0, -1);
-      put('table', i(2), j(5), fl1, 0, 1); put('chair', i(1), j(5), fl1, 1, 0); put('chair', i(3), j(5), fl1, -1, 0, { tilt: chance(.4) });
-      deco('overhead', i(2) + .5, fl1 + 1.45, j(HD - 2) + .06, ryOf(0, -1)); deco('overhead', i(3) + .5, fl1 + 1.45, j(HD - 2) + .06, ryOf(0, -1)); deco('pots', i(2) + .5, fl1 + .94, j(HD - 2) + .5, ryOf(0, -1));
-      deco(pick(['meal', 'rotfood', 'cereal', 'bottles', 'jars']), i(2) + .5, fl1 + .82, j(5) + .5, r() * 6); deco('cans', i(1) + .4, fl1 + .01, j(6) + .3, r() * 6); deco('trashcan', i(5) - .4 + .4, fl1, j(HD - 2) + .3, r() * 6);
-      decal('calendar', i(1) + .5, fl1 + 1.6, j(HD - 1) - .02, ryOf(0, -1), .5, .6); decal('stain', i(3) + .5, fl1 + 2.5, j(HD - 1) - .02, ryOf(0, -1), 1.8, 1.2);
+      put('tv', i(3), j(1), fl1, 0, 1); put('bookshelf', i(1), j(1), fl1, 1, 0, { tilt: chance(.25) }); put('coffeetable', i(3), j(3), fl1, 0, 1); put('couch', i(2), j(5), fl1, 0, -1); put('armchair', i(5), j(3), fl1, -1, 0); put('armchair', i(1), j(3), fl1, 1, 0, { tilt: chance(.3) });
+      deco('rug', i(3) + .5, fl1, j(3) + .5, ryOf(0, 1), { w: 3.2, d: 3 }); deco('frame', i(5) + .5, fl1 + 1.5, j(6) - .03, ryOf(0, -1), { photo: true }); deco('clock', i(1) + .5, fl1 + .6, j(1) + .4, ryOf(0, 1));
+      decal('torn', i(6) + .5, fl1 + 1.3, j(6) - .02, ryOf(0, -1), 1.4, 1.3); decal('dirt', i(3), fl1 + .011, j(3), r() * 6, 3.2, 3.2, { floor: true }); decal(chance(.5) ? 'leaves' : 'papers', i(6), fl1 + .012, j(1) + .5, r() * 6, 1.8, 1.8, { floor: true });
+      deco('glass', i(4) + .5, fl1 + .01, j(1) + .3, r() * 6); deco(chance(.5) ? 'books' : 'litter', i(4) + .5, fl1 + .01, j(4) + .5, r() * 6);
+      // den / front hall by the stairs
+      put('bookshelf', i(9), j(1), fl1, 0, 1); put('armchair', i(10), j(3), fl1, 1, 0); put('dresser', i(9), j(5), fl1, 0, -1); deco('books', i(10) + .5, fl1 + .01, j(4) + .5, r() * 6); decal('papers', i(11), fl1 + .012, j(3), r() * 6, 1.6, 1.6, { floor: true });
+      // kitchen and dining
+      put('fridge', i(1), j(10), fl1, 0, -1); put('stove', i(2), j(10), fl1, 0, -1); put('sink', i(3), j(10), fl1, 0, -1); put('cabinet', i(4), j(10), fl1, 0, -1); put('cabinet', i(5), j(10), fl1, 0, -1);
+      put('table', i(4), j(8), fl1, 0, 1); put('chair', i(3), j(8), fl1, 1, 0); put('chair', i(5), j(8), fl1, -1, 0, { tilt: chance(.4) }); put('chair', i(4), j(7), fl1, 0, 1);
+      for (const k of [2, 3, 4]) deco('overhead', i(k) + .5, fl1 + 1.45, j(10) + .06, ryOf(0, -1)); deco('pots', i(2) + .5, fl1 + .94, j(10) + .5, ryOf(0, -1));
+      deco(pick(['meal', 'rotfood', 'cereal', 'bottles', 'jars']), i(4) + .5, fl1 + .82, j(8) + .5, r() * 6); deco('cans', i(7) + .4, fl1 + .01, j(8) + .3, r() * 6); deco('trashcan', i(8) + .4, fl1, j(7) + .4, r() * 6);
+      decal('calendar', i(1) + .5, fl1 + 1.6, j(11) - .02, ryOf(0, -1), .5, .6); decal('stain', i(4) + .5, fl1 + 2.5, j(11) - .02, ryOf(0, -1), 1.8, 1.2);
       // bathroom
-      put('toilet', i(HW - 2), j(HD - 2), fl1, -1, 0); put('tub', i(HW - 3), j(5), fl1, 0, 1); put('vanity', i(HW - 3), j(HD - 2), fl1, 0, -1); decal('mold', i(HW - 2) + .5, fl1 + 2.6, j(HD - 1) - .02, ryOf(0, -1), 1.4, 1.2);
-      // upstairs: front bedroom, back bedroom, hall along the stair hole
-      for (let y = fl2; y <= fl2 + 2; y++) { for (let k = 1; k <= HD - 2; k++) if (get(i(HW - 4), y, j(k)) === 0) set(i(HW - 4), y, j(k), B.wallpaper); for (let k = 1; k <= HW - 5; k++) set(i(k), y, j(4), B.wallpaper); }
-      door(i(HW - 4), fl2, j(2), -1, 0, doorState()); door(i(HW - 4), fl2, j(6), -1, 0, doorState());
-      bed(i(1), j(1), 1, 1, -1, 0, fl2); put('nightstand', i(1), j(3), fl2, 1, 0); put('wardrobe', i(HW - 5), j(1), fl2, 0, 1); put('dresser', i(HW - 5), j(3), fl2, -1, 0);
-      deco('clothes', i(3) + .5, fl2 + .01, j(2) + .5, r() * 6); deco(chance(.5) ? 'suitcase' : 'shoes', i(3) + .4, fl2, j(3) + .4, r() * 6); deco('frame', i(HW - 5) + .5, fl2 + .82, j(3) + .5, ryOf(-1, 0), { photo: true, small: true });
-      bed(i(1), j(5), 1, 1, -1, 0, fl2); put('dresser', i(HW - 5), j(HD - 2), fl2, 0, -1); deco('teddy', i(1) + .7, fl2 + .58, j(6) + .3, ryOf(1, 0)); deco(chance(.5) ? 'toycar' : 'schoolbag', i(3) + .5, fl2 + .01, j(6), r() * 6);
-      if (chance(.6)) put(chance(.5) ? 'chest' : 'tote', i(HW - 2), j(HD - 2), fl2, -1, 0); decal('mold', i(2), fl2 + 2.5, j(HD - 1) - .02, ryOf(0, -1), 1.8, 1.4); decal('water', i(4), fl2 + 2.2, j(1) + .02, ryOf(0, 1), 1.8, 1.8);
+      put('tub', i(11), j(7), fl1, 0, 1); put('toilet', i(13), j(10), fl1, -1, 0); put('vanity', i(11), j(10), fl1, 0, -1); decal('mold', i(12) + .5, fl1 + 2.6, j(11) - .02, ryOf(0, -1), 1.4, 1.2);
+      // upstairs: hall along the stairs, a big front bedroom, a child's room and a box room behind
+      for (let y = fl2; y <= fl2 + 2; y++) { for (let k = 1; k <= 10; k++) wp(i(11), y, j(k)); for (let k = 1; k <= 10; k++) wp(i(k), y, j(6)); for (let k = 7; k <= 10; k++) wp(i(5), y, j(k)); }
+      door(i(11), fl2, j(4), -1, 0, doorState()); door(i(11), fl2, j(9), -1, 0, doorState()); door(i(5), fl2, j(8), -1, 0, doorState());
+      bed(i(1), j(1), 1, 1, -1, 0, fl2); put('nightstand', i(1), j(3), fl2, 1, 0); put('wardrobe', i(9), j(1), fl2, 0, 1); put('dresser', i(10), j(5), fl2, -1, 0); put('armchair', i(6), j(1), fl2, 0, 1);
+      deco('rug', i(4) + .5, fl2, j(3), ryOf(0, 1), { w: 2.6, d: 2.2 }); deco('clothes', i(4) + .5, fl2 + .01, j(2) + .5, r() * 6); deco(chance(.5) ? 'suitcase' : 'shoes', i(5) + .4, fl2, j(4) + .4, r() * 6); deco('frame', i(10) + .5, fl2 + .82, j(5) + .5, ryOf(-1, 0), { photo: true, small: true });
+      bed(i(6), j(9), 1, 1, -1, 0, fl2); put('dresser', i(10), j(7), fl2, -1, 0); deco('teddy', i(6) + .7, fl2 + .58, j(9) + .3, ryOf(1, 0)); deco(chance(.5) ? 'toycar' : 'schoolbag', i(8) + .5, fl2 + .01, j(8), r() * 6);
+      put(chance(.5) ? 'chest' : 'tote', i(1), j(10), fl2, 1, 0); put('shelfunit', i(1), j(7), fl2, 1, 0); deco('litter', i(3) + .5, fl2 + .01, j(9) + .5, r() * 6);
+      decal('mold', i(2), fl2 + 2.5, j(11) - .02, ryOf(0, -1), 1.8, 1.4); decal('water', i(5), fl2 + 2.2, j(0) + 1.02, ryOf(0, 1), 1.8, 1.8);
       // stories inside
-      if (story === 'barricade') { put('couch', i(4), j(1), fl1, 0, 1, { tilt: true }); deco('planks', i(5) + .5, fl1 + .01, j(1) + .5, r() * 6); deco('sleeparea', i(2) + .5, fl2 + .01, j(6) + .5, ryOf(1, 0)); deco('canpile', i(3), fl2 + .01, j(7), r() * 6);
-        decal('tally', i(1) + .02, fl2 + 1.2, j(6), ryOf(1, 0), 1, 1); letter(i(3) + .5, fl2 + .01, j(5) + .5, r() * 6, pick(NOTES.barricade)); }
-      else if (story === 'fled') { for (let q = 0; q < 4; q++) deco(pick(['clothes', 'suitcase', 'shoes', 'toycar', 'books']), i(2 + q) + .5, fl1 + .01, j(1 + (q % 3)) + .4, r() * 6); letter(i(1) + .5, fl1 + 1.4, j(HD - 2) + .45, 0, pick(NOTES.fled)); }
-      else if (story === 'none') letter(i(2) + .6, fl1 + .82, j(5) + .3, r() * 6, pick(NOTES.none));
+      if (story === 'barricade') { put('couch', i(5), j(1), fl1, 0, 1, { tilt: true }); deco('planks', i(6) + .5, fl1 + .01, j(2) + .5, r() * 6); deco('sleeparea', i(7) + .5, fl2 + .01, j(8) + .5, ryOf(1, 0)); deco('canpile', i(9), fl2 + .01, j(10), r() * 6);
+        decal('tally', i(8) + .5, fl2 + 1.2, j(11) - .02, ryOf(0, -1), 1, 1); letter(i(8) + .5, fl2 + .01, j(9) + .5, r() * 6, pick(NOTES.barricade)); }
+      else if (story === 'fled') { for (let q = 0; q < 5; q++) deco(pick(['clothes', 'suitcase', 'shoes', 'toycar', 'books']), i(2 + q) + .5, fl1 + .01, j(1 + (q % 4)) + .4, r() * 6); letter(i(1) + .5, fl1 + 1.4, j(10) + .45, 0, pick(NOTES.fled)); }
+      else if (story === 'none') letter(i(4) + .6, fl1 + .82, j(8) + .3, r() * 6, pick(NOTES.none));
       else if (story === 'note') { const [x, z] = P(mid + .5, hw0 - .06); decor.push({ type: 'letter', x, y: fl1 + 1.3, z, ry: ryOf(0, -1), sd: (x * 7) | 0, cond: 2, wall: true }); letters.push({ x, y: fl1 + 1.3, z, title: pick(NOTES.note)[0], text: pick(NOTES.note)[1] }); }
-      if (story === 'barricade' || story === 'laststand' || chance(.25)) deco('remains', i(chance(.5) ? 3 : 4) + .5, fl2, j(chance(.5) ? 2 : 6) + .5, r() * 6, { kind: 'skeleton', pose: pick(['curled', 'back', 'down']), outfit: 'civilian' }); }
-    else { // ---- inside, one storey with an attic: kitchen and living room open together, a bedroom behind a wall ----
-      const fl1 = FY + 1, i = k => hu0 + k, j = k => hw0 + k;
-      for (let y = fl1; y <= fl1 + 2; y++) for (let k = 1; k <= HD - 2; k++) set(i(HW - 4), y, j(k), B.wallpaper); door(i(HW - 4), fl1, j(2), 1, 0, doorState());
-      put('fridge', i(1), j(HD - 2), fl1, 0, -1); put('stove', i(2), j(HD - 2), fl1, 0, -1); put('sink', i(3), j(HD - 2), fl1, 0, -1); put('table', i(2), j(4), fl1, 0, 1); put('chair', i(1), j(4), fl1, 1, 0); put('chair', i(3), j(4), fl1, -1, 0, { tilt: chance(.4) });
-      put('couch', i(1), j(2), fl1, 1, 0); put('tv', i(3), j(2), fl1, -1, 0); put('armchair', i(2), j(1), fl1, 0, 1); put('bookshelf', i(1), j(1), fl1, 0, 1);
-      deco('overhead', i(2) + .5, fl1 + 1.45, j(HD - 2) + .06, ryOf(0, -1)); deco(pick(['meal', 'rotfood', 'bottles']), i(2) + .5, fl1 + .82, j(4) + .5, r() * 6); deco('rug', i(2) + .5, fl1, j(2), ryOf(0, 1), { w: 2, d: 1.8 });
-      bed(i(HW - 3), j(1), 1, 1, 0, -1, fl1); put('nightstand', i(HW - 3), j(3), fl1, 1, 0); put('dresser', i(HW - 2), j(HD - 2), fl1, 0, -1); put('toilet', i(HW - 3), j(HD - 2), fl1, 0, -1);
-      deco('clothes', i(HW - 2) + .5, fl1 + .01, j(4) + .5, r() * 6); decal('mold', i(1), fl1 + 2.2, j(HD - 1) - .02, ryOf(0, -1), 1.6, 1.2); decal('dirt', i(2), fl1 + .011, j(3), r() * 6, 2.4, 2.4, { floor: true });
-      if (story === 'barricade') { put('table', i(3), j(1), fl1, 0, 1, { tilt: true }); letter(i(2) + .5, fl1 + .82, j(4) + .5, r() * 6, pick(NOTES.barricade)); }
+      if (story === 'barricade' || story === 'laststand' || chance(.25)) deco('remains', i(chance(.5) ? 4 : 7) + .5, fl2, j(chance(.5) ? 3 : 8) + .5, r() * 6, { kind: 'skeleton', pose: pick(['curled', 'back', 'down']), outfit: 'civilian' }); }
+    else { // ---- inside, one storey (12 x 10) with an attic: kitchen and living room open together, a bedroom and a bathroom behind a wall ----
+      const fl1 = FY + 1, i = k => hu0 + k, j = k => hw0 + k, wp = (u, y, w) => { if (!get(u, y, w)) set(u, y, w, B.wallpaper); };
+      for (let y = fl1; y <= fl1 + 2; y++) { for (let k = 1; k <= 8; k++) wp(i(7), y, j(k)); for (let k = 8; k <= 10; k++) wp(i(k), y, j(5)); } door(i(7), fl1, j(3), 1, 0, doorState()); door(i(9), fl1, j(5), 0, 1, doorState());
+      put('fridge', i(1), j(8), fl1, 0, -1); put('stove', i(2), j(8), fl1, 0, -1); put('sink', i(3), j(8), fl1, 0, -1); put('cabinet', i(4), j(8), fl1, 0, -1); put('table', i(3), j(6), fl1, 0, 1); put('chair', i(2), j(6), fl1, 1, 0); put('chair', i(4), j(6), fl1, -1, 0, { tilt: chance(.4) });
+      put('couch', i(1), j(2), fl1, 1, 0); put('tv', i(6), j(2), fl1, -1, 0); put('coffeetable', i(3), j(2), fl1, 0, 1); put('bookshelf', i(6), j(4), fl1, -1, 0); put('armchair', i(3), j(4), fl1, 0, -1);
+      deco('overhead', i(2) + .5, fl1 + 1.45, j(8) + .06, ryOf(0, -1)); deco('overhead', i(3) + .5, fl1 + 1.45, j(8) + .06, ryOf(0, -1)); deco(pick(['meal', 'rotfood', 'bottles']), i(3) + .5, fl1 + .82, j(6) + .5, r() * 6); deco('rug', i(3) + .5, fl1, j(2) + .5, ryOf(0, 1), { w: 2.8, d: 2.4 });
+      bed(i(9), j(1), 1, 1, 0, -1, fl1); put('nightstand', i(8), j(1), fl1, 0, 1); put('dresser', i(10), j(4), fl1, -1, 0); put('tub', i(8), j(8), fl1, 0, -1); put('toilet', i(10), j(8), fl1, -1, 0); put('vanity', i(10), j(6), fl1, -1, 0);
+      deco('clothes', i(8) + .5, fl1 + .01, j(3) + .5, r() * 6); decal('mold', i(1), fl1 + 2.2, j(9) - .02, ryOf(0, -1), 1.6, 1.2); decal('dirt', i(3), fl1 + .011, j(3), r() * 6, 2.8, 2.8, { floor: true });
+      if (story === 'barricade') { put('table', i(5), j(1), fl1, 0, 1, { tilt: true }); letter(i(3) + .5, fl1 + .82, j(6) + .5, r() * 6, pick(NOTES.barricade)); }
       else if (story === 'note') { const [x, z] = P(mid + .5, hw0 - .06); decor.push({ type: 'letter', x, y: fl1 + 1.3, z, ry: ryOf(0, -1), sd: (x * 7) | 0, cond: 2, wall: true }); const L = pick(NOTES.note); letters.push({ x, y: fl1 + 1.3, z, title: L[0], text: L[1] }); }
-      else if (story !== 'laststand') letter(i(2) + .6, fl1 + .82, j(4) + .3, r() * 6, pick(story === 'fled' ? NOTES.fled : story === 'burned' ? NOTES.burned : NOTES.none)); }
+      else if (story !== 'laststand') letter(i(3) + .6, fl1 + .82, j(6) + .3, r() * 6, pick(story === 'fled' ? NOTES.fled : story === 'burned' ? NOTES.burned : NOTES.none)); }
     // the burned house: charred walls, soot, ash on the floors, the upper floor half gone
     if (burned) { const d0 = decorStart, n1 = (t, k) => { const i = Math.floor(t / 3), f = t / 3 - i, a = hash(i, k, S.seed + 9), c = hash(i + 1, k, S.seed + 9); return a + (c - a) * f * f * (3 - 2 * f); };
       // walls burn down to a jagged line (corners and the chimney side stand taller); roof and attic gone; the upper floor half fallen through
@@ -282,19 +285,19 @@ export function buildStead(M, B, S) {
   // ---- the three base layouts ----
   let H;
   if (S.layout === 'classic') {
-    H = house(-19, 5, 11, 9, true); const Bn = barn(5, 22, 12, 16, true); shed(-22, 19, 5, 4, 1); coop(-14, 20); cylinder(20, 26, 2, 13, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9, ladder: [-3, 0] }); cylinder(19, 13, 3, 5, B.galvanized, [B.galvanized, B.tinSlab], { cone: .6, door: [-3, 0] });
-    pen(4, 38, 18, 43); tractor(1, 18, 0, -1); wagon(14, 18, 1, 0); bales(-4, 34, chance(.5) ? 4 : 2); yardBits(-6, 16); if (S.orchard) orchard(-22, 29, -6, 42); else garden(-21, 29, -12, 36);
+    H = house(-23, 5, 15, 12, true); const Bn = barn(5, 22, 12, 16, true); shed(-22, 19, 5, 4, 1); coop(-14, 20); cylinder(20, 26, 2, 13, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9, ladder: [-3, 0] }); cylinder(19, 13, 3, 5, B.galvanized, [B.galvanized, B.tinSlab], { cone: .6, door: [-3, 0] });
+    pen(4, 38, 18, 43); tractor(1, 18, 0, -1); wagon(14, 18, 1, 0); bales(-4, 34, chance(.5) ? 4 : 2); yardBits(-5, 20); if (S.orchard) orchard(-22, 29, -6, 42); else garden(-21, 29, -12, 36);
     deco('plough', -3, Y + 1, 26, ryOf(1, 0), { v: Math.floor(r() * 2) }); if (story === 'fled') { solid('wreck', -2.5, 11, ryOf(0, -1) + .2, [[-3, 10, 2], [-3, 11, 2], [-3, 12, 2], [-2, 10, 2], [-2, 11, 2], [-2, 12, 2]], { kind: 'pickup', cond: 3 }); } void Bn; }
   else if (S.layout === 'dairy') {
-    H = house(9, 5, 11, 9, true); const Bn = barn(-17, 18, 12, 24, true); cylinder(-21, 22, 2, 15, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9, ladder: [3, 0] }); cylinder(-21, 30, 2, 12, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9 });
-    poleBarn(12, 24, 9, 8); shed(16, 35, 5, 4, -1); coop(-20, 6); pen(-4, 26, 5, 42); tractor(15, 27, 0, 1); wagon(17, 29, 0, 1); bales(-23, 36, 6); yardBits(20, 17); garden(-14, 3, -6, 10);
+    H = house(8, 5, 15, 12, true); const Bn = barn(-17, 18, 12, 24, true); cylinder(-21, 22, 2, 15, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9, ladder: [3, 0] }); cylinder(-21, 30, 2, 12, B.siloStave, [B.galvanized, B.tinSlab], { dome: 1, cone: .9 });
+    poleBarn(12, 24, 9, 8); shed(16, 35, 5, 4, -1); coop(-20, 6); pen(-4, 26, 5, 42); tractor(15, 27, 0, 1); wagon(17, 29, 0, 1); bales(-23, 36, 6); yardBits(6, 20); garden(-14, 3, -6, 10);
     deco('plough', 14.5, Y + 1, 31.5, ryOf(0, 1), { v: 1 }); deco('feedsacks', 13.5, Y + 1, 30, r() * 6); deco('farmtank', 19.5, Y + 1, 22, ryOf(1, 0)); if (story === 'fled') solid('wreck', 2.5, 15, ryOf(0, -1) - .3, [[2, 14, 2], [2, 15, 2], [2, 16, 2], [3, 14, 2], [3, 15, 2], [3, 16, 2]], { kind: 'sedan', cond: 3 }); void Bn; }
   else { // small farm: a one-storey house, a plain board barn, a shed, a bin
-    H = house(-13, 5, 9, 8, false); const Bn = barn(4, 20, 10, 12, false); shed(-22, 16, 4, 4, 1); cylinder(17, 12, 2, 5, B.galvanized, [B.galvanized, B.tinSlab], { cone: .6, door: [-2, 0] });
-    pen(3, 34, 16, 42); tractor(1, 16, 1, 0); bales(17, 22, 3); yardBits(-4, 16); if (S.orchard) orchard(-22, 24, -8, 40); else garden(-18, 25, -11, 31); if (chance(.5)) coop(-8, 25);
-    if (story === 'fled') solid('wreck', -2.5, 10, ryOf(0, -1), [[-3, 9, 2], [-3, 10, 2], [-3, 11, 2], [-2, 9, 2], [-2, 10, 2], [-2, 11, 2]], { kind: 'pickup', cond: 3 }); void Bn; }
+    H = house(-15, 5, 12, 10, false); const Bn = barn(4, 20, 10, 12, false); shed(-22, 16, 4, 4, 1); cylinder(17, 12, 2, 5, B.galvanized, [B.galvanized, B.tinSlab], { cone: .6, door: [-2, 0] });
+    pen(3, 34, 16, 42); tractor(1, 16, 1, 0); bales(17, 22, 3); yardBits(-3, 19); if (S.orchard) orchard(-22, 24, -8, 40); else garden(-18, 25, -11, 31); if (chance(.5)) coop(-8, 25);
+    if (story === 'fled') solid('wreck', 3.5, 10, ryOf(0, -1), [[3, 9, 2], [3, 10, 2], [3, 11, 2], [4, 9, 2], [4, 10, 2], [4, 11, 2]], { kind: 'pickup', cond: 3 }); void Bn; }
   // a big old shade tree by the house, the mailbox and gate out at the lane
-  { const tu = H.hu0 < 0 ? H.hu0 - 2 : H.hu1 + 2, tw = H.hw0 - 2; if (free(tu, Y + 1, tw)) { const [x, z] = P(tu + .5, tw + .5); decor.push({ type: pick(['mt_oak', 'mt_maple', 'mt_hickory']), v: chance(.8) ? 2 : 0, x, y: Y + 1, z, ry: r() * 6.28, sd: r() < .5 ? 0 : 1, cond: 2, forest: 1 }); for (let j = 1; j <= 3; j++) set(tu, Y + j, tw, B.collide); } }
+  { const tu = H.hu0 < 0 ? H.hu0 + 1 : H.hu1 - 1, tw = H.hw0 - 6; /* out in the front yard, clear of the porch roof */ if (free(tu, Y + 1, tw)) { const [x, z] = P(tu + .5, tw + .5); decor.push({ type: pick(['mt_oak', 'mt_maple', 'mt_hickory']), v: chance(.8) ? 2 : 0, x, y: Y + 1, z, ry: r() * 6.28, sd: r() < .5 ? 0 : 1, cond: 2, forest: 1 }); for (let j = 1; j <= 3; j++) set(tu, Y + j, tw, B.collide); } }
   { const [x, z] = P(2.5, -5.5); gnd.push({ type: 'mailbox', x, z, ry: ryOf(0, -1), sd: x | 0, cond: 3, tip: chance(.3) }); if (S.side === 'n') { const [gx, gz] = P(-2.4, -3.5); gnd.push({ type: 'farmgate', x: gx, z: gz, ry: ryOf(1, 0) + (chance(.5) ? 1.2 : 2.2), sd: gx | 0, cond: 3, v: chance(.3) ? 2 : 1 }); } }
   return { cells, decor, furn, doors, letters, crates, drive, gnd }; }
 
@@ -314,9 +317,9 @@ export function steadObjects(M, B) { const out = []; for (const S of M.steads ||
 
 // ---- the far view (farland.js): each farmstead's buildings as plain shapes, in world metres ----
 // keep in step with the layouts in buildStead: [u0, w0, size u, size w, wall top above the yard, roof rise, roof kind]
-const FAR = { classic: { box: [[-19, 5, 11, 9, 10, 5.5, 'gable', 'house'], [5, 22, 12, 16, 5, 8, 'gambrel', 'barn'], [-22, 19, 5, 4, 3, 1, 'flat', 'shed']], cyl: [[20, 26, 2.5, 16, 'silo'], [19, 13, 3.5, 7, 'bin']] },
-  dairy: { box: [[9, 5, 11, 9, 10, 5.5, 'gable', 'house'], [-17, 18, 12, 24, 5, 8, 'gambrel', 'barn'], [12, 24, 9, 8, 4, 2, 'flat', 'pole'], [16, 35, 5, 4, 3, 1, 'flat', 'shed']], cyl: [[-21, 22, 2.5, 18, 'silo'], [-21, 30, 2.5, 15, 'silo']] },
-  small: { box: [[-13, 5, 9, 8, 6, 5, 'gable', 'house'], [4, 20, 10, 12, 5, 6, 'gable', 'barn'], [-22, 16, 4, 4, 3, 1, 'flat', 'shed']], cyl: [[17, 12, 2.5, 7, 'bin']] } };
+const FAR = { classic: { box: [[-23, 5, 15, 12, 10, 7, 'gable', 'house'], [5, 22, 12, 16, 5, 8, 'gambrel', 'barn'], [-22, 19, 5, 4, 3, 1, 'flat', 'shed']], cyl: [[20, 26, 2.5, 16, 'silo'], [19, 13, 3.5, 7, 'bin']] },
+  dairy: { box: [[8, 5, 15, 12, 10, 7, 'gable', 'house'], [-17, 18, 12, 24, 5, 8, 'gambrel', 'barn'], [12, 24, 9, 8, 4, 2, 'flat', 'pole'], [16, 35, 5, 4, 3, 1, 'flat', 'shed']], cyl: [[-21, 22, 2.5, 18, 'silo'], [-21, 30, 2.5, 15, 'silo']] },
+  small: { box: [[-15, 5, 12, 10, 6, 6, 'gable', 'house'], [4, 20, 10, 12, 5, 6, 'gable', 'barn'], [-22, 16, 4, 4, 3, 1, 'flat', 'shed']], cyl: [[17, 12, 2.5, 7, 'bin']] } };
 export function steadShapes(S) { const L = FAR[S.layout], cw = (u, w) => [S.ox + u * S.U[0] + w * S.W[0], S.oz + u * S.U[1] + w * S.W[1]], out = [];
   for (const [u0, w0, su, sw, top, rise, roof, kind] of L.box) { const a = cw(u0, w0), b = cw(u0 + su - 1, w0 + sw - 1);
     // barns have the ridge along w (gable to the lane), houses along u
