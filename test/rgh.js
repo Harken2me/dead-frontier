@@ -1,0 +1,36 @@
+// Riverside General Hospital: creates a "Riverside General" studio project (the generated campus), checks what was stamped
+// (unknown names, counts, the Room 214 objects and spawn), then takes shots. QUICK=1 skips shots, ONLY=a,b picks shots, PRE= name prefix.
+// Shots in /tmp/wt/rgh_*.png.
+const R = {}; const ok = (k, v) => { R[k] = v; console.log(k, JSON.stringify(v)); }; const ev = (f, a) => p.evaluate(f, a); const wait = ms => p.waitForTimeout(ms);
+const ONLY = process.env.ONLY ? process.env.ONLY.split(',') : null, want = n => !ONLY || ONLY.includes(n), PRE = process.env.PRE || '';
+const errs = []; p.on('pageerror', e => errs.push(String(e.stack || e).slice(0, 400)));
+await wait(2000); await p.click('#studioB'); await wait(400);
+await p.fill('#spName', 'RGH test'); await p.click('#spPre button[data-k="rgh"]'); await p.click('#spCreate');
+const t0 = Date.now();
+await p.waitForFunction(() => document.body.classList.contains('studio') && window.__dbg && __dbg.P && window.__rgh, null, { timeout: 600000 });
+ok('bootMs', Date.now() - t0); await wait(3000);
+ok('stamp', await ev(async () => { const W = __wd.Wd, R2 = await import('/js/data/registry.js'), H = await import('/js/world/hospital.js'), T = await import('/js/world/template.js'); const t = H.buildHospital();
+  const v = T.validate(t, R2.known()); const known = R2.known(); const decorTypes = [...new Set(t.decor.map(d => d.type))];
+  const DK = (await import('/js/world/decor.js')).DECAL_KINDS, decals = [...new Set(t.decor.filter(d => d.type === 'decal').map(d => d.kind))].filter(k => !(DK.includes ? DK.includes(k) : DK[k]));
+  return { warnings: __rgh.warnings.slice(0, 30), valid: v.ok, errs: v.errs.slice(0, 10), warn: v.warn.slice(0, 10), blocks: t.palette.length, doors: t.doors.length, furniture: t.furniture.length, decor: t.decor.length, letters: t.letters.length, markers: t.markers.map(m => m.id),
+    noVisual: [...new Set(W.decor.filter(o => !o.g || !o.g.children || (o.g.children.length === 0 && !o.g.isMesh)).map(o => o.type + (o.kind ? ':' + o.kind : '')))].slice(0, 40), badDecals: decals, world: { furn: W.furniture.length, doors: W.doors.length, decor: W.decor.length, nblocks: W.DEF.length }, off: [__rgh.ox, __rgh.oy, __rgh.oz] }; }));
+ok('spawn', await ev(() => [__dbg.P.pos.x, __dbg.P.pos.y, __dbg.P.pos.z].map(v => +v.toFixed(1))));
+const O = R.stamp.off, G = 9; // local -> world
+const goTo = async (x, y, z, tx, ty, tz, clock = 6.5 * 60) => { await ev(async ([x, y, z, tx, ty, tz, clock, O]) => { const { state } = await import('/js/core/state.js'); state.fly = true; state.noclip = true; state.clock = clock;
+  const dx = tx - x, dy = ty - y, dz = tz - z, yaw = Math.atan2(-dx, -dz), pitch = Math.atan2(dy, Math.hypot(dx, dz)); __dbg.tp(x + O[0], y + O[1], z + O[2], yaw, pitch); const S = await import('/js/game/survival.js'); S.applyTime && S.applyTime(); }, [x, y, z, tx, ty, tz, clock, O]); await wait(2500); };
+const shot = async (name, ...a) => { if (!want(name)) return; await goTo(...a); await wait(2500); await p.screenshot({ path: `/tmp/wt/rgh_${PRE}${name}.png` }); console.log('shot', name); };
+if (!process.env.QUICK) {
+  // eye height: y passed is feet; tp takes feet position
+  await shot('aerial', 230, 60, 10, 130, 10, 100, 10 * 60);
+  await shot('aerialw', 10, 55, 200, 110, 10, 90, 10 * 60);
+  await shot('brick', 40, 12, 72, 66, 16, 82, 10 * 60);
+  await shot('roof', 128, 32, 104, 160, 28, 92, 10 * 60);
+  await shot('front', 112, 11, 20, 112, 16, 60, 8 * 60);
+  await shot('room214', 165.7, G + 4 + 1.2, 90.5, 165.7 - Math.cos(.2) * 6, G + 5.3, 90.5 - Math.sin(.2) * 6, 6.2 * 60);
+  await shot('room214b', 160.6, G + 4 + 1, 93.4, 166, G + 5, 89.5, 6.2 * 60);
+  await shot('ward', 157, G + 4 + 1, 89, 122, G + 5.5, 89, 7 * 60);
+  await shot('lobby', 111.5, G + 1, 50, 111.5, G + 3, 66, 9 * 60);
+  await shot('oldward', 80, G + 4 + 1, 60, 80, G + 5.5, 100, 9 * 60);
+  await shot('east', 230, 25, 95, 150, 20, 95, 7 * 60);
+}
+ok('errs', errs.slice(0, 8));
