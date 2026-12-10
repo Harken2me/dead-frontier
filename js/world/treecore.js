@@ -117,9 +117,9 @@ export const arraysTransfer = A => [A.wood, A.leaf].flatMap(t => [t.p, t.nr, t.c
 
 // roots follow the ground: L = heights (m, relative to the trunk foot) sampled every L.st m in model x/y around the trunk.
 // Wood low down and away from the trunk moves with the ground under it, smoothly from the flare outwards.
-export function liftFn(L) { return (wx, wy, wz) => { if (wz > 1.2) return 0; const r = Math.hypot(wx, wy); if (r < .8) return 0;
+export function liftFn(L) { return (wx, wy, wz) => { if (wz > 1.2) return 0; const r = Math.hypot(wx, wy); if (r < .3) return 0;
   const i = Math.max(0, Math.min(L.n - 1, Math.floor((wx - L.x0) / L.st))), j = Math.max(0, Math.min(L.n - 1, Math.floor((wy - L.x0) / L.st))), h = L.h[j * L.n + i];
-  const t = Math.min(1, (r - .8) / .9), fade = 1 - Math.max(0, (wz - .5) / .7); return h * t * Math.max(0, fade); }; }
+  const t = Math.min(1, (r - .3) / .6), /* roots meet the ground within a metre of the trunk (it was 1.7 m, so roots hung over steps next to the tree) */ fade = 1 - Math.max(0, (wz - .5) / .7); return h * t * Math.max(0, fade); }; }
 // how far the low wood (roots) reaches from the trunk, for the size of the lift grid
 export function rootReach(T) { let R = 1; const { g, nx, ny, vs, off } = T, zt = Math.min(T.nz, Math.ceil(1.2 / vs) - off[2]); for (let z = 0; z < zt; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) if (isW(g[(z * ny + y) * nx + x])) R = Math.max(R, Math.hypot((x + off[0] + .5) * vs, (y + off[1] + .5) * vs)); return R + .25; }
 

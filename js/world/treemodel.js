@@ -74,7 +74,7 @@ export const treeReport = name => prepare(typeof name === 'string' ? name : tree
 // roots follow the ground: wood cells low down and away from the trunk move with the terrain height under them (smoothly from the
 // flare outwards), so on a slope the uphill roots don't vanish into the hill and the downhill roots don't hang in the air
 function rootLift(o) { if (o._lift !== undefined) return o._lift; return (o._lift = liftGrid(o)); }
-function liftGrid(o) { const g0 = groundAt(o.x, o.z, o.y);
+function liftGrid(o) { const g0 = o.y; /* heights are relative to the trunk foot (on a slope it sits on the low side, a step below the middle) */
   let flat = true; for (let a = 0; a < 8 && flat; a++) for (const r of [2, 3.5]) if (Math.abs(groundAt(o.x + Math.cos(a * .785) * r, o.z + Math.sin(a * .785) * r, o.y) - g0) > .01) { flat = false; break; }
   if (flat) return null; const P = prepare(treeModelOf(o).name), R = P.rootR ?? (P.rootR = rootReach(P.T)), st = .25, n = Math.ceil(2 * R / st), x0 = -n * st / 2, h = new Float32Array(n * n), c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0), memo = new Map();
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const wx = x0 + (i + .5) * st, wy = x0 + (j + .5) * st; if (Math.hypot(wx, wy) > R + st) continue; const X = o.x + wx * c - wy * s, Z = o.z - wx * s - wy * c, k = Math.floor(X * 4) + ',' + Math.floor(Z * 4);
