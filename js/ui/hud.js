@@ -58,12 +58,15 @@ state.colCol = undefined;
 const mapC = $('map').getContext('2d'), mapImg = mapC.createImageData(64, 64);
 function colorAt(x, z) { for (let y = H - 1; y > 0; y--) { const id = get(x, y, z); if (id && id !== B.collide && id !== B.doorO) { const c = state.colCol[id]; const k = y > GY + 1 ? 1.15 : 1; return [c[0] * k, c[1] * k, c[2] * k]; } } return [0, 0, 0]; }
 let topCols;
-function computeTops() { topCols = new Float32Array(W * D * 3); for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) topCols.set(colorAt(x, z), (z * W + x) * 3); }
+// B5 big maps: no whole-map colour table, just the 16 m columns around you, worked out when the map first needs them
+const mapCols = new Map(); const lazyTop = (x, z) => { const n = (x >> 4) * 65536 + (z >> 4); let a = mapCols.get(n); if (!a) { if (mapCols.size > 400) mapCols.clear(); a = new Float32Array(768); for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) a.set(colorAt((x & ~15) + i, (z & ~15) + j), (j * 16 + i) * 3); mapCols.set(n, a); } return [a, ((z & 15) * 16 + (x & 15)) * 3]; };
+function computeTops() { if (Wd.LAZY) { topCols = null; mapCols.clear(); return; } topCols = new Float32Array(W * D * 3); for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) topCols.set(colorAt(x, z), (z * W + x) * 3); }
+function mapTouch(x, z) { if (topCols) topCols.set(colorAt(x, z), (z * W + x) * 3); else mapCols.delete((x >> 4) * 65536 + (z >> 4)); }
 function drawMap() { const s = Math.sin(P.yaw), c = Math.cos(P.yaw), d = mapImg.data;
   for (let j = 0; j < 64; j++) for (let i = 0; i < 64; i++) { const u = (i - 32) * state.mapS, v = (j - 32) * state.mapS; const x = Math.floor(P.pos.x + u * c + v * s), z = Math.floor(P.pos.z - u * s + v * c); const o = (j * 64 + i) * 4;
-    if (x < 0 || z < 0 || x >= W || z >= D) { d[o] = 60; d[o + 1] = 58; d[o + 2] = 38; } else { const k = (z * W + x) * 3; d[o] = topCols[k]; d[o + 1] = topCols[k + 1]; d[o + 2] = topCols[k + 2]; } d[o + 3] = 255; }
+    if (x < 0 || z < 0 || x >= W || z >= D) { d[o] = 60; d[o + 1] = 58; d[o + 2] = 38; } else if (topCols) { const k = (z * W + x) * 3; d[o] = topCols[k]; d[o + 1] = topCols[k + 1]; d[o + 2] = topCols[k + 2]; } else { const [a, k] = lazyTop(x, z); d[o] = a[k]; d[o + 1] = a[k + 1]; d[o + 2] = a[k + 2]; } d[o + 3] = 255; }
   for (const z of zombies) { if (z.dead) continue; const dx = z.pos.x - P.pos.x, dz = z.pos.z - P.pos.z; const u = (dx * c - dz * s) / state.mapS + 32, v = (dx * s + dz * c) / state.mapS + 32;
     if (u > 1 && v > 1 && u < 62 && v < 62) for (let q = -1; q <= 1; q++) for (let w = -1; w <= 1; w++) { const o = ((Math.floor(v) + q) * 64 + Math.floor(u) + w) * 4; d[o] = 230; d[o + 1] = 40; d[o + 2] = 30; } }
   mapC.putImageData(mapImg, 0, 0); }
 
-export { drawBars, magOf, toast, cs, PXD, rgb, ATTRS, att, STR, CARRY, BGS, KIT, newChar, applyChar, colorAt, topCols, computeTops, drawMap };
+export { drawBars, magOf, toast, cs, PXD, rgb, ATTRS, att, STR, CARRY, BGS, KIT, newChar, applyChar, colorAt, topCols, computeTops, drawMap, mapTouch };

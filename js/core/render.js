@@ -31,7 +31,8 @@ THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
     float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
   #else
-    float fogFactor = max( 1.0 - exp( - fogNear * fogNear * vFogDepth * vFogDepth ), smoothstep( fogFar * .62, fogFar, vFogDepth ) );
+    float fogD = vFogDepth < 120.0 ? vFogDepth : 120.0 + ( vFogDepth - 120.0 ) * .45; /* B5: haze builds more slowly past 120 m so far hills read as distance, not a wall */
+    float fogFactor = max( 1.0 - exp( - fogNear * fogNear * fogD * fogD ), smoothstep( fogFar * .62, fogFar, vFogDepth ) );
   #endif
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
 #endif`;
@@ -60,7 +61,7 @@ const sky = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), new THREE.Shad
       vec3 cc = mix(uMid * .8 + vec3(.05), vec3(1.25,.72,.45) * (1. - uNight), pow(s, 2.) * .8 + .2); c = mix(c, cc * (1. - uNight * .85), cl * .8); }
     if (y < 0.) c = mix(uHor * .8, uHor * .4, smoothstep(0., -.2, y));
     gl_FragColor = vec4(c, 1.); }` }));
-sky.frustumCulled = false;
+sky.frustumCulled = false; sky.renderOrder = -10; // drawn first: far terrain past the dome's 500 m still shows in front of it
 scene.add(sky);
 
 // ---------- lights ----------
@@ -216,9 +217,12 @@ const ORDER = new Map(); const orderFor = r => { let o = ORDER.get(r); if (!o) {
 // build up to `budget` missing chunks around (px, pz); all = build every one now (loading screens). Returns how many are still missing.
 function streamChunks(px, pz, budget = 2, all = false) { const ccx = Math.floor(px / CS), ccz = Math.floor(pz / CS), key = ccx + ',' + ccz, r = viewR;
   if (key !== lastC) { lastC = key; const lim = (r + 1) * (r + 1) + r + 1; for (const [k, c] of [...chunks]) { const dx = c.cx - ccx, dz = c.cz - ccz; if (dx * dx + dz * dz > lim) dropChunk(k); } }
-  let built = 0, missing = 0; for (const [dx, dz] of orderFor(r)) { const cx = ccx + dx, cz = ccz + dz; if (!inPlot(cx, cz) || chunks.has(cx + ',' + cz)) continue; if (all || built < budget || dx * dx + dz * dz <= 2) { rebuild(cx, cz, true); built++; } else missing++; } // your own chunk and its neighbours never wait
+  let built = 0, missing = 0; for (const [dx, dz] of orderFor(r)) { const cx = ccx + dx, cz = ccz + dz; if (!inPlot(cx, cz) || chunks.has(cx + ',' + cz)) continue; const near = dx * dx + dz * dz <= 2; if (gate && !all && !near && !gate(cx, cz)) { missing++; continue; } if (all || built < budget || dx * dx + dz * dz <= 2) { rebuild(cx, cz, true); built++; } else missing++; } // your own chunk and its neighbours never wait
   return missing; }
-function setViewDist(n) { viewR = Math.max(2, Math.min(32, n | 0)); lastC = ''; scene.fog.far = viewR * CS - 6; }
+function setViewDist(n) { viewR = Math.max(2, Math.min(32, n | 0)); lastC = ''; scene.fog.far = Math.max(viewR * CS - 6, farView); }
+// B5 far terrain: when it is on, the view-distance fade moves out to its edge and the camera sees that far
+let farView = 0; function setFarView(d) { farView = d > 0 ? d : 0; scene.fog.far = Math.max(viewR * CS - 6, farView); camera.far = Math.max(700, farView * 1.5 + 200); camera.updateProjectionMatrix(); }
+let gate = null; const setChunkGate = f => { gate = f; };
 const chunkStats = () => ({ loaded: chunks.size, viewR, total: NX * NZ });
 const dirty = new Set();
 const markDirty = (x, z) => { const cx = Math.floor(x / CS), cz = Math.floor(z / CS); dirty.add(cx + ',' + cz);
@@ -236,4 +240,4 @@ scene.add(far);
 export { gradeU };
 export { matO, matC, matTO, matTC, matTOI, matTCI, matW, waterU };
 export { sky, far, canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
-  rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };
+  rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats, setFarView, setChunkGate, chunks };

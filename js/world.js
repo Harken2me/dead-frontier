@@ -4,8 +4,11 @@ import * as THREE from 'three';
 // sessionStorage before the page (re)loads, so every module sees the right size from the start.
 export const BOOT = (() => { try { const b = JSON.parse(sessionStorage.getItem('df_boot') || 'null'); return b && b.mode === 'studio' ? b : null; } catch (_) { return null; } })();
 // Phase B: generators with their own footprint (the 512 m foothills test region) also set the size before the page loads.
-const GSIZE = (() => { try { const g = sessionStorage.getItem('df_boot_gen'); return g === 'foothills_test' ? { W: 512, H: 96, D: 512, GY: 36 } : null; } catch (_) { return null; } })();
+// Phase B5: the large foothills world (2 or 4 km a side) is built column by column as the player gets near (LAZY), never all at once.
+const GSIZE = (() => { try { const g = sessionStorage.getItem('df_boot_gen'); if (g === 'foothills_test') return { W: 512, H: 96, D: 512, GY: 36 };
+  if (g === 'foothills') { const n = +sessionStorage.getItem('df_boot_size'); const s = n === 2048 || n === 4096 ? n : 4096; return { W: s, H: 96, D: s, GY: 36, lazy: true }; } return null; } catch (_) { return null; } })();
 const SZ = BOOT || GSIZE;
+export const LAZY = !!(SZ && SZ.lazy);
 export const CS = 16, W = SZ ? SZ.W : 96, H = SZ ? SZ.H : 40, D = SZ ? SZ.D : 160, GY = SZ ? SZ.GY : 10;
 // ---- block types ----
 export const B = {}; export const DEF = [];
@@ -192,8 +195,8 @@ const secAt = k => { if (k === lastK) return lastS; lastK = k; return (lastS = s
 const ix = (x, y, z) => (y * D + z) * W + x; // flat cell number: still what saves and wear/state maps use for a cell
 export const inb = (x, y, z) => x >= 0 && y >= 0 && z >= 0 && x < W && y < H && z < D;
 export const get = (x, y, z) => { if (!inb(x, y, z)) return y < 0 ? B.bedrock : 0; const s = secAt(secKey(x >> 4, y >> 4, z >> 4)); if (s) return s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)];
-  return unloaded.size && loadColumn(x >> 4, z >> 4) ? get(x, y, z) : 0; }; // an unloaded column comes back the moment anything looks at it (A6)
-export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; if (trackCols) dirtyCols.add(colN(x >> 4, z >> 4)); const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s && unloaded.size && loadColumn(x >> 4, z >> 4)) s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
+  return (unloaded.size || lazy) && loadColumn(x >> 4, z >> 4) ? get(x, y, z) : 0; }; // an unloaded column comes back the moment anything looks at it (A6)
+export const set = (x, y, z, v) => { if (!inb(x, y, z)) return; if (trackCols) dirtyCols.add(colN(x >> 4, z >> 4)); const k = secKey(x >> 4, y >> 4, z >> 4); let s = secAt(k); if (!s && (unloaded.size || lazy) && loadColumn(x >> 4, z >> 4)) s = secAt(k); if (!s) { if (!v) return; s = new Uint8Array(SEC3); sections.set(k, s); lastK = k; lastS = s; } s[((y & 15) * 16 + (z & 15)) * 16 + (x & 15)] = v; };
 // Phase A4: every lasting thing (door, furniture) has a permanent id. Generated things get one from what and where they were made,
 // which comes out the same on every load; things placed later keep the one they were given (templates and project saves carry it).
 // Saves, containers and multiplayer messages refer to these ids, never to positions in a list.
@@ -203,7 +206,7 @@ export function idOf(o, kind) { if (o.id && byId.get(o.id) === o) return o.id;
   const base = kind + '_' + Math.floor(o.x) + '_' + Math.floor(o.y) + '_' + Math.floor(o.z); let id = base, n = 1; while (byId.has(id) && byId.get(id) !== o) id = base + '_' + (++n); o.id = id; byId.set(id, o); return id; }
 export function ensureIds() { byId.clear(); for (const d of doors) idOf(d, 'door'); for (const f of furniture) idOf(f, 'furn'); }
 export const findId = id => { const o = byId.get(id); if (o) return o; ensureIds(); return byId.get(id) || null; };
-export function clearBlocks() { sections.clear(); unloaded.clear(); dirtyCols.clear(); lastK = -1; lastS = null; }
+export function clearBlocks() { sections.clear(); unloaded.clear(); dirtyCols.clear(); lastK = -1; lastS = null; if (lzBits) { lzBits.fill(0); lzSrc.clear(); colSt.clear(); } }
 // saves: a copy of every section, and the changed cells between two sets of sections as [flat cell, block] pairs (same format as before A2)
 export function copyBlocks() { const m = new Map(); for (const [k, s] of sections) m.set(k, s.slice()); return m; }
 const unKey = k => { const sx = k % 8192 - 4096, r = Math.floor(k / 8192), sz = r % 8192 - 4096, sy = Math.floor(r / 8192) - 512; return [sx, sy, sz]; };
@@ -222,17 +225,42 @@ export const dirtyCols = new Set(); let trackCols = false;
 export const trackColumns = on => { trackCols = !!on; dirtyCols.clear(); };
 let colSource = null; export const setColSource = f => { colSource = f; }; // (cx, cz) -> Map(sy -> Uint8Array) or null
 const cellLi = (sy, i) => (sy - SY0) * SEC3 + i;
-export function columnPairs(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n)) return unloaded.get(n).slice(); const src = colSource ? colSource(cx, cz) : null, out = [];
-  for (let sy = SY0; sy <= SY1; sy++) { const a = sections.get(secKey(cx, sy, cz)), b = src && src.get(sy); if (!a && !b) continue; for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va !== vb) out.push(cellLi(sy, i), va); } } return out; }
-export function unloadColumn(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n) || !colSource) return false; const d = columnPairs(cx, cz);
+export function columnPairs(cx, cz) { const n = colN(cx, cz); if (unloaded.has(n)) return unloaded.get(n).slice(); if (lazy && !lazyIn(cx, cz)) return [];
+  const src = lazy ? lzSrc.get(n).secs : colSource ? colSource(cx, cz) : null, out = [];
+  for (let sy = SY0; sy <= SY1; sy++) { const a = sections.get(secKey(cx, sy, cz)), b = src && src.get(sy); if (!a && !b) continue; for (let i = 0; i < SEC3; i++) { const va = a ? a[i] : 0, vb = b ? b[i] : 0; if (va !== vb) out.push(cellLi(sy, i), va); } }
+  if (lazy) { const g = new Map(), st = lzSrc.get(n).st, cur = colSt.get(n); for (let j = 0; j < st.length; j += 2) g.set(st[j], st[j + 1]);
+    if (cur) for (const k of cur) { const li = keyLi(k), v = bst.get(k) || 0; if (g.get(li) !== v) out.push(li + STATE_OFS, v); g.delete(li); }
+    for (const [li] of g) out.push(li + STATE_OFS, 0); } /* lazy worlds keep block states (half blocks, rails) with the column */
+  return out; }
+export function unloadColumn(cx, cz) { const n = colN(cx, cz); if (lazy) { if (!lazyIn(cx, cz)) return false; const d = columnPairs(cx, cz);
+    for (let sy = SY0; sy <= SY1; sy++) sections.delete(secKey(cx, sy, cz)); lastK = -1; lastS = null; const cs = colSt.get(n); if (cs) { for (const k of cs) bst.delete(k); colSt.delete(n); }
+    lzSrc.delete(n); lzBits[cz * NXC + cx] = 0; if (d.length) unloaded.set(n, d); else unloaded.delete(n); lazy.onUnload(cx, cz); return true; }
+  if (unloaded.has(n) || !colSource) return false; const d = columnPairs(cx, cz);
   for (let sy = SY0; sy <= SY1; sy++) sections.delete(secKey(cx, sy, cz)); lastK = -1; lastS = null; unloaded.set(n, d); return true; }
-export function loadColumn(cx, cz) { const n = colN(cx, cz), d = unloaded.get(n); if (!d) return false; unloaded.delete(n); const src = colSource ? colSource(cx, cz) : null;
+export function loadColumn(cx, cz) { const n = colN(cx, cz);
+  if (lazy) { if (cx < 0 || cz < 0 || cx >= NXC || cz >= NZC || lzBits[cz * NXC + cx]) return false; const d = unloaded.get(n); unloaded.delete(n); const src = lazy.take(cx, cz);
+    lzBits[cz * NXC + cx] = 1; lzSrc.set(n, src); for (const [sy, a] of src.secs) sections.set(secKey(cx, sy, cz), a.slice()); lastK = -1; lastS = null;
+    for (let j = 0; j < src.st.length; j += 2) stPut(liKey(cx, cz, src.st[j]), src.st[j + 1]); if (d) rawPairs(cx, cz, d); lazy.onLoad(cx, cz, src); return true; }
+  const d = unloaded.get(n); if (!d) return false; unloaded.delete(n); const src = colSource ? colSource(cx, cz) : null;
   if (src) for (const [sy, a] of src) sections.set(secKey(cx, sy, cz), a.slice());
-  for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, k = secKey(cx, sy, cz); let s = sections.get(k); if (!s) { s = new Uint8Array(SEC3); sections.set(k, s); } s[i] = d[j + 1]; }
-  lastK = -1; lastS = null; return true; }
-// a saved column's pairs back into the world (on top of what is there, like the old flat diff)
-export function applyColumn(cx, cz, d, map) { for (let j = 0; j < d.length; j += 2) { const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, v = map ? map[d[j + 1]] ?? 0 : d[j + 1];
-  set(cx * 16 + (i & 15), sy * 16 + (i >> 8), cz * 16 + ((i >> 4) & 15), v); } }
+  rawPairs(cx, cz, d); lastK = -1; lastS = null; return true; }
+function rawPairs(cx, cz, d) { for (let j = 0; j < d.length; j += 2) { if (d[j] >= STATE_OFS) { stPut(liKey(cx, cz, d[j] - STATE_OFS), d[j + 1]); continue; } const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3, k = secKey(cx, sy, cz); let s = sections.get(k); if (!s) { s = new Uint8Array(SEC3); sections.set(k, s); } s[i] = d[j + 1]; } lastK = -1; lastS = null; }
+// a saved column's pairs back into the world (on top of what is there, like the old flat diff). Lazy worlds keep a column that is
+// not built yet as a diff, so loading a save never builds the whole map.
+export function applyColumn(cx, cz, d, map) { const m = (j) => d[j] >= STATE_OFS ? d[j + 1] : map ? map[d[j + 1]] ?? 0 : d[j + 1];
+  if (lazy && !lazyIn(cx, cz)) { const n = colN(cx, cz), o = unloaded.get(n) || [], add = []; for (let j = 0; j < d.length; j += 2) add.push(d[j], m(j)); unloaded.set(n, o.concat(add)); return; }
+  for (let j = 0; j < d.length; j += 2) { const v = m(j); if (d[j] >= STATE_OFS) { const k = liKey(cx, cz, d[j] - STATE_OFS), x = k % W, z = Math.floor(k / W) % D, y = Math.floor(k / (W * D)); setState(x, y, z, v); continue; }
+    const sy = Math.floor(d[j] / SEC3) + SY0, i = d[j] % SEC3; set(cx * 16 + (i & 15), sy * 16 + (i >> 8), cz * 16 + ((i >> 4) & 15), v); } }
+// Phase B5 lazy columns: the generator hands over a column (block sections + block states) the first time anything touches it
+export const STATE_OFS = 1 << 22; // state entries in a column diff sit above every block cell number
+let lazy = null; export const setLazy = o => { lazy = o; };
+const NXC = Math.ceil(W / 16), NZC = Math.ceil(D / 16), lzBits = LAZY ? new Uint8Array(NXC * NZC) : null, lzSrc = new Map(), colSt = new Map();
+export const lazyIn = (cx, cz) => !!lzBits && cx >= 0 && cz >= 0 && cx < NXC && cz < NZC && lzBits[cz * NXC + cx] === 1;
+export const lazyCount = () => lzSrc.size;
+const liKey = (cx, cz, li) => { const sy = Math.floor(li / SEC3) + SY0, i = li % SEC3, x = cx * 16 + (i & 15), z = cz * 16 + ((i >> 4) & 15), y = sy * 16 + (i >> 8); return (y * D + z) * W + x; };
+const keyLi = k => { const x = k % W, z = Math.floor(k / W) % D, y = Math.floor(k / (W * D)); return ((y >> 4) - SY0) * SEC3 + ((y & 15) * 16 + (z & 15)) * 16 + (x & 15); };
+function stPut(k, v) { if (!LAZY) { if (v) bst.set(k, v); else bst.delete(k); return; } const x = k % W, z = Math.floor(k / W) % D, n = colN(x >> 4, z >> 4); let c = colSt.get(n);
+  if (v) { bst.set(k, v & 255); if (!c) colSt.set(n, c = new Set()); c.add(k); } else { bst.delete(k); if (c) c.delete(k); } }
 // every column that has blocks now or had them when generated (for a full save)
 export function knownColumns(extra) { const c = new Set(unloaded.keys()); for (const k of sections.keys()) { const [sx, , sz] = unKey(k); c.add(colN(sx, sz)); } if (extra) for (const n of extra) c.add(n); return c; }
 // drop columns far from every point (in chunks, square distance); returns how many went
@@ -244,7 +272,8 @@ export let worldSeed = 0; export const setSeed = v => { worldSeed = v >>> 0; };
 export const blockStats = () => { let n = 0; for (const s of sections.values()) n++; return { unloaded: unloaded.size, sections: n, kb: Math.round(n * SEC3 / 1024), flatKb: Math.round(W * H * D / 1024) }; };
 export const solid = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].solid; };
 // per-column ground extras on the surface block at y = GY: crack layer, overgrowth overlay, paint decal
-export const crack = new Int8Array(W * D).fill(-1), ovl = new Int8Array(W * D).fill(-1), dec = new Int8Array(W * D).fill(-1);
+const N2 = LAZY ? 1 : W * D; // road overlays are Classic Riverside only: big lazy maps don't carry a per-metre copy of them
+export const crack = new Int8Array(N2).fill(-1), ovl = new Int8Array(N2).fill(-1), dec = new Int8Array(N2).fill(-1);
 // wear layer: how decayed each block looks (dirt, peeling paint, water stains, mold, soot, cracks), drawn in the world shader.
 // Sparse: only blocks someone painted are stored. Value = level (0 clean/repaired .. 4 ruined) + kinds mask * 8
 // (mask bits 1 mold, 2 water, 4 soot, 8 cracks, 16 peeling; mask 0 = every kind, placed by noise). Unpainted blocks use DEF.wl.
@@ -259,7 +288,7 @@ export const wearOf = (x, y, z, id) => { const v = wear.get(cellKey(x, y, z)); r
 // one turn maps (x, z) -> (z, 1 - x) inside the cell), bit 2 = upside down (top slab, ceiling stairs).
 export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
-export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
+export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (LAZY) { stPut(cellKey(x, y, z), v & 255); return; } if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
 export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], root: [[.28, 0, 0, .72, .34, 1]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
@@ -538,8 +567,10 @@ function tree(x, z) { if (!inb(x, GY + 9, z)) return; const h = 4 + Math.floor(h
 const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); };
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
+export function resetWorld() { clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear(); decorRev++; }
+export let decorRev = 0; export const bumpDecor = () => { decorRev++; }; // changes whenever objects are added to or dropped from the decor list in bulk
 export function generateFlat(top = 'grass') {
-  clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear();
+  resetWorld();
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { set(x, 0, z, B.bedrock); fill(x, 1, z, x, st - 1, z, B.stone); fill(x, st, z, x, GY - 1, z, B.dirt); set(x, GY, z, t); }
   spawns.player = [W / 2 + .5, GY + 1, D / 2 + .5, 0]; }
@@ -777,7 +808,7 @@ export function buildChunk(cx, cz) {
         if (swap) { const t = tu; tu = tv; tv = t; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
         T.l.push(layer); T.e.push(df.nat === 'leaf' ? -1 : df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
-        const top = fi === 2 && y === GY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
+        const top = fi === 2 && y === GY && !LAZY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });

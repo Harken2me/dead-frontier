@@ -166,6 +166,8 @@ function update(dt) {
   const head = ((-P.yaw * 180 / Math.PI) % 360 + 360) % 360; const cw = $('compass').clientWidth; cs.style.transform = `translateX(${cw / 2 - (head + 360) * PXD}px)`;
   const qt = questTarget(); if (qt) { const b = ((Math.atan2(qt[0] - P.pos.x, -(qt[1] - P.pos.z)) * 180 / Math.PI) + 360) % 360; let rel = ((b - head + 540) % 360) - 180; $('cq').style.left = ((head + rel + 360) * PXD) + 'px'; $('cq').style.display = 'block'; } else $('cq').style.display = 'none';
   if (dirty.size) { for (const k of dirty) { const [a, b] = k.split(',').map(Number); rebuild(a, b); } dirty.clear(); }
+  if (hooks.worldTick) hooks.worldTick(camera.position.x, camera.position.z); /* B5: big maps build their columns ahead of you on a worker, far terrain follows */
+  if (Wd.LAZY) { P.pos.x = clamp(P.pos.x, .5, Wd.W - .5); P.pos.z = clamp(P.pos.z, .5, Wd.D - .5); } /* the map edge: no walking off the end of the world (yet) */
   streamChunks(camera.position.x, camera.position.z, state.quality ? 2 : 1); // Phase A3: mesh what's in view, drop what's far
   forestTick(dt, camera.position.x, camera.position.z); /* forest trees: near ones built, far ones instanced (forest.js) */
   unloadTick(dt);

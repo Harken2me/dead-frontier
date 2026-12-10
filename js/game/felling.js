@@ -225,9 +225,12 @@ function setStage(o, st, local) { o.fell.stage = st; topMesh(o); if (o._F) setAn
 
 // ---- persistence and multiplayer ----
 // save: { id: [cut cells (base 36, comma separated), stage] }; load replays the cuts, so the fall comes out the same
-hooks.treeSave = () => { const out = {}; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
-hooks.treeLoad = tr => { for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } if (!tr) return;
-  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { const o = byId.get(id); if (!o) continue; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
+// B5 big maps: a cut tree whose column isn't built yet waits in pendTr until its column loads (hooks.treeAdded), and is saved as it was
+const pendTr = new Map();
+hooks.treeAdded = list => { if (!pendTr.size) return; for (const o of list) { if (!isTree(o)) continue; const id = treeId(o), p = pendTr.get(id); if (!p) continue; pendTr.delete(id); const [c, st, wz] = p; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
+hooks.treeSave = () => { const out = {}; for (const [id, p] of pendTr) out[id] = p; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
+hooks.treeLoad = tr => { pendTr.clear(); for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } if (!tr) return;
+  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { const o = byId.get(id); if (!o) { pendTr.set(id, [c, st, wz]); continue; } replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
 function replay(o, cells, st, wz) { const T = live(o); o.cut = []; o._cc = o._cc || collideCells(o);
   // replay in order: the fall happens at the same cut as it did live
   for (const i of cells) { if (o.fell) break; if (isW(T.g[i])) { T.g[i] = 0; o.cut.push(i); } }
