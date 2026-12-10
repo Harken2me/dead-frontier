@@ -183,11 +183,22 @@ export let flowAt = null; export const setFlowAt = f => { flowAt = f; };
 // ground extras in the block state on the big lazy maps: bits 0-3 overgrowth overlay + 1 (his DF_ROAD_005), bits 4-5 paint
 // (1 yellow, 2 white), bit 7 paint runs along x; bit 6 is the half-height flag every terrain block uses.
 def('asphaltCracked', { top: 'crack*', side: 'asphaltSide', bottom: 'gravel', hard: 2.2, label: 'Cracked asphalt' });
+// Phase B8: farm buildings, 1-3 years abandoned (farmtex.js). wl = the wear they start with (grime, peeling, damp); 0 is the repaired look.
+def('barnRed', { all: 'barnRed', hard: 1.1, label: 'Barn boards, faded red', wl: 1 }); def('barnGrey', { all: 'barnGrey', hard: 1, label: 'Barn boards, weathered grey', wl: 2 });
+def('barnWhite', { all: 'barnWhite', hard: 1.1, label: 'Barn boards, flaking white', wl: 1 });
+def('clapboard', { all: 'clapboard', hard: 1.2, label: 'Clapboard, peeling white', wl: 1 }); def('clapYellow', { all: 'clapYellow', hard: 1.2, label: 'Clapboard, faded yellow', wl: 1 });
+def('clapGreen', { all: 'clapGreen', hard: 1.2, label: 'Clapboard, faded green', wl: 1 });
+def('tinRoof', { all: 'tinRoof', hard: 1.6, label: 'Corrugated tin roof', wl: 1 }); shaped('tinStair', 'stair', 'tinRoof', { hard: 1.6, label: 'Corrugated tin roof (slope)', wl: 1 });
+shaped('tinSlab', 'slab', 'tinRoof', { hard: 1.6, label: 'Corrugated tin roof (half)', wl: 1 }); shaped('rustStair', 'stair', 'tinRust', { hard: 1.4, label: 'Rusted tin roof (slope)', wl: 2 });
+shaped('roofStair', 'stair', 'roof', { hard: 1.4, label: 'Shingle roof (slope)', wl: 2 }); shaped('roofSlab', 'slab', 'roof', { hard: 1.4, label: 'Shingle roof (half)', wl: 2 });
+def('galvanized', { all: 'galv', hard: 2.2, label: 'Galvanized steel (grain bin)', wl: 1 }); def('siloStave', { all: 'siloStave', top: 'concrete', bottom: 'concrete', hard: 3, label: 'Concrete silo staves', wl: 1 });
+def('hayBale', { top: 'hayTop', side: 'haySide', bottom: 'hayTop', hard: .5, label: 'Hay bale, square (old)' }); def('strawFloor', { top: 'straw', side: 'dirt', bottom: 'dirt', hard: .6, label: 'Barn floor, old straw' });
+shaped('fencePost', 'post', 'fenceWood', { hard: 1, label: 'Fence post' }); shaped('fenceRail', 'rail', 'fenceWood', { hard: .8, label: 'Wood fence rails' });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
 for (const n of ['asphalt', 'asphaltCracked', 'gravel']) DEF[B[n]].terr = true; /* graded roads step in half blocks */ DEF[B.asphalt].road = DEF[B.asphaltCracked].road = true;
 export const ROAD_OV = 15, ROAD_PAINT = 48, ROAD_X = 128;
-for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
+for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust', 'barnRed', 'barnGrey', 'barnWhite', 'clapboard', 'clapYellow', 'clapGreen', 'siloStave', 'galvanized']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
 // Blocks live in sparse 16 x 16 x 16 sections (Phase A2): a section exists only once something non-air is put in it, so open sky and
@@ -296,7 +307,7 @@ export const bst = new Map();
 export const getState = (x, y, z) => bst.get(cellKey(x, y, z)) || 0;
 export const setState = (x, y, z, v) => { if (!inb(x, y, z)) return; if (LAZY) { stPut(cellKey(x, y, z), v & 255); return; } if (!v) bst.delete(cellKey(x, y, z)); else bst.set(cellKey(x, y, z), v & 255); };
 // boxes in cell units [x0, y0, z0, x1, y1, z1] for state 0. vis = what is drawn when it differs from what you bump into.
-export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], root: [[.28, 0, 0, .72, .34, 1]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
+export const SHAPES = { limb: [[.32, .32, 0, .68, .68, 1]], limbUp: [[.32, 0, .32, .68, 1, .68]], root: [[.28, 0, 0, .72, .34, 1]], pipe: [[.4, .4, 0, .6, .6, 1]], ductj: [[.1, .2, 0, .9, .8, 1]], slab: [[0, 0, 0, 1, .5, 1]], post: [[.38, 0, .38, .62, 1, .62]], stair: [[0, 0, 0, 1, .5, 1], [0, .5, 0, 1, 1, .5]], pane: [[0, 0, .4375, 1, 1, .5625]], panel: [[0, 0, 0, 1, 1, .125]],
   ceil: [[0, .875, 0, 1, 1, 1]], rail: [[0, 0, 0, 1, 1.1, .12]], grail: [[0, 0, 0, 1, 1.1, .14]], ladder: [[.08, 0, 0, .92, 1, .1]], vine: [[0, 0, 0, 1, 1, .06]], vineL: [[0, 0, 0, 1, 1, .06], [0, 0, 0, .06, 1, 1]], prail: [[0, 0, 0, 1, 1.1, .12]], part: [[0, 0, .4375, 1, 1, .5625]], win: [[0, 0, .4, 1, 1, .6]],
   beam: [[0, .84, .22, 1, 1, .78], [0, .16, .45, 1, .84, .55], [0, 0, .22, 1, .16, .78]], duct: [[0, .18, .1, 1, .82, .9]],
   grid: [[0, .9, 0, 1, .95, .05], [0, .9, .95, 1, .95, 1], [0, .9, 0, .05, .95, 1], [.95, .9, 0, 1, .95, 1], [0, .9, .475, 1, .95, .525]] };

@@ -11,6 +11,7 @@ import { isTouch } from '../core/util.js';
 import { scene, setFarView, chunkStats, chunks, chunkRev } from '../core/render.js';
 import { M, farRequest } from './foothills.js';
 import { farSample } from './fhplan.js';
+import { steadShapes } from './fhfarm.js';
 import { RW, SH } from './fhroads.js';
 
 export const FAR_LEVELS = [{ step: 4, half: 128 }, { step: 8, half: 256 }, { step: 16, half: 512 }, { step: 32, half: 1024 }];
@@ -68,6 +69,19 @@ function roadsFar() { const net = M && M.net; if (!net) return; const P = [], C 
       if (bridge) { const t = 1.3; quad(at(i, w, hi), at(i, w, hi - t), at(j, w, hj - t), at(j, w, hj), [.2, .19, .18]); quad(at(i, -w, hi - t), at(i, -w, hi), at(j, -w, hj), at(j, -w, hj - t), [.2, .19, .18]); continue; }
       for (const sd of [-1, 1]) { quad(at(i, sd * w, hi), at(i, sd * fw, hi - .15), at(j, sd * fw, hj - .15), at(j, sd * w, hj), sh); /* shoulder, then a skirt down so a road over a dip reads as an embankment, not a floating strip */
         quad(at(i, sd * fw, hi - .15), at(i, sd * (fw + 2.5), hi - 3.5), at(j, sd * (fw + 2.5), hj - 3.5), at(j, sd * fw, hj - .15), [.09, .1, .06]); } } }
+  // B8 farmsteads: house and barn walls with their roofs, silos and bins, so farms read from the ridges as more than a field
+  const FC = { house: [.5, .48, .44], barn: [.3, .1, .075], shed: [.26, .24, .21], pole: [.34, .34, .33], silo: [.46, .44, .4], bin: [.5, .51, .5] }, RC = [.11, .1, .1], RB = [.2, .14, .11];
+  for (const S of M.steads || []) for (const b of steadShapes(S)) { const c = FC[b.kind];
+    if (b.cyl) { const n = 10; for (let k = 0; k < n; k++) { const a0 = k / n * 6.283, a1 = (k + 1) / n * 6.283, p0 = [b.x + Math.cos(a0) * b.r, b.z + Math.sin(a0) * b.r], p1 = [b.x + Math.cos(a1) * b.r, b.z + Math.sin(a1) * b.r];
+        quad([p0[0], b.y1, p0[1]], [p0[0], b.y0, p0[1]], [p1[0], b.y0, p1[1]], [p1[0], b.y1, p1[1]], c.map(v => v * (.8 + .2 * Math.cos(a0 - 2.4)))); quad([p0[0], b.y1, p0[1]], [p1[0], b.y1, p1[1]], [b.x, b.y1 + b.r * .7, b.z], [b.x, b.y1 + b.r * .7, b.z], [.36, .36, .35]); } continue; }
+    const { x0, x1, z0, z1, y0, y1 } = b, v = [[x0, z0], [x1, z0], [x1, z1], [x0, z1]];
+    for (let e = 0; e < 4; e++) { const [ax0, az0] = v[e], [ax1, az1] = v[(e + 1) % 4]; quad([ax0, y1, az0], [ax0, y0, az0], [ax1, y0, az1], [ax1, y1, az1], c.map(q => q * (e % 2 ? .82 : 1))); }
+    const o = .6, top = y1 + b.rise, rc = b.kind === 'barn' ? RB : RC;
+    if (b.roof === 'flat') { quad([x0 - o, top, z0 - o], [x1 + o, top, z0 - o], [x1 + o, top, z1 + o], [x0 - o, top, z1 + o], rc); continue; }
+    if (b.ax === 'x') { const zm = (z0 + z1) / 2; quad([x0 - o, y1 - .3, z0 - o], [x1 + o, y1 - .3, z0 - o], [x1 + o, top, zm], [x0 - o, top, zm], rc); quad([x0 - o, top, zm], [x1 + o, top, zm], [x1 + o, y1 - .3, z1 + o], [x0 - o, y1 - .3, z1 + o], rc.map(q => q * .85));
+      for (const x of [x0, x1]) quad([x, y1, z0], [x, top, zm], [x, top, zm], [x, y1, z1], c); }
+    else { const xm = (x0 + x1) / 2; quad([x0 - o, y1 - .3, z0 - o], [xm, top, z0 - o], [xm, top, z1 + o], [x0 - o, y1 - .3, z1 + o], rc); quad([xm, top, z0 - o], [x1 + o, y1 - .3, z0 - o], [x1 + o, y1 - .3, z1 + o], [xm, top, z1 + o], rc.map(q => q * .85));
+      for (const z of [z0, z1]) quad([x0, y1, z], [xm, top, z], [xm, top, z], [x1, y1, z], c); } }
   for (const q of net.piers || M.piers || []) { const x = q.x, z = q.z, top = q.h - 1.3, bot = WL - 4, a = 1.1; /* square piers */
     const v = [[x - a, z - a], [x + a, z - a], [x + a, z + a], [x - a, z + a]]; for (let e = 0; e < 4; e++) { const [x0, z0] = v[e], [x1, z1] = v[(e + 1) % 4]; quad([x0, top, z0], [x0, bot, z0], [x1, bot, z1], [x1, top, z1], [.22, .21, .2]); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.computeVertexNormals();

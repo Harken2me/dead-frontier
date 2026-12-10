@@ -29,7 +29,7 @@ function doorVisual(d) { if (d.g) { scene.remove(d.g); d.g.traverse(o => o.geome
   scene.add(g); d.g = g; }
 // sliding doors move along their track into the wall pocket instead of swinging
 const setLeaf = (d, g) => { if (d.style === 'slide') { g.rotation.y = dBase(d); g.children[0].position.z = -Math.abs(d.ang) / (Math.PI / 2) * .94; } else g.rotation.y = dBase(d) + d.ang; };
-function buildDoors() { for (const d of Wd.doors) { if (d.state !== 'fallen') { doorMap.set(dKey(d.x, d.y, d.z), d); doorMap.set(dKey(d.x, d.y + 1, d.z), d); } doorVisual(d); } }
+function buildDoors() { for (const d of Wd.doors) { if (d.state !== 'fallen') { doorMap.set(dKey(d.x, d.y, d.z), d); doorMap.set(dKey(d.x, d.y + 1, d.z), d); } if (!d.lazy) doorVisual(d); } } /* B8 farm doors: drawn when their column loads */
 function setDoorCells(d, id) { setBlock(d.x, d.y, d.z, id); setBlock(d.x, d.y + 1, d.z, id); }
 function toggleDoor(d, viaPair) {
   if (d.state === 'boarded') { if (viaPair) return; const t = haveAny(['crowbar', 'hammer']); if (!t) { toast('Boarded shut. Pry the boards off with a crowbar or hammer, or smash them'); return; }

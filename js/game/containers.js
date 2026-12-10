@@ -4,7 +4,7 @@ import './interact.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { CAR_SCALE } from '../props.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, rnd } from '../core/util.js';
 import { noiseAt, startTask, task } from './tasks.js';
 import { AMMO, ITEMS, addAmmo, isAmmo, itemLabel } from '../data/items.js';
@@ -59,7 +59,7 @@ function rollLoot(kind, n) { const T = LOOT[kind]; const tw = T.reduce((a, e) =>
 function container(key, kind, n = 2 + Math.floor(rnd() * 2)) { let c = CONT.get(key); if (!c) { c = { items: rollLoot(kind, n) }; CONT.set(key, c); } return c; }
 function openCrate(x, y, z) { const lk = Wd.lootKey(x, y, z), key = 'c' + lk; let fresh = false;
   if (Wd.loot.has(lk)) { Wd.loot.delete(lk); stats.crates++; addXP(10); fresh = true; }
-  if (!CONT.has(key)) { const zone = x < 40 && z < 47 ? 'food' : x < 40 && z > 50 && z < 66 ? 'tools' : 'home';
+  if (!CONT.has(key)) { const zone = (hooks.crateZone && hooks.crateZone(x, y, z)) || (Wd.LAZY ? 'home' : x < 40 && z < 47 ? 'food' : x < 40 && z > 50 && z < 66 ? 'tools' : 'home');
     if (fresh && stats.crates === 1) CONT.set(key, { items: [{ k: 'water', n: 1 }, { k: 'beans', n: 1 }, { k: 'cloth', n: 2 }] }); else container(key, zone);
     const c = CONT.get(key); if (fresh && stats.crates === 2 && !c.items.some(i => i.k === 'ammo')) c.items.push({ k: 'ammo', n: 8 });
     if (lk === Wd.lootKey(30, GY + 1, 54) && !c.items.some(i => i.k === 'crowbar')) c.items.push({ k: 'crowbar', n: 1 }, { k: 'saw', n: 1 }, { k: 'hammer', n: 1 }, { k: 'knife', n: 1 }); }

@@ -2,6 +2,7 @@
 // 64 px per 1 m block, same pixel-noise style. Returns layer names -> index in one texture array.
 import * as THREE from 'three';
 import { natureLayers } from './world/naturetex.js';
+import { farmLayers } from './world/farmtex.js';
 const S = 64;
 let seed = 99; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const cl = v => v < 0 ? 0 : v > 255 ? 255 : v;
@@ -284,6 +285,7 @@ export async function buildTextures(load) {
   add('ceilBroken', H.ceilBroken(layers[names.ceilTile])); add('roofGravel', H.roofGravel()); add('metalWindow', H.metalWindow()); add('wiredGlass', H.wiredGlass()); add('wiredBroken', H.wiredGlass(true));
   add('curtain', H.curtain()); add('curtainBroken', H.curtain(true)); add('spandrel', H.spandrel()); add('glassRail', H.glassRail()); add('ladder', H.ladder()); add('oldRail', H.oldRail()); add('grate', H.grate()); add('trenchX', H.trench(false, layers[names.smallTile])); add('trenchZ', H.trench(true, layers[names.smallTile])); add('boarded', H.boarded()); add('hazardYB', H.hazardYB()); add('obsWindow', H.obsWindow()); add('obsBroken', H.obsWindow(true)); add('elevLow', H.elev('low', false)); add('elevHigh', H.elev('high', false)); add('elevOpenLow', H.elev('low', true)); add('elevOpenHigh', H.elev('high', true)); add('partRail', H.partRail()); add('coveBase', H.coveBase()); add('endCap', H.endCap()); add('winFrame', H.winFrame()); add('winSill', H.winSill()); add('winGlass', H.winGlass()); add('winCracked', H.winGlass('cracked')); add('winTaped', H.winGlass('taped')); add('winSmashed', H.winGlass('smashed'));
   natureLayers(add, top => T.grassSide(top), n => layers[names[n]]);
+  farmLayers(add); // Phase B8 farm buildings
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;

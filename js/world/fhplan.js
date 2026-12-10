@@ -9,6 +9,7 @@
 //   from the macro plan plus a 16 m margin, so every tile agrees with its neighbours along the border.
 // Same shapes and rules as the 512 m test region (terrain.js, which stays as it is); spread across the bigger map.
 
+import { planSteads, inYard } from './fhfarm.js';
 import { makeRoads, FOOT } from './fhroads.js';
 export { FOOT };
 export const WL = 36, HMAX = 96; // river water level; world height
@@ -147,6 +148,7 @@ export function makeMacro(seed, size) {
   const sz = Math.round(Math.min(bz - 30, bz0 - 16)), sx = Math.round(roadX(sz));
   const piers = net.finish(), fx = net.placeFx([sx, sz]); net.fxIndex(fx);
   const M = { W, D, S, seed: seed >>> 0, size, riverZ, rzK, bendAt, riflAt, riv, riverAt, roadX, roadK, rivDAt, roadDAt, roadHAt, net, near, piers, fx, ridges, raw, rawAt, wetAt, shape, mods, hC, cellH, farms, inFarm, nearFarm, creeks, creekPtsIn, ponds, pondE, EH, bridgeZ: bz, spawn: [sx, sz], ms: 0 };
+  M.steads = planSteads(M); /* B8 farmsteads: yards, layouts, stories */
   M.ms = Date.now() - t0; M.times = { pre: tN - t0, roads: tF - tN, farms: tG - tF, grid: tC - tG, creeks: Date.now() - tC, fails }; return M; }
 
 // ---- a tile: 256 x 256 m of full detail (plus a 16 m margin), the same steps and numbers as the 512 m test region ----
@@ -218,6 +220,7 @@ export function farSample(M, x, z, step) { const S = M.S, cx = Math.max(0, Math.
   const water = d < 9.5, b = water ? BIOME.river : biomeOf(M, cx, cz, h, d, out > 0 ? 99 : roadEdge(M, cx, cz), false, 0, wet, sl); let c = COL[b].slice(), rows = 0;
   if (b === BIOME.farm) { const F = M.inFarm(cx, cz); if (F) { const w3 = (F.x1 - F.x0) / 3, part = F.big ? (cx < F.x0 + w3 ? 0 : cx < F.x0 + 2 * w3 ? 1 : 2) : 0, edge = Math.min(cx - F.x0, F.x1 - cx, cz - F.z0, F.z1 - cz);
     c = FIELD[part].slice(); if (part === 0 && cz > F.z1 - (F.z1 - F.z0) * .22) c = [150, 132, 96]; else if (part < 2) rows = 1; if (edge < 3) { c = COL[BIOME.meadow].slice(); rows = 0; }
+    if (F.stead && inYard(F.stead, cx, cz)) { c = [112, 106, 76]; rows = 0; } /* B8: the farmyard, worn grass and gravel */
     const v = .92 + hash(F.x0, F.z0, S + 7) * .16; for (let k = 0; k < 3; k++) c[k] *= v; } }
   const v = .9 + fbm(x / 23, z / 23, S + 301, 2) * .22; for (let k = 0; k < 3; k++) c[k] *= v;
   let canopy = 0; if (b === BIOME.forest || b === BIOME.pine) { canopy = (b === BIOME.pine ? 13 : 11) * smooth(.3, .48, fbm(x / 40, z / 40, S + 95, 2)) * (.75 + fbm(x / 14, z / 14, S + 97, 2) * .5); if (canopy > 1) canopy *= .8 + hash(Math.round(x / 2), Math.round(z / 2), S + 98) * .4; /* crowns: a ragged tree line on the ridges */ }
