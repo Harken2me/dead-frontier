@@ -44,7 +44,9 @@ export const PRESETS = [
   { k: 'room', name: 'Room', W: 32, H: 48, D: 32, GY: 16, note: '32 × 32 m · 31 m tall · 16 m below ground' },
   { k: 'building', name: 'Building', W: 64, H: 96, D: 64, GY: 32, note: '64 × 64 m · 63 m tall · 32 m below ground' },
   { k: 'large', name: 'Large', W: 128, H: 128, D: 128, GY: 32, note: '128 × 128 m · 95 m tall · 32 m below ground' },
-  { k: 'huge', name: 'Huge', W: 256, H: 128, D: 256, GY: 32, note: '256 × 256 m · slow on phones' }];
+  { k: 'huge', name: 'Huge', W: 256, H: 128, D: 256, GY: 32, note: '256 × 256 m · slow on phones' },
+  // starts with the generated Riverside General Hospital shell (js/world/hospital.js) on a huge plot, ready to finish by hand
+  { k: 'rgh', name: 'Riverside General', W: 256, H: 128, D: 256, GY: 32, gen: 'rgh', note: 'The hospital campus, generated · finish it by hand' }];
 
 // ---------- storage: project list in localStorage, project data in IndexedDB (room for big builds) ----------
 const LKEY = 'df_studio_projects';
@@ -60,8 +62,8 @@ const newId = () => 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1
 const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'project';
 
 export function createProject(name, preset, ground = 'grass') { const p = PRESETS.find(q => q.k === preset) || PRESETS[1], L = listProjects();
-  const pr = { id: newId(), name: name.trim().slice(0, 40) || 'Untitled', preset: p.k, W: p.W, H: p.H, D: p.D, GY: p.GY, ground, created: Date.now(), t: Date.now(), bytes: 0 }; L.push(pr); saveList(L); return pr; }
-export function openProject(pr) { sessionStorage.setItem('df_boot', JSON.stringify({ mode: 'studio', id: pr.id, name: pr.name, W: pr.W, H: pr.H, D: pr.D, GY: pr.GY, ground: pr.ground || 'grass' })); location.reload(); }
+  const pr = { id: newId(), name: name.trim().slice(0, 40) || 'Untitled', preset: p.k, W: p.W, H: p.H, D: p.D, GY: p.GY, ground, created: Date.now(), t: Date.now(), bytes: 0 }; if (p.gen) pr.gen = p.gen; L.push(pr); saveList(L); return pr; }
+export function openProject(pr) { sessionStorage.setItem('df_boot', JSON.stringify({ mode: 'studio', id: pr.id, name: pr.name, W: pr.W, H: pr.H, D: pr.D, GY: pr.GY, ground: pr.ground || 'grass', gen: pr.gen || null })); location.reload(); }
 export function leaveStudio(toList = true) { sessionStorage.removeItem('df_boot'); if (toList) sessionStorage.setItem('df_after', 'studio'); location.reload(); }
 export async function deleteProject(id) { saveList(listProjects().filter(p => p.id !== id)); try { await delData(id); } catch (_) {} }
 export async function duplicateProject(id) { const L = listProjects(), p = L.find(q => q.id === id); if (!p) return null; const d = await getData(id);
@@ -114,10 +116,17 @@ export async function saveProject(quiet) { if (!STUDIO || saving || state.playte
     lastSave = performance.now(); ok = true; } catch (e) { console.warn('studio save', e); }
   saving = false; if (!quiet) toast(ok ? 'Project saved' : 'Could not save the project'); return ok; }
 
+// a new "Riverside General" project: generate the hospital campus and stamp it into the middle of the plot, ground layer on the plot's ground.
+// The first save keeps it, so from then on the project is an ordinary build that only changes by hand.
+export async function stampHospital() { const H = await import('../world/hospital.js'), t = H.buildHospital(), ox = (Wd.W - t.size[0]) >> 1, oz = (Wd.D - t.size[2]) >> 1;
+  const r = TW.stamp(t, ox, Wd.GY - t.ground, oz, { air: 'clear' }); if (r.warnings.length) console.warn('hospital stamp', r.warnings.slice(0, 20));
+  const sp = Wd.markers.find(m => m.kind === 'player_spawn'); if (sp) { P.pos.set(sp.x, sp.y + .2, sp.z); P.yaw = sp.ry || 0; P.pitch = 0; }
+  state.clock = 6 * 60; window.__rgh = { ox, oy: Wd.GY - t.ground, oz, warnings: r.warnings }; return r; }
 export async function studioBoot() { state.studio = true; state.enemies = false; state.fly = false; state.noclip = false; state.flySpeed = 1; state.timeFrozen = true; state.clock = 13 * 60;
   document.body.classList.add('studio'); $('stName').textContent = STUDIO.name;
   let d = null; try { d = await getData(STUDIO.id); } catch (_) {}
   if (d && d.tpl) { const r = TW.stamp(d.tpl, 0, 0, 0, { air: 'clear' }); if (r.warnings.length) toast(r.warnings.length + ' unknown pieces were skipped'); }
+  else if (STUDIO.gen === 'rgh') await stampHospital();
   for (let i = 0; i < slots.length; i++) slots[i] = null;
   if (d && d.slots) d.slots.forEach((s, i) => { if (s) { const k = R.itemFromName(s[0]); if (k !== null) slots[i] = { k, n: s[1] }; } });
   else { const starter = ['brick', 'concrete', 'plaster', 'wallpaper', 'tile', 'glass', 'planks', 'window', 'doorC']; starter.forEach((n, i) => { if (B[n] !== undefined && n !== 'doorC') slots[i] = { k: B[n], n: 64 }; }); }

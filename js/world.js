@@ -194,11 +194,14 @@ shaped('roofStair', 'stair', 'roof', { hard: 1.4, label: 'Shingle roof (slope)',
 def('galvanized', { all: 'galv', hard: 2.2, label: 'Galvanized steel (grain bin)', wl: 1 }); def('siloStave', { all: 'siloStave', top: 'concrete', bottom: 'concrete', hard: 3, label: 'Concrete silo staves', wl: 1 });
 def('hayBale', { top: 'hayTop', side: 'haySide', bottom: 'hayTop', hard: .5, label: 'Hay bale, square (old)' }); def('strawFloor', { top: 'straw', side: 'dirt', bottom: 'dirt', hard: .6, label: 'Barn floor, old straw' });
 shaped('fencePost', 'post', 'fenceWood', { hard: 1, label: 'Fence post' }); shaped('fenceRail', 'rail', 'fenceWood', { hard: .8, label: 'Wood fence rails' });
+// Riverside General Hospital facades (hosptex.js): old brick wing, white precast tower, cast stone trim. wl = starting wear.
+HB('oldBrick', 'oldBrick', 'Old red brick (hospital wing)', { hard: 2.6, wl: 2 }); HB('precastWhite', 'precastWhite', 'Precast panel, white (hospital tower)', { hard: 3, wl: 1 });
+HB('castStone', 'castStone', 'Cast stone trim (sills, bands, cornice)', { hard: 3, wl: 1 });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
 for (const n of ['asphalt', 'asphaltCracked', 'gravel']) DEF[B[n]].terr = true; /* graded roads step in half blocks */ DEF[B.asphalt].road = DEF[B.asphaltCracked].road = true;
 export const ROAD_OV = 15, ROAD_PAINT = 48, ROAD_X = 128;
-for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust', 'barnRed', 'barnGrey', 'barnWhite', 'clapboard', 'clapYellow', 'clapGreen', 'siloStave', 'galvanized']) DEF[B[n]].grime = true; // wall streaks in the shader
+for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust', 'barnRed', 'barnGrey', 'barnWhite', 'clapboard', 'clapYellow', 'clapGreen', 'siloStave', 'galvanized', 'oldBrick', 'precastWhite', 'castStone']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
 // Blocks live in sparse 16 x 16 x 16 sections (Phase A2): a section exists only once something non-air is put in it, so open sky and

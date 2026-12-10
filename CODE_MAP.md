@@ -51,6 +51,8 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 | js/world/fhcol.js | One 16 x 16 m column of the foothills world from its tile: ground, water, fields, plants, trees, objects |
 | js/world/fhroadcol.js | Roads inside a column (Phase B6): asphalt with overgrowth and paint in the block state, shoulders, lanes, bridges, culverts, ditches, guardrails and road objects |
 | js/world/roadprops.js | Voxel guardrails, sandbag walls and sawhorse barricades (road signs and wrecks are drawn in decor.js) |
+| js/world/hospital.js | Riverside General Hospital: generates the whole campus (site, seven wings, two basements, roof, fire escape, stairs, lifts, rooms, doors, signs, the dressed Room 214 ward and its neighbours' stories, grounds) as one location template. Used by the studio's "Riverside General" project type |
+| js/world/hosptex.js | Hospital facade textures: old red brick, white precast panel, cast stone trim |
 
 Models and world generation (unchanged): world.js, textures.js, props.js, items.js, guns.js, animals.js, character.js, infected.js.
 Template format: TEMPLATE_FORMAT.md. World size comes from `Wd.BOOT` (Developer Studio plots) and is fixed per page load.
