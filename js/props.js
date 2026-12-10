@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { wildModel, WILD_LOOKS } from './world/wildprops.js';
 import { roadModel, ROAD_LOOKS } from './world/roadprops.js';
 import { farmModel, FARM_LOOKS } from './world/farmprops.js';
+import { lobbyModel, LOBBY_LOOKS } from './world/lobbyprops.js';
 import { MSPECIES, MT_LOOKS } from './world/treegen.js';
 
 // ---- tiny deterministic noise ----
@@ -929,7 +930,7 @@ export const HOSP_PROPS = {
   pchart: { name: 'Patient chart (clipboard)', mount: 'surface', read: true } };
 export const READABLE = t => t === 'letter' || !!HOSP_PROPS[t]?.read;
 const P_W = [214, 212, 204], P_STEEL = [168, 170, 170], P_DK = [36, 36, 38], P_BLD = [92, 24, 20];
-function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (EXT[type]) return EXT[type]({ v, cond }, seed); if (FARM_LOOKS[type] !== undefined) { const n = FARM_LOOKS[type].length, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return farmModel(type, seed, lk, voxMesh, h3); } if (ROAD_LOOKS[type] !== undefined) { const n = ROAD_LOOKS[type].length, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return roadModel(type, seed, lk, voxMesh, h3); } if (WILD_LOOKS[type] !== undefined) { const L = WILD_LOOKS[type], n = L ? L.length : 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return wildModel(type, seed, lk, voxMesh, h3); } if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); if (SCENE_PROPS.has(type)) return sceneProp(type, seed, cond, v); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
+function hospProp(type, seed, cond, v, tx) { const r = k => h3(seed, k, 37); if (EXT[type]) return EXT[type]({ v, cond }, seed); if (LOBBY_LOOKS[type] !== undefined) { const n = LOBBY_LOOKS[type].length, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return lobbyModel(type, seed, lk, voxMesh, h3); } if (FARM_LOOKS[type] !== undefined) { const n = FARM_LOOKS[type].length, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return farmModel(type, seed, lk, voxMesh, h3); } if (ROAD_LOOKS[type] !== undefined) { const n = ROAD_LOOKS[type].length, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return roadModel(type, seed, lk, voxMesh, h3); } if (WILD_LOOKS[type] !== undefined) { const L = WILD_LOOKS[type], n = L ? L.length : 1, lk = v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n; return wildModel(type, seed, lk, voxMesh, h3); } if (HOSP_PROPS[type]?.set === 'sign') return hospSign(type, seed, cond, v, tx); if (SCENE_PROPS.has(type)) return sceneProp(type, seed, cond, v); const bm = (nx, ny, nz, b, o = {}) => boxModel(nx, ny, nz, b, seed, { rust: .15, ...o, cond });
   const look = (n) => v === undefined || v === null ? Math.floor(r(50) * n) : ((v % n) + n) % n;
   switch (type) {
     case 'curtain': { const lk = look(3), F = [[150, 176, 170], [176, 166, 140], [140, 158, 180]][Math.floor(r(1) * 3)], b = [[0, 37, 1, 15, 37, 2, P_STEEL], [0, 38, 1, 0, 38, 2, P_STEEL], [15, 38, 1, 15, 38, 2, P_STEEL]];
@@ -1869,3 +1870,11 @@ Object.assign(HOSP_PROPS, { fallenlog: { name: 'Fallen tree trunk', mount: 'floo
   driftwood: { name: 'Driftwood', mount: 'floor', set: 'wild', looks: WILD_LOOKS.driftwood }, pinecones: { name: 'Pinecones', mount: 'floor', set: 'wild' }, stones: { name: 'Loose stones', mount: 'floor', set: 'wild', looks: WILD_LOOKS.stones },
   mosspatch: { name: 'Moss patch', mount: 'floor', set: 'wild', looks: WILD_LOOKS.mosspatch }, mtree: { name: 'Master oak (reference tree, 16 m)', mount: 'floor', set: 'wild', looks: ['With leaves', 'Bare (structure only)'], cellsFn: 'tree' },
   ...Object.fromEntries(Object.entries(MSPECIES).map(([k, S]) => ['mt_' + k, { name: S.name + ' (master tree)', mount: 'floor', set: 'wild', looks: MT_LOOKS.filter(L => !L[4] || k === 'maple').map(L => L[2]), cellsFn: 'tree' }])), shelffungi: { name: 'Shelf fungi (on trunks and logs)', mount: 'wall', d: 4, set: 'wild', looks: WILD_LOOKS.shelffungi } });
+
+// Riverside General ground floor: lobby, gift shop, cafeteria and kitchen (lobbyprops.js)
+Object.assign(HOSP_PROPS, { infokiosk: { name: 'Information kiosk', mount: 'floor', set: 'lobby', solid: true, looks: LOBBY_LOOKS.infokiosk }, secarch: { name: 'Security arch (metal detector)', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.secarch },
+  bagtable: { name: 'Security bag table', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.bagtable }, giftshelf: { name: 'Gift shop shelves', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.giftshelf },
+  cardrack: { name: 'Card spinner rack', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.cardrack }, flowercooler: { name: 'Flower cooler', mount: 'floor', set: 'lobby', solid: true, looks: LOBBY_LOOKS.flowercooler },
+  balloons: { name: 'Get-well balloons', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.balloons }, servingline: { name: 'Cafeteria serving line', mount: 'floor', set: 'kitchen', solid: true, looks: LOBBY_LOOKS.servingline },
+  trayrack: { name: 'Tray rack', mount: 'floor', set: 'kitchen', looks: LOBBY_LOOKS.trayrack }, crange: { name: 'Commercial range', mount: 'floor', set: 'kitchen', solid: true, looks: LOBBY_LOOKS.crange },
+  walkin: { name: 'Walk-in fridge door', mount: 'floor', set: 'kitchen', looks: LOBBY_LOOKS.walkin }, dishmachine: { name: 'Dish machine', mount: 'floor', set: 'kitchen', solid: true, looks: LOBBY_LOOKS.dishmachine } });

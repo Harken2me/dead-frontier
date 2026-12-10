@@ -30,6 +30,9 @@ if (!process.env.QUICK) {
   await shot('room214b', 160.6, G + 4 + 1, 93.4, 166, G + 5, 89.5, 6.2 * 60);
   await shot('ward', 157, G + 4 + 1, 89, 122, G + 5.5, 89, 7 * 60);
   await shot('lobby', 111.5, G + 1, 50, 111.5, G + 3, 66, 9 * 60);
+  await shot('giftshop', 109, G + 2.2, 57, 102.5, G + 1, 64.5, 9 * 60);
+  await shot('cafeteria', 109.5, G + 2.2, 103, 109.5, G + 1, 110.5, 9 * 60);
+  await shot('kitchen', 137, G + 2.4, 120.5, 133, G + 1, 116, 9 * 60);
   await shot('oldward', 80, G + 4 + 1, 60, 80, G + 5.5, 100, 9 * 60);
   await shot('east', 230, 25, 95, 150, 20, 95, 7 * 60);
 }
