@@ -351,12 +351,16 @@ img.dcl{background:#8c8680 repeating-conic-gradient(#a49e96 0 25%,#8c8680 0 50%)
 .stRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid rgba(255,214,160,.08)}.stRow b{font:600 12px Oswald,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#e8a54b;min-width:110px}.stRow input[type=range]{flex:1;min-width:140px}.stRow input:not([type=range]){width:72px!important}.stRow .btn{min-height:34px;font-size:14px;padding:0 14px}
 @media (max-height:520px){#studioB{font-size:11.5px;padding:7px 11px;top:calc(8px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right))}#stBar{font-size:10.5px;padding:2px 4px 2px 8px}#stBar button{min-height:24px;padding:2px 7px}.stCell img{width:38px;height:38px}.stGrid{grid-template-columns:repeat(auto-fill,minmax(66px,1fr))}.stRow{padding:4px 0}}
 #wload{position:fixed;inset:0;z-index:60;background:#0e0a08;display:none;overflow:hidden}
-#wload .wlBg{position:absolute;inset:-30px;background:url(tex/loading.jpg) center/cover;filter:blur(18px) brightness(.45)}
-#wload .wlArt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(100vw,177.7vh);aspect-ratio:1672/941}
-#wload .wlArt img{position:absolute;inset:0;width:100%;height:100%;display:block}
-#wload .wlBar{position:absolute;left:23.92%;top:85.97%;width:52.15%;height:3.08%;overflow:hidden}
-#wload #wloadB{height:100%;width:0;background:repeating-linear-gradient(-45deg,#e0441b 0 .9vmin,#f26a2a .9vmin 1.8vmin);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,190,120,.35);transition:width .3s}
-#wload .wlTip{position:absolute;left:28.1%;top:89.9%;width:49.6%;height:4.46%;display:flex;align-items:center;color:#efe3cf;font:400 calc(min(100vw,177.7vh)*.0116) system-ui,-apple-system,"Segoe UI",sans-serif;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#wload .wlArt{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:22% 0;display:block} /* fills the whole screen: wide phones crop the bottom (road), tall tablets the sides */
+#wload .wlShade{position:absolute;left:0;right:0;bottom:0;height:42%;background:linear-gradient(to top,rgba(12,8,6,.94) 0,rgba(12,8,6,.82) 38%,rgba(12,8,6,0) 100%)}
+#wload .wlUI{position:absolute;left:50%;bottom:max(4.5vh,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(64vw,980px);display:flex;flex-direction:column;align-items:center;gap:1.6vh}
+#wload .wlHead{font:800 clamp(18px,4.6vh,44px)/1 "Oswald","Arial Narrow",Impact,system-ui,sans-serif;letter-spacing:.04em;color:#efe1c6;text-shadow:0 2px 0 #000,0 0 18px rgba(0,0,0,.8)}
+#wload .wlBar{position:relative;width:100%;height:clamp(12px,3.2vh,26px);border:2px solid #c8a26a;border-radius:3px;background:#140e0a;box-shadow:0 0 0 1px #000,0 3px 12px rgba(0,0,0,.7);overflow:hidden}
+#wload #wloadB{height:100%;width:0;background:repeating-linear-gradient(-45deg,#e0441b 0 .9vmin,#f26a2a .9vmin 1.8vmin);box-shadow:inset 0 -2px 0 rgba(0,0,0,.25),inset 0 2px 0 rgba(255,190,120,.35);transition:width .35s}
+#wload #wloadP{position:absolute;right:.6em;top:50%;transform:translateY(-50%);font:700 clamp(9px,2vh,16px) system-ui,sans-serif;color:#f4e6cc;text-shadow:0 1px 2px #000}
+#wload .wlTip{width:100%;display:flex;align-items:center;gap:.7em;margin-top:.4vh;color:#efe3cf;font:400 clamp(11px,2.5vh,19px) system-ui,-apple-system,"Segoe UI",sans-serif;font-style:italic;line-height:1.3}
+#wload .wlTip .ic{font-style:normal;color:#e8a54b;padding-right:.7em;border-right:1px solid rgba(232,165,75,.6)}
+#wload .wlTip span{overflow:hidden;text-overflow:ellipsis}
 #wload .wlTip i{color:#e8a54b;margin-right:.35em}
 #start .stage #studioB{right:auto;padding:0;background:transparent;border:0;box-shadow:none;z-index:1;font-size:0;min-height:0}#start .stage #studioB:hover,#start .stage #studioB:focus-visible{box-shadow:0 0 0 2px rgba(255,190,110,.85),0 0 24px rgba(255,140,40,.55);background:rgba(255,160,60,.08)}
 </style>
