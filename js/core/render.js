@@ -27,14 +27,45 @@ renderer.toneMappingExposure = .95;
 const scene = new THREE.Scene();
 // Fog (B3.1): weather haze as exp2 (fog.density, set by the weather) plus a fade over the last third of the view distance (fog.far),
 // so a clear day can see far without the chunk edge showing. A linear Fog carries both numbers: near = density, far = view edge.
+// B7: plus a height mist (uMist: x = strength, y = the height it lies at, z = how fast it thins going up, w = how white it is). It is
+// integrated along the view ray, so it pools in the valleys and the river bottom, and ridges stand out above it in layers. Morning mist
+// uses it (thick), and a light version all day gives the hazy valleys between far ridges. Every built-in material shares the one MIST object.
+export const MIST = { x: 0, y: 40, z: 9, w: 0 };
+for (const k in THREE.ShaderLib) { const u = THREE.ShaderLib[k].uniforms; if (u && u.fogColor) u.uMist = { value: MIST }; } /* a plain object is shared, not cloned, by each material */
+THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG
+  varying float vFogDepth; varying float vFogWY;
+#endif`;
+THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG
+  vFogDepth = - mvPosition.z; vFogWY = ( transpose( mat3( viewMatrix ) ) * ( mvPosition.xyz - viewMatrix[ 3 ].xyz ) ).y;
+#endif`;
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG
+  uniform vec3 fogColor; varying float vFogDepth; varying float vFogWY; uniform vec4 uMist;
+  #ifdef FOG_EXP2
+    uniform float fogDensity;
+  #else
+    uniform float fogNear; uniform float fogFar;
+  #endif
+#endif`;
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
     float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );
   #else
     float fogD = vFogDepth < 120.0 ? vFogDepth : 120.0 + ( vFogDepth - 120.0 ) * .45; /* B5: haze builds more slowly past 120 m so far hills read as distance, not a wall */
-    float fogFactor = max( 1.0 - exp( - fogNear * fogNear * fogD * fogD ), smoothstep( fogFar * .62, fogFar, vFogDepth ) );
+    float mistOD = 0.0;
+    if ( uMist.x > 0.0 ) { float k = 1.0 / uMist.z, ac = clamp( ( cameraPosition.y - uMist.y ) * k, -3.0, 30.0 ), af = clamp( ( vFogWY - uMist.y ) * k, -3.0, 30.0 ), da = af - ac;
+      mistOD = uMist.x * fogD * ( abs( da ) > .01 ? ( exp( -ac ) - exp( -af ) ) / da : exp( -ac ) ); } /* mist density e^-(height above its level / thinning), averaged along the ray */
+    float hazeF = 1.0 - exp( - fogNear * fogNear * fogD * fogD - mistOD );
+    float edgeF = smoothstep( fogFar * .62, fogFar, vFogDepth ), fogFactor = hazeF;
   #endif
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+  #ifndef FOG_EXP2
+    vec3 fogC = mix( fogColor, fogColor * 1.12 + .03, uMist.w * clamp( mistOD / ( mistOD + fogNear * fogNear * fogD * fogD + 1e-4 ), 0.0, 1.0 ) ); /* mist a little whiter than the haze */
+  #else
+    vec3 fogC = fogColor;
+  #endif
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, fogFactor );
+  #ifndef FOG_EXP2
+    gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * 1.2, edgeF ); /* B7: the view edge fades into the sky's own horizon colour (fog is .82 of it), so the last far hills melt into the sky instead of a grey band */
+  #endif
 #endif`;
 scene.fog = new THREE.Fog(0x9c6444, .016, 120); Object.defineProperty(scene.fog, 'density', { get() { return this.near; }, set(v) { this.near = v; } });
 const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, .05, 700);

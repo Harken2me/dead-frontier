@@ -209,13 +209,19 @@ export function biomeOf(M, x, z, h, d, rd, water, cbank, wet, sl) { const S = M.
 
 // ---- the far view: height, colour and canopy at any point, from the macro plan only ----
 const roadEdge = (M, x, z) => { const q = M.near(x, z); return q.k < 0 || q.br ? 99 : q.d - FOOT[q.k]; };
-const COL = [[52, 66, 40], [40, 54, 36], [122, 128, 82], [128, 110, 76], [70, 82, 76], [104, 96, 74], [82, 92, 60], [128, 122, 108], [110, 104, 72], [74, 72, 70], [66, 80, 74]];
+// B7: colours tuned so the far land reads like the blocks it stands in for, as seen from a distance (leaf tops, not the ground under them)
+const COL = [[74, 98, 44], [46, 66, 36], [98, 106, 62], [128, 110, 76], [70, 82, 76], [96, 98, 64], [78, 90, 54], [120, 116, 100], [104, 100, 64], [74, 72, 70], [66, 80, 74]];
+const FIELD = [[134, 110, 70], [158, 136, 82], [100, 110, 62]]; /* dead corn, dead wheat, the fallow strip going back to grass */
 export function farSample(M, x, z, step) { const S = M.S, cx = Math.max(0, Math.min(M.W - 1, x)), cz = Math.max(0, Math.min(M.D - 1, z)), out = Math.max(Math.abs(x - cx), Math.abs(z - cz));
   let h = M.hC(cx, cz), d = M.rivDAt(cx, cz); if (out > 0) { const t = smooth(0, 400, out); h = h + (M.EH + (M.rawAt(x, z) - WL - 9) * .35 - h) * t; d = M.rivDAt(x, z); } /* past the map edge the land carries on, lower and gentler */
   const sl = step ? Math.max(Math.abs(M.hC(cx + step, cz) - h), Math.abs(M.hC(cx, cz + step) - h)) / step : 0, wet = d < 18 || d > 88 ? 0 : M.wetAt(cx, cz, h, d);
-  const water = d < 9.5, b = water ? BIOME.river : biomeOf(M, cx, cz, h, d, roadEdge(M, cx, cz), false, 0, wet, sl), c = COL[b].slice();
+  const water = d < 9.5, b = water ? BIOME.river : biomeOf(M, cx, cz, h, d, out > 0 ? 99 : roadEdge(M, cx, cz), false, 0, wet, sl); let c = COL[b].slice(), rows = 0;
+  if (b === BIOME.farm) { const F = M.inFarm(cx, cz); if (F) { const w3 = (F.x1 - F.x0) / 3, part = F.big ? (cx < F.x0 + w3 ? 0 : cx < F.x0 + 2 * w3 ? 1 : 2) : 0, edge = Math.min(cx - F.x0, F.x1 - cx, cz - F.z0, F.z1 - cz);
+    c = FIELD[part].slice(); if (part === 0 && cz > F.z1 - (F.z1 - F.z0) * .22) c = [150, 132, 96]; else if (part < 2) rows = 1; if (edge < 3) { c = COL[BIOME.meadow].slice(); rows = 0; }
+    const v = .92 + hash(F.x0, F.z0, S + 7) * .16; for (let k = 0; k < 3; k++) c[k] *= v; } }
   const v = .9 + fbm(x / 23, z / 23, S + 301, 2) * .22; for (let k = 0; k < 3; k++) c[k] *= v;
-  let canopy = 0; if (b === BIOME.forest || b === BIOME.pine) canopy = (b === BIOME.pine ? 13 : 11) * smooth(.3, .48, fbm(x / 40, z / 40, S + 95, 2)) * (.75 + fbm(x / 14, z / 14, S + 97, 2) * .5);
+  let canopy = 0; if (b === BIOME.forest || b === BIOME.pine) { canopy = (b === BIOME.pine ? 13 : 11) * smooth(.3, .48, fbm(x / 40, z / 40, S + 95, 2)) * (.75 + fbm(x / 14, z / 14, S + 97, 2) * .5); if (canopy > 1) canopy *= .8 + hash(Math.round(x / 2), Math.round(z / 2), S + 98) * .4; /* crowns: a ragged tree line on the ridges */ }
   else if (b === BIOME.wetland || b === BIOME.bank) canopy = 3 * fbm(x / 20, z / 20, S + 99, 2); else if (b === BIOME.scrub) canopy = 2;
-  if (canopy > 4 && b !== BIOME.pine && fbm(x / 70, z / 70, S + 91, 2) > .7) { canopy *= .5; c[0] = 58; c[1] = 50; c[2] = 42; } /* the burned stands */
-  return { h: water ? Math.max(h, WL - .12) : h, c, canopy, water, b }; }
+  if (canopy > 1 && b === BIOME.forest) { const a = fbm(x / 33, z / 33, S + 93, 2); for (let k = 0; k < 3; k++) c[k] = c[k] * (1 - a * .35) + [92, 84, 44][k] * a * .35; } /* stands that are yellowing, as the near maples and hickories do */
+  if (canopy > 4 && b !== BIOME.pine && fbm(x / 70, z / 70, S + 91, 2) > .7) { canopy *= .5; c = [58, 50, 42]; } /* the burned stands */
+  return { h: water ? Math.max(h, WL - .12) : h, c, canopy, water, b, rows }; }
