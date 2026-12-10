@@ -788,7 +788,7 @@ const FACES = []; for (let d = 0; d < 3; d++) for (const s of [1, -1]) FACES.pus
 const AOC = [.42, .6, .8, 1];
 const occ = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].opaque ? 1 : 0; };
 export function buildChunk(cx, cz) {
-  const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] };
+  const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [], rr: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [], rr: [] };
   const Q4 = { p: [], n: [], a: [], f: [], i: [] }; // water surfaces
   const x0 = cx * CS, z0 = cz * CS; const P = [0, 0, 0], Q = [0, 0, 0];
   for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
@@ -816,7 +816,7 @@ export function buildChunk(cx, cz) {
         if (swap) { const t = tu; tu = tv; tv = t; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
         T.l.push(layer); T.e.push(df.nat === 'leaf' ? -1 : df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
-        const top = fi === 2 && y === GY && !LAZY; T.o.push(rov >= -1 ? rov : top ? ovl[z * W + x] : -1); T.dc.push(rdc >= -1 ? rdc : top ? dec[z * W + x] : -1);
+        const top = fi === 2 && y === GY && !LAZY; T.o.push(rov >= -1 ? rov : top ? ovl[z * W + x] : -1); T.dc.push(rdc >= -1 ? rdc : top ? dec[z * W + x] : -1); if (rdc >= 10) roadVert(T, Q[0] - x - .5, Q[2] - z - .5);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
@@ -850,7 +850,14 @@ function waterGeo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) re
   g.setAttribute('aWa', new THREE.Float32BufferAttribute(T.a, 4)); g.setAttribute('aFl', new THREE.Float32BufferAttribute(T.f, 3)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
 // overgrowth overlay and paint decal kept in a road block's state (-2 = none set, fall back to the Classic per-column arrays)
-const RX = [-2, -2]; function roadExtras(df, fi, x, y, z) { RX[0] = RX[1] = -2; if (fi !== 2 || !df.road) return; const s = getState(x, y, z); if (!s) return; RX[0] = (s & 15) - 1; const p = (s >> 4) & 3; RX[1] = p ? (p - 1) * 2 + (s & 128 ? 1 : 0) : -1; }
+// Road paint on the Foothills maps is drawn by the shader along the road itself (roadAt gives the road's centre-line distance,
+// distance along it and heading at a cell), so lines stay straight and smooth on curves and diagonals. The state only says
+// painted (1) or worn thin (2). Without roadAt (older maps) the paint state picks one of the 1 m paint decals instead.
+export let roadAt = null; export const setRoadAt = f => { roadAt = f; };
+const RX = [-2, -2], RR = [0, 0, 1, 0, 0]; function roadExtras(df, fi, x, y, z) { RX[0] = RX[1] = -2; if (fi !== 2 || !df.road) return; const s = getState(x, y, z); if (!s) return; RX[0] = (s & 15) - 1; const p = (s >> 4) & 3;
+  if (p && roadAt) { const q = roadAt(x + .5, z + .5); if (q) { RX[1] = 10 + q[3] * 2 + (p === 2 ? 1 : 0); RR[0] = q[0]; RR[1] = q[1]; RR[2] = Math.cos(q[2]); RR[3] = Math.sin(q[2]); RR[4] = q[2]; } else RX[1] = -1; return; }
+  RX[1] = p ? (p - 1) * 2 + (s & 128 ? 1 : 0) : -1; }
+function roadVert(T, dx, dz) { T.rr.push(T.p.length / 3 - 1, RR[0] - dx * RR[3] + dz * RR[2], RR[1] + dx * RR[2] + dz * RR[3], RR[4]); } // vertex offset from the cell centre
 function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0], wood = df.conn === 'wood' || df.conn === 'root', hv = !df.shape && !df.conn ? .5 : 0;
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
     if (b[f.d + 3] - b[f.d] < 1e-3 && (f.s > 0) !== (b[f.d] < .5)) return; // flat sheet (ivy): only the side facing out of the wall
@@ -862,7 +869,7 @@ function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id)
     for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
       T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;
       if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy + hv); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy + hv); }
-      if (swapG) T.uv.push(tv, tu); else T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(rov); T.dc.push(rdc); }
+      if (swapG) T.uv.push(tv, tu); else T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(rov); T.dc.push(rdc); if (rdc >= 10) roadVert(T, Q[0] - .5, Q[2] - .5); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 // plants: crossed sprites. Each block picks a sprite variant, turns, leans off centre and gets its own size and tint, so no two clumps match.
 // df.pl sprite ('name*' = variants), df.ph [min, max] height, df.pw half width, df.pg 'bush' = three planes (fuller shrubs)
@@ -888,7 +895,9 @@ function geo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return 
   g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(T.c, 3)); g.setAttribute('aUv', new THREE.Float32BufferAttribute(T.uv, 2));
   g.setAttribute('aL', new THREE.Float32BufferAttribute(T.l, 1)); g.setAttribute('aO', new THREE.Float32BufferAttribute(T.o, 1)); g.setAttribute('aD', new THREE.Float32BufferAttribute(T.dc, 1));
-  g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(T.w, 1)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
+  g.setAttribute('aE', new THREE.Float32BufferAttribute(T.e, 1)); g.setAttribute('aS', new THREE.Float32BufferAttribute(T.sw, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(T.w, 1));
+  if (T.rr && T.rr.length) { const a = new Float32Array(T.p.length); for (let q = 0; q < T.rr.length; q += 4) a.set([T.rr[q + 1], T.rr[q + 2], T.rr[q + 3]], T.rr[q] * 3); g.setAttribute('aR', new THREE.Float32BufferAttribute(a, 3)); }
+  g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 export function setLayers(names) { L = names; for (const n in names) { const m = /^(p[A-Z]\w*?)(\d+)$/.exec(n); if (m) PLV[m[1] + '*'] = Math.max(PLV[m[1] + '*'] || 0, +m[2]); } }
 export const layerNames = () => L;
 

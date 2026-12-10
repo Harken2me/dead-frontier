@@ -13,7 +13,7 @@ import { BIOME, WL, hash, fbm, rng } from './fhplan.js';
 import { RW, FOOT, KIND } from './fhroads.js';
 
 const OV_EDGE_W = 2, OV_EDGE_E = 3; // his overlay tiles with a grass strip down the west / east side
-const PAINT_Y = 16, PAINT_W = 32, ALONG_X = 128, HALF = 64;
+const PAINT_Y = 16, PAINT_W = 32, HALF = 64; /* paint state: 16 painted, 32 worn thin */
 
 // c: { M, T, K, X0, Z0, put, get, setSt, surf, ix, nz, decor, isPlant, inC, half }
 export function roadSurface(c) {
@@ -39,8 +39,8 @@ export function roadSurface(c) {
       if (ov >= 0) st |= ov + 1;
       // paint: his worn yellow line down the middle, white edge lines on the highway; none through junctions, worn off in places
       const nearJ = jn.some(j => Math.hypot(j.x - x, j.z - z) < (kk ? 12 : 16));
-      if (!nearJ && !lost && nz(x, z, 713) > (kk ? .35 : .15)) { if (ao < .5 && (kk === 0 || (s % 12 + 12) % 12 < 4)) st |= PAINT_Y; else if (kk === 0 && ao >= RW[0] - 1) st |= PAINT_W; if (alongX) st |= ALONG_X; }
-      if ((st & 48) === 0) st &= ~ALONG_X; }
+      /* paint state = painted (1) or worn thin (2) over long stretches; the shader draws the lines along the road (world.js roadAt) */
+      if (!nearJ && !lost) { const pv = fbm(x / 26, z / 26, S + 713, 2); if (pv > (kk ? .4 : .28)) st |= pv > (kk ? .55 : .45) ? PAINT_Y : PAINT_W; } }
     else { // shoulder: gravel giving way to grass and weeds
       top = v < .45 / wild ? B.gravel : v < .7 ? B.patchy : v < .85 ? B.dryDirt : B.meadow; if (nz(x, z, 715) < .5 * wild) plant = [B.tallGrass, B.weeds, B.dryGrass, B.tallGrass, B.cropWeeds, B.thorns][Math.floor(nz(x, z, 717) * 6)]; }
     put(x, h, z, top); if (st) setSt(x, h, z, st); if (st & HALF) half.add(x + ',' + z);
@@ -49,7 +49,7 @@ export function roadSurface(c) {
 
 // bridges: every cell under a deck footprint (T.rbr) gets its share of deck, parapet, girders, pier and abutment
 export function roadBridges(c) {
-  const { M, T, K, X0, Z0, put, get, setSt, ix, nz, surf } = c, { B } = K, net = M.net;
+  const { M, T, K, X0, Z0, put, get, setSt, ix, nz, surf } = c, { B } = K, net = M.net, S = M.S;
   for (let z = Z0; z < Z0 + 16; z++) for (let x = X0; x < X0 + 16; x++) { const k = ix(x, z); if (!T.rbr[k] || T.rk[k] < 0) continue; const kk = T.rk[k], ao = Math.abs(T.roff[k]); if (ao >= FOOT[kk] + .3) continue;
     const r = net.roads[T.rid[k]], s = T.rs[k], y0 = Math.round(T.rh[k]), g = surf(x, z), span = r.spans.find(([a, b]) => s >= a - 2 && s <= b + 2) || [s, s];
     const gap = r.gap && s > r.gap[0] - 1 && s < r.gap[1] + 1, lip = gap && (s - r.gap[0] < 1.5 + nz(x, z, 721) * 2.5 || r.gap[1] - s < 1.5 + nz(x, z, 723) * 2.5);
@@ -64,8 +64,7 @@ export function roadBridges(c) {
     if (hole) { if (nz(x, z, 729) < .5) put(x, y0 - 1, z, B.concrete); continue; } // the broken edge of the hole: underside left in places
     const paved = ao < RW[kk]; put(x, y0 - 1, z, B.concrete);
     if (paved) { const cr = nz(x, z, 731) < (r.gap ? .6 : .3); put(x, y0, z, cr ? B.asphaltCracked : B.asphalt);
-      let st = 0; if (Math.abs(ao) < .5 && nz(x, z, 733) > .3 && !r.gap) st |= PAINT_Y; else if (kk === 0 && ao >= RW[0] - 1 && nz(x, z, 735) > .2) st |= PAINT_W;
-      if (st && Math.abs(T.rdir[k * 2]) > Math.abs(T.rdir[k * 2 + 1])) st |= ALONG_X; if (nz(x, z, 737) < (r.gap ? .3 : .08)) st |= (ao >= RW[kk] - 1 ? 2 : [1, 5, 7][Math.floor(nz(x, z, 739) * 3)]) + 1; if (st) setSt(x, y0, z, st);
+      let st = r.gap ? 0 : fbm(x / 26, z / 26, S + 733, 2) > .45 ? PAINT_Y : PAINT_W; if (nz(x, z, 737) < (r.gap ? .3 : .08)) st |= (ao >= RW[kk] - 1 ? 2 : [1, 5, 7][Math.floor(nz(x, z, 739) * 3)]) + 1; if (st) setSt(x, y0, z, st);
       if (lip && nz(x, z, 741) < .2) put(x, y0, z, 0); }
     else { put(x, y0, z, B.concrete); if (ao >= FOOT[kk] - 1 && !(lip && nz(x, z, 743) < .5) && nz(x, z, 745) > .05) put(x, y0 + 1, z, B.concrete); } // curb and parapet, chipped away here and there
     if (ao < .5 || Math.abs(ao - (RW[kk] - 1)) < .5) put(x, y0 - 2, z, B.concrete); // girders under the deck

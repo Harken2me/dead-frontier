@@ -21,6 +21,7 @@ export function initFoothills(m) {
   const t0 = performance.now(); Wd.resetWorld(); // every world list emptied, an empty block store
   M = makeMacro(m.seed >>> 0, Wd.W); K = blockInfo(); gen++; tiles.clear(); ready.clear(); asked.clear(); flows.clear(); kept.clear(); inflight = 0;
   Wd.setLazy({ take, onLoad, onUnload });
+  Wd.setRoadAt((x, z) => { const q = M.near(x, z); return q.k >= 0 && q.k < 2 && q.d < 4 ? [q.off, q.s, Math.atan2(q.dz, q.dx), q.k] : null; }); // road paint follows the road
   Wd.setFlowAt((x, z) => { const f = flows.get(Wd.colN(x >> 4, z >> 4)); if (!f) return null; const q = ((z & 15) * 16 + (x & 15)) * 3; return f[q + 2] > 0 ? [f[q], f[q + 1], f[q + 2]] : null; });
   delete Wd.spawns.note; Wd.spawns.edgeY = M.EH; Wd.spawns.lazy = true;
   const [sx, sz] = M.spawn, T = tileOf(sx >> 4, sz >> 4), surf = (x, z) => { const T2 = tileOf(x >> 4, z >> 4); return Math.round(T2.hgt[T2.idx(x, z)]); };
