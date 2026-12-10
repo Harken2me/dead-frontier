@@ -37,11 +37,15 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
   for (let z = 0; z < D; z++) { const xc = roadX(z), dx = (roadX(z + 1) - roadX(z - 1)) / 2, k = 1 / Math.sqrt(1 + dx * dx); for (let x = 0; x < W; x++) roadD[z * W + x] = Math.abs(x - xc) * k; }
   // a limestone ridge in one corner region, gentle rolling hills elsewhere
   const rx = W * (.2 + hash(5, 6, S) * .2), rz = D * (.12 + hash(7, 8, S) * .1);
+  // B4.1 river shape: bend strength per x (curvature of the centre line). Inside bends shoal into gravel bars, outside bends scour deeper
+  // pools under steeper banks, and straight runs between bends get riffles: a shallow stony crossing one cell deep with faster water
+  const bend = new Float32Array(W), rifl = new Float32Array(W); for (let x = 0; x < W; x++) { bend[x] = (riverZ(x + 4) + riverZ(x - 4) - 2 * riverZ(x)) / 16; rifl[x] = smooth(.58, .7, fbm(x / 45, 0, S + 15, 2)) * (1 - Math.min(1, Math.abs(bend[x]) * 90)); }
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x;
     let h = WL + 9 + fbm(x / 170, z / 170, S) * 16 + ridge(x / 95, z / 95, S + 3) * 8 + (fbm(x / 28, z / 28, S + 5, 2) - .5) * 1.4; // small bumps kept low: coherent slopes, not a field of 1 m steps
     const rd = Math.hypot((x - rx) / 120, (z - rz) / 80); h += Math.max(0, 1 - rd) * 18 * (.7 + ridge(x / 40, z / 40, S + 11) * .5); // the ridge
     const d = rivD[i], valley = smooth(16, 80, d), plain = WL + 2 + fbm(x / 40, z / 40, S + 13, 2) * 2.5; h = plain + (h - plain) * valley; // flood plain and valley sides
-    if (d < 16) h = Math.min(h, WL - 3 + 6 * Math.pow(Math.max(0, (d - 5) / 11), 1.4)); // B4 channel: a flat silty bed 10 m wide, 3 m under the water, banks rising out of it (about 20 m of water)
+    if (d < 16) { const k = Math.min(1, Math.abs(bend[x]) * 75) * (.75 + fbm(x / 30, z / 30, S + 17, 2) * .5), inside = (z - riverZ(x)) * bend[x] > 0, dd = inside ? d + k * 4.5 : d - k * 2.5;
+      h = Math.min(h, Math.max(WL - 3 + rifl[x] * 2.1, WL - 3 - (inside ? 0 : k * 1.3) + 6 * Math.pow(Math.max(0, (dd - 5) / 11), 1.4))); } // B4 channel: a flat silty bed 10 m wide, 3 m under the water, banks rising out of it (about 20 m of water)
     hgt[i] = h; }
   // B3.2: one soft blur away from the channel, so neighbouring columns rarely differ by a whole metre
   { const t = hgt.slice(); for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x; if (rivD[i] < 17) continue; let a = 0; for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) a += t[i + dz * W + dx]; hgt[i] = a / 25; } }
@@ -92,6 +96,11 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
     for (let i = 0; i < N; i++) { if (best[i] > 90 || rivD[i] < 10) continue; const d = best[i], r = rad[i];
       if (lowL[i] < 999 && d <= r) { const L = lowL[i]; wlev[i] = L; wkind[i] = 1; hgt[i] = L - (d < r * .45 && r > 1.4 ? 2 : 1); flow[i * 3] = fd[i * 2]; flow[i * 3 + 1] = fd[i * 2 + 1]; }
       else { const L = highL[i]; if (L < -900) continue; const t = Math.min(hgt[i], L + .3 + (d - r) * .9); hgt[i] = Math.max(L, t); cbank[i] = 1; flow[i * 3 + 2] = 0; } } }
+  // B4.1 plunge pools: where a creek steps down a fall, the water has dug the bed a cell deeper for a few metres below it
+  for (const C of creeks) for (let k = 1; k < C.pts.length; k++) { if (C.lev[k - 1] <= C.lev[k]) continue; C.falls = (C.falls || 0) + 1;
+    for (let q = k; q < Math.min(C.pts.length, k + 3); q++) { const [x, z] = C.pts[q]; for (let oz = -2; oz <= 2; oz++) for (let ox = -2; ox <= 2; ox++) { const cx = Math.round(x) + ox, cz = Math.round(z) + oz; if (cx < 1 || cz < 1 || cx >= W - 1 || cz >= D - 1) continue;
+      const i = cz * W + cx; if (wlev[i] < 0 || wkind[i] !== 1 || rivD[i] < 10 || Math.hypot(cx - x, cz - z) > 1.6) continue;
+      if ([i - 1, i + 1, i - W, i + W].some(j => wlev[j] >= 0 ? wlev[j] < wlev[i] - 1 : R0(hgt[j]) < wlev[i] - 1)) continue; /* held in on every side */ hgt[i] = Math.min(hgt[i], wlev[i] - 2); flow[i * 3 + 2] = Math.max(flow[i * 3 + 2], 1.1); } } }
   // the farm pond: an oval stock pond dug beside the big farm, still and murky, the dug earth heaped as a low bank
   let pond = null; if (farms[0]) { const F = farms[0];
     for (const [px, pz] of [[F.x1 + 26, (F.z0 + F.z1) >> 1], [F.x0 - 26, (F.z0 + F.z1) >> 1], [(F.x0 + F.x1) >> 1, F.z0 - 24], [(F.x0 + F.x1) >> 1, F.z1 + 26]]) {
@@ -99,7 +108,10 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
       for (let oz = -10; oz <= 10 && !bad; oz++) for (let ox = -12; ox <= 12; ox++) { const j = (pz + oz) * W + px + ox; if (wlev[j] >= 0 || cbank[j] || roadD[j] < 8 || inFarm(px + ox, pz + oz)) { bad = true; break; } if ((ox / 12) ** 2 + (oz / 10) ** 2 <= 1) lo = Math.min(lo, R0(hgt[j])); }
       if (bad) continue; pond = { x: px, z: pz, rx: 9, rz: 7, L: lo }; break; }
     if (pond) for (let oz = -11; oz <= 11; oz++) for (let ox = -13; ox <= 13; ox++) { const x = pond.x + ox, z = pond.z + oz, i = z * W + x, e = Math.hypot(ox / pond.rx, oz / pond.rz) + (fbm(x / 6, z / 6, S + 67, 2) - .5) * .25;
-      if (e < 1) { wlev[i] = pond.L; wkind[i] = 2; hgt[i] = pond.L - Math.max(1, Math.round((1 - e * e) * 2.4 + .2)); } else if (e < 1.45) { hgt[i] = Math.max(pond.L + (e > 1.15 ? .6 : 0), hgt[i]); cbank[i] = 1; } } }
+      if (e < 1) { wlev[i] = pond.L; wkind[i] = 2; hgt[i] = pond.L - Math.max(1, Math.round((1 - e * e) * 2.4 + .2)); } else if (e < 1.45) { hgt[i] = Math.max(pond.L + (e > 1.15 ? .6 : 0), hgt[i]); cbank[i] = 1; } }
+    /* B4.1: grade the ground round the pond down to it, so a pond dug in a hollow doesn't sit at the bottom of a pit */
+    if (pond) for (let oz = -24; oz <= 24; oz++) for (let ox = -26; ox <= 26; ox++) { const x = pond.x + ox, z = pond.z + oz; if (x < 1 || z < 1 || x >= W - 1 || z >= D - 1) continue; const i = z * W + x, e = Math.hypot(ox / pond.rx, oz / pond.rz);
+      if (e < 1 || e > 2.7 || inFarm(x, z) || roadD[i] < 8 || wlev[i] >= 0) continue; hgt[i] = Math.min(hgt[i], pond.L + .6 + Math.max(0, e - 1.15) * 4.2); } }
   // swamp pools in the wetland hollows: the top cell turns to dark still water where every side holds it in
   { const pool = new Uint8Array(N); for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x; if (wet[i] > .6 && wlev[i] < 0 && !cbank[i] && roadD[i] > 8 && fbm(x / 8, z / 8, S + 69, 2) > .5) pool[i] = 1; }
     for (let pass = 0, ch = 1; pass < 12 && ch; pass++) { ch = 0; for (let z = 2; z < D - 2; z++) for (let x = 2; x < W - 2; x++) { const i = z * W + x; if (!pool[i]) continue; const L = R0(hgt[i]);
@@ -107,7 +119,7 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
     for (let i = 0; i < N; i++) if (pool[i]) { const L = R0(hgt[i]); wlev[i] = L; wkind[i] = 3; hgt[i] = L - 1; } }
   // the river: every channel column below its level, flowing east, fastest mid-stream
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x; if (rivD[i] >= 16 || R0(hgt[i]) > WL - 1) continue; wlev[i] = WL; wkind[i] = 1;
-    const dz = (riverZ(x + 1) - riverZ(x - 1)) / 2, l = Math.hypot(1, dz); flow[i * 3] = 1 / l; flow[i * 3 + 1] = dz / l; flow[i * 3 + 2] = .25 + .75 * Math.max(0, 1 - (rivD[i] / 10) ** 2); }
+    const dz = (riverZ(x + 1) - riverZ(x - 1)) / 2, l = Math.hypot(1, dz); flow[i * 3] = 1 / l; flow[i * 3 + 1] = dz / l; flow[i * 3 + 2] = (.25 + .75 * Math.max(0, 1 - (rivD[i] / 10) ** 2)) * (R0(hgt[i]) >= WL - 1 ? 1.5 : 1); } /* riffles run fast and white */
   // biomes
   const mo = (x, z) => fbm(x / 60, z / 60, S + 21, 3), fo = (x, z) => fbm(x / 90, z / 90, S + 23, 3), pi = (x, z) => fbm(x / 110, z / 110, S + 25, 3);
   for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) { const i = z * W + x, h = hgt[i], d = rivD[i];
@@ -120,7 +132,7 @@ export function planFoothills(seed) { // the 2D plan: heights, biome, river dist
     else if (pi(x, z) > .56 && h > WL + 10) b = BIOME.pine;
     else { const f = fo(x, z); b = mo(x, z) > .675 ? BIOME.scrub : f < .42 ? BIOME.meadow : BIOME.forest; } // scrub: abandoned clearings going back to brush
     biome[i] = b; }
-  return { W, D, hgt, biome, rivD, roadD, roadX, riverZ, roadH, farms, farm: farms[0] || null, seed: S, wlev, wkind, flow, creeks, pond, slope: (x, z) => { const i = z * W + x; return Math.max(Math.abs((hgt[i + 1] ?? hgt[i]) - (hgt[i - 1] ?? hgt[i])), Math.abs((hgt[i + W] ?? hgt[i]) - (hgt[i - W] ?? hgt[i]))) / 2; } };
+  return { W, D, hgt, biome, rivD, bend, rifl, roadD, roadX, riverZ, roadH, farms, farm: farms[0] || null, seed: S, wlev, wkind, flow, creeks, pond, slope: (x, z) => { const i = z * W + x; return Math.max(Math.abs((hgt[i + 1] ?? hgt[i]) - (hgt[i - 1] ?? hgt[i])), Math.abs((hgt[i + W] ?? hgt[i]) - (hgt[i - W] ?? hgt[i]))) / 2; } };
 }
 
 export function biomeShares(P) { const c = new Array(BIOME_NAMES.length).fill(0); for (const b of P.biome) c[b]++; const o = {}; BIOME_NAMES.forEach((n, i) => o[n] = +(c[i] / P.biome.length * 100).toFixed(1)); return o; }
@@ -139,7 +151,7 @@ export function generateFoothills(m) {
     let top; const v = nz(x, z, 2);
     switch (b) {
       case BIOME.road: top = P.roadD[i] < 3.3 ? B.asphalt : B.gravel; break;
-      case BIOME.river: top = v < .7 ? B.riverMud : B.pebbles; break;
+      case BIOME.river: top = h >= WL ? (v < .5 ? B.pebbles : v < .8 ? B.gravel : B.wetSand) : P.rifl && P.rifl[x] > .5 ? (v < .6 ? B.pebbles : B.gravel) : v < .7 ? B.riverMud : B.pebbles; break; /* dry gravel bars, stony riffles */
       case BIOME.water: top = P.wkind[i] === 1 ? (v < .55 ? B.pebbles : v < .85 ? B.riverMud : B.sand) : P.wkind[i] === 3 ? B.mud : v < .7 ? B.mud : B.riverMud; break; /* creek beds are stony, ponds and pools silted */
       case BIOME.bank: top = rivD[i] < 11.5 ? (v < .5 ? B.wetSand : B.pebbles) : v < .4 ? B.sand : v < .7 ? B.mud : B.patchy; break;
       case BIOME.wetland: top = v < .55 ? B.mud : v < .8 ? B.moss : B.patchy; break;
@@ -194,9 +206,23 @@ export function generateFoothills(m) {
     else if (b === BIOME.pine) { if (v < .03) trees.push([x, h, z, w < .9 ? 'pine' : 'dead']); else if (v < .07) pl(w < .4 ? B.fern : w < .7 ? B.dryGrass : B.deadBush); }
     else if (b === BIOME.meadow) { if (v < .5) pl(B.tallGrass); else if (v < .66) pl(B.tallGrass2); else if (v < .71) pl(B.wildflowers); else if (v < .75) pl(B.weeds); else if (v < .76) pl(B.dryShrub); else if (v < .762) trees.push([x, h, z, w < .5 ? 'oak' : 'hickory']); }
     else if (b === BIOME.scrub) { if (v < .1) pl(B.dryShrub); else if (v < .18) pl(B.thorns); else if (v < .26) pl(B.sapling); else if (v < .4) pl(B.dryGrass); else if (v < .45) pl(B.deadBush); else if (v < .46) trees.push([x, h, z, w < .5 ? 'birch' : 'dead']); }
-    else if (b === BIOME.wetland) { if (v < .3) pl(B.reeds); else if (v < .4) pl(B.tallGrass); else if (v < .43) pl(B.fern); else if (v < .45) trees.push([x, h, z, w < .5 ? 'willow' : 'dead']); }
+    else if (b === BIOME.wetland) { if (v < .16) pl(B.sedge); else if (v < .27) pl(B.reeds); else if (v < .35) pl(B.rushes); else if (v < .41) pl(w < .6 ? B.cattailsDead : B.cattails); else if (v < .49) pl(B.tallGrass);
+      else if (v < .52) pl(B.buttonbush); else if (v < .535) pl(B.fern); else if (v < .55) trees.push([x, h, z, w < .5 ? 'willow' : 'dead']); } /* marsh: tussocks, rush and cattail beds, buttonbush */
     else if (b === BIOME.bank) { if (rivD[i] > 11 && v < .35) pl(B.reeds); else if (rivD[i] > 13 && v < .5) pl(w < .5 ? B.shrub : w < .8 ? B.undergrowth : B.berryBush); else if (rivD[i] > 12 && v < .42 && w < .1) trees.push([x, h, z, 'willow']); }
     else if (b === BIOME.hills) { if (v < .14) pl(w < .5 ? B.dryGrass : B.weeds); else if (v < .16) trees.push([x, h, z, 'pine']); else if (v < .17) pl(B.thorns); } }
+  // 4b water plants (B4.1). Each sits in the cell above the water (world.js draws it from the surface), so it is removed on its own.
+  // Ponds: cattail and rush margins, lily pads in the open middle, scum in the warm shallows. Swamp pools: duckweed mats, dead cattails,
+  // a few drowned trees standing in the water. River: rush beds only where the water is slow, lilies in quiet backwaters. Creeks: a few rushes.
+  { const WK = P.wkind, F = P.flow, near = new Uint8Array(W * D), dry = (x, z, r) => { for (let d = 1; d <= r; d++) for (const [a, c] of [[d, 0], [-d, 0], [0, d], [0, -d], [d, d], [-d, -d], [d, -d], [-d, d]]) if (wlev[(z + c) * W + x + a] < 0) return d; return r + 1; };
+    for (let z = 3; z < D - 3; z++) for (let x = 3; x < W - 3; x++) { const i = z * W + x; if (WK[i] === 2 || WK[i] === 3) for (let c = -2; c <= 2; c++) for (let a = -2; a <= 2; a++) near[i + c * W + a] = WK[i]; }
+    for (let z = 3; z < D - 3; z++) for (let x = 3; x < W - 3; x++) { const i = z * W + x, L = wlev[i], v = nz(x, z, 31), w = nz(x, z, 32);
+      if (L >= 0) { if (Wd.get(x, L + 1, z)) continue; const dep = L - surf(x, z), k = WK[i], sh = dry(x, z, 3), sp = F[i * 3 + 2], put = id => set(x, L + 1, z, id);
+        if (k === 2) { if (dep <= 1 && sh <= 1 && v < .6) put(w < .55 ? B.cattails : w < .8 ? B.rushes : B.cattailsDead); else if (sh >= 2 && fbm(x / 7, z / 7, P.seed + 131, 2) > .5 && v < .75) put(B.lilyPads); else if (sh <= 2 && fbm(x / 5, z / 5, P.seed + 133, 2) > .55 && v < .7) put(B.pondScum); }
+        else if (k === 3) { if (fbm(x / 6, z / 6, P.seed + 135, 2) > .4 && v < .85) put(B.duckweed); else if (sh <= 1 && v < .4) put(w < .5 ? B.cattailsDead : w < .8 ? B.cattails : B.rushes); else if (v > .985 && dep <= 1) trees.push([x, surf(x, z), z, 'dead']); }
+        else if (rivD[i] >= 10) { if (dep <= 1 && sh <= 1 && v < .14) put(w < .7 ? B.rushes : B.sedge); }
+        else { if (dep <= 1 && sp < .5 && sh <= 2 && v < .32) put(w < .45 ? B.rushes : w < .8 ? B.cattails : B.cattailsDead); else if (sp < .36 && dep <= 2 && fbm(x / 6, z / 6, P.seed + 137, 2) > .6 && v < .55) put(B.lilyPads); } }
+      else if (near[i] && biome[i] !== BIOME.road && biome[i] !== BIOME.farm) { const h = surf(x, z), e = Wd.get(x, h + 1, z); if (e && !Wd.isPlant(e)) continue; /* a ring of marsh plants round still water */
+        if (v < .3) set(x, h + 1, z, near[i] === 3 ? (w < .4 ? B.cattailsDead : w < .7 ? B.sedge : B.rushes) : (w < .5 ? B.cattails : w < .75 ? B.rushes : B.sedge)); else if (v < .36) set(x, h + 1, z, B.buttonbush); else if (v < .5 && !e) set(x, h + 1, z, B.tallGrass); } } }
   // trees: keep crowns apart (bigger species need more room), pick an age, and a share of damage from the collapse years:
   // standing dead, snapped, leaning, fallen, and one burned stand where a fire went through
   const taken = new Uint8Array(W * D), room = { oak: 5, maple: 4, hickory: 4, birch: 2, willow: 5, pine: 3, dead: 3 };
@@ -238,6 +264,27 @@ export function generateFoothills(m) {
       for (let q = 0; q < 4; q++) { const t = q === 0 ? 'fallenlog' : pick(['branch', 'driftwood', 'branch']); fl(t, xc - 5.2 - RD() * 1.6, WL + .62 + RD() * .2, z + (RD() - .5) * 2.4, t === 'fallenlog' ? 1 + Math.floor(RD() * 3) : Math.floor(RD() * 2), Math.PI / 2 + (RD() - .5) * .7); } }
     for (let k = 0; k < 400; k++) { const z = bz + 8 + Math.floor(RD() * 30), x = Math.round(P.roadX(z)) + 14 + Math.floor(RD() * 24); if (x >= W - 8 || z >= D - 8 || z < 8) continue; const i = z * W + x; if (wlev[i] !== WL || WL - surf(x, z) < 1 || WL - surf(x, z) > 2) continue;
       Wd.cars.push({ x: x + .5, z: z + .5, ry: RD() * 6.28, kind: RD() < .5 ? 'sedan' : 'pickup', flip: true, y: surf(x, z) + .8, cond: 4 }); break; } }
+  // 5c water features (B4.1): boulders in the creeks and on the river riffles, stepping stones and a fallen log across each creek, cut
+  // banks with washed-out roots on the outside of river bends, half-sunk logs in the swamp, an old rotted dock and junk at the farm pond
+  { const R = rng(m.seed >>> 0, 'wfeat'), WK = P.wkind, dk = (type, x, y, z, v, ry) => Wd.decor.push({ type, v, x, y, z, ry, sd: (Math.floor(x) * 13 + Math.floor(z) * 7) | 0, cond: 2 });
+    for (const C of P.creeks) { const n = C.pts.length;
+      for (let k = 6; k < n - 4; k += 2) { const [x, z] = C.pts[k], cx = Math.round(x + (R() - .5) * 2), cz = Math.round(z + (R() - .5) * 2), i = cz * W + cx; if (wlev[i] < 0 || rivD[i] < 10 || Wd.get(cx, wlev[i] + 1, cz) || R() > .2) continue;
+        dk('boulder', cx + .5, surf(cx, cz) + 1, cz + .5, R() < .5 ? 3 : Math.floor(R() * 3), R() * 6.28); }
+      const stones = (k) => { const [x, z, dx, dz] = C.pts[k]; for (let t = -4; t <= 4; t += 2) { const cx = Math.round(x - dz * t), cz = Math.round(z + dx * t), i = cz * W + cx; if (wlev[i] < 0) continue; set(cx, wlev[i], cz, R() < .5 ? B.rock : B.mossRock); } };
+      const lg = (k) => { const [x, z, dx, dz] = C.pts[k]; dk('fallenlog', x, C.lev[k] + 1.3, z, R() < .5 ? 0 : 4, Math.atan2(dz, -dx) + Math.PI / 2); };
+      if (n > 40) { stones(Math.floor(n * .35)); lg(Math.floor(n * .62)); } }
+    for (let k = 0, c = 0; k < 9000 && c < 40; k++) { const x = 3 + Math.floor(R() * (W - 6)), z = 3 + Math.floor(R() * (D - 6)), i = z * W + x; if (rivD[i] >= 9 || wlev[i] !== WL || WL - surf(x, z) !== 1 || P.rifl[x] < .4 || roadD[i] < 8) continue;
+      dk('boulder', x + .5, surf(x, z) + 1, z + .5, Math.floor(R() * 4), R() * 6.28); c++; } /* riffle stones */
+    for (let k = 0, c = 0; k < 9000 && c < 40; k++) { const x = 3 + Math.floor(R() * (W - 6)), z = 3 + Math.floor(R() * (D - 6)), i = z * W + x, zc = P.riverZ(x); if (rivD[i] < 9.5 || rivD[i] > 13 || (z - zc) * P.bend[x] > 0 || Math.abs(P.bend[x]) < .003 || roadD[i] < 10) continue;
+      const h = surf(x, z); if (Wd.get(x, h + 1, z) && !Wd.isPlant(Wd.get(x, h + 1, z))) continue; Wd.set(x, h + 1, z, 0); dk('roots', x + .5, h + 1, z + .5, 1, z < zc ? 0 : Math.PI); c++; } /* cut banks */
+    for (let k = 0, c = 0; k < 9000 && c < 14; k++) { const x = 3 + Math.floor(R() * (W - 6)), z = 3 + Math.floor(R() * (D - 6)), i = z * W + x; if (WK[i] !== 3 || Wd.get(x, wlev[i] + 1, z)) continue;
+      dk('fallenlog', x + .5, wlev[i] + .55, z + .5, R() < .5 ? 4 : 3, R() * 6.28); c++; } /* half-sunk logs in the swamp */
+    const pd = P.pond; if (pd) { const L = pd.L; let sx = -1; for (let x = pd.x + pd.rx + 2; x > pd.x; x--) if (wlev[pd.z * W + x] >= 0) { sx = x; break; }
+      if (sx > 0) { for (let q = 0; q < 6; q++) for (const dz of [0, 1]) { const x = sx - q, z = pd.z + dz; if (wlev[z * W + x] < 0) continue; const rot = q >= 4 && R() < .45; /* the far end has rotted through */
+          if (!rot) set(x, L, z, q === 5 && dz ? B.planks : B.boards); if (q % 2 === 0 && !(q === 4 && dz)) set(x, L + 1, z, B.deadBranch); }
+        for (let y = L; y <= L + 1; y++) { const x = sx + 1; if (!Wd.get(x, y, pd.z)) set(x, y, pd.z, y === L ? B.boards : 0); } }
+      for (let k = 0, c = 0; k < 400 && c < 5; k++) { const x = pd.x + Math.round((R() - .5) * pd.rx * 2), z = pd.z + Math.round((R() - .5) * pd.rz * 2), i = z * W + x; if (wlev[i] < 0 || L - surf(x, z) > 1 || Wd.get(x, L + 1, z)) continue;
+        const t = ['tyre', 'barrel', 'tyre', 'bag', 'jugs'][c]; dk(t, x + .5, surf(x, z) + 1, z + .5, 0, R() * 6.28); c++; } } }
   // 5b half-height ground: where the true height sits in the lower half of a block, the surface block becomes a half block, so slopes
   // climb in 0.5 m steps you walk up without jumping. Only open ground: not under trees, objects, roads, fields or the river.
   { const busy = new Set(Wd.decor.map(o => Math.floor(o.x) + ',' + Math.floor(o.z)));

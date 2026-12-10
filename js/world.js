@@ -167,6 +167,11 @@ for (const [n, lab] of [['mapleGreen', 'Maple leaves, summer green'], ['mapleGre
 def('water', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 1, label: 'River water', nat: 'water' });
 def('waterStill', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 2, label: 'Pond water (still)', nat: 'water' });
 def('waterSwamp', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 3, label: 'Swamp water', nat: 'water' });
+// B4.1 water plants. pg 'flat' = one sheet lying on the water (lily pads, duckweed, scum); plants above water stand in it (addPlant drops them to the surface)
+for (const [n, pl, ph, lab, o] of [['lilyPads', 'pLily*', [0, 0], 'Lily pads (floating)', { pg: 'flat', pw: .5 }], ['duckweed', 'pDuckweed*', [0, 0], 'Duckweed mat (floating)', { pg: 'flat', pw: .5 }],
+  ['pondScum', 'pScum*', [0, 0], 'Algae scum (floating)', { pg: 'flat', pw: .5 }], ['cattails', 'pCattail*', [1.6, 2.2], 'Cattails'], ['cattailsDead', 'pCattailDead*', [1.3, 1.9], 'Cattails, dead and gone to fluff'],
+  ['rushes', 'pRush*', [.8, 1.2], 'Soft rush'], ['sedge', 'pSedge*', [.55, .85], 'Sedge tussock', { pw: .55 }], ['buttonbush', 'pButtonbush*', [1.2, 1.7], 'Buttonbush (swamp shrub)', { pg: 'bush', pw: .7 }]])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'plant', ...(o || {}) });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 export const isLiquid = id => id > 0 && DEF[id] !== undefined && DEF[id].liquid > 0;
 // flowing water: (x, z) -> [dx, dz, speed m/s] or null for still water. The world generator sets it; edits never change it.
@@ -825,9 +830,14 @@ function addPlant(T, x, y, z) {
   let layer = L['plant' + k]; if (df.pl) layer = df.pl.endsWith('*') ? L[df.pl.slice(0, -1) + (1 + Math.floor(hash(x, z, 9) * (PLV[df.pl] || 1)))] : L[df.pl];
   const h = df.ph ? df.ph[0] + hash(x, z, 6) * (df.ph[1] - df.ph[0]) : .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
   const tint = (df.pl ? 1.02 : .85) + hash(x, z, 1) * .3, hue = (hash(x, z, 11) - .5) * .12, tr = tint * (1 + hue), tg = tint, tb = tint * (1 - hue);
+  const wet = isLiquid(ground), wy = wet ? WATER_TOP - 1 : 0; /* standing in water: rooted on the bed below, drawn from the surface up */
+  if (df.pg === 'flat') { const b = T.p.length / 3, s = .5 + hash(x, z, 12) * .1, a = hash(x, z, 10) * Math.PI * 2, c = Math.cos(a) * s * Math.SQRT2, sn = Math.sin(a) * s * Math.SQRT2, yy = y + wy + .006 + hash(x, z, 3) * .006;
+    const X = x + .5 + j * .3, Z = z + .5 + m * .3; for (const [u, v] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) T.p.push(X + (u * c - v * sn), yy, Z + (u * sn + v * c));
+    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(-.3); T.sw.push(0); T.w.push(0); }
+    T.i.push(b, b + 2, b + 1, b, b + 3, b + 2); return; }
   const n = df.pg === 'bush' ? 3 : 2, w = (df.pw || .45) * (.85 + hash(x, z, 12) * .3) * Math.SQRT2, rot = df.pl ? hash(x, z, 10) * Math.PI : Math.PI / 4, flip = hash(x, z, 13) < .5;
   for (let p = 0; p < n; p++) { const a = rot + p * Math.PI / n, ax = Math.cos(a) * w, az = Math.sin(a) * w, b = T.p.length / 3;
-    const yb = y - (halfAt(x, y - 1, z) ? .5 : 0); T.p.push(cx - ax, yb, cz - az, cx + ax, yb, cz + az, cx + ax, yb + h, cz + az, cx - ax, yb + h, cz - az);
+    const yb = y + wy - (halfAt(x, y - 1, z) ? .5 : 0); T.p.push(cx - ax, yb, cz - az, cx + ax, yb, cz + az, cx + ax, yb + h, cz + az, cx - ax, yb + h, cz - az);
     if (flip) T.uv.push(1, 0, 0, 0, 0, 1, 1, 1); else T.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
     for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(df.nat === 'leaf' ? -1 : -.55); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }

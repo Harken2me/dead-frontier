@@ -15,7 +15,7 @@ export const GENERATORS = {
   riverside_dev: { v: 1, label: 'Riverside (dev template)', run: async () => { const [{ default: t }, TW] = await Promise.all([import('../data/riverside_dev.js'), import('./tplworld.js')]);
     Wd.generateFlat('grass'); const r = TW.stamp(t, 0, 0, 0, { visuals: false }); Wd.witems.push(...r.added.items); placeFromMarkers(); } },
   // Phase B2: 512 x 512 m Appalachian foothills test region (hills, river, all biomes, one road, one farm). No town life yet. v2 (B4): water.
-  foothills_test: { v: 2, label: 'Foothills test region (512 m)', life: false, run: async m => { const T = await import('./terrain.js'); T.generateFoothills(m); } },
+  foothills_test: { v: 3, label: 'Foothills test region (512 m)', life: false, run: async m => { const T = await import('./terrain.js'); T.generateFoothills(m); } },
 };
 export const genVersion = gen => GENERATORS[gen]?.v ?? 0;
 
