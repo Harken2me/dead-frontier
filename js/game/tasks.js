@@ -14,7 +14,7 @@ import { burst } from './combat.js';
 
 // ---------- timed actions with real tools (Lucas: prying, skinning, sawing take time, show the tool working, and need the right tool) ----------
 let task = null;
-const TOOLN = { knife: 'knife', saw: 'saw', crowbar: 'crowbar', hammer: 'hammer', wrench: 'wrench', lighter: 'lighter', sewkit: 'sewing kit', hatchet: 'hatchet', machete: 'machete', fireaxe: 'fire axe', cloth: 'rag', paint: 'paint' };
+const TOOLN = { knife: 'knife', saw: 'saw', shovel: 'shovel', crowbar: 'crowbar', hammer: 'hammer', wrench: 'wrench', lighter: 'lighter', sewkit: 'sewing kit', hatchet: 'hatchet', machete: 'machete', fireaxe: 'fire axe', cloth: 'rag', paint: 'paint' };
 const haveAny = list => list.find(k => countOf(k)), orList = list => list.map(k => TOOLN[k] || itemLabel(k).toLowerCase()).join(' or ');
 const noiseAt = (r, t = 5) => { if (hooks.noise) hooks.noise(P.pos, r); for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < r) { z.state = 'chase'; z.alert = t; } };
 function startTask(o) { if (task || P.dead) return false; if (P.carry) { toast('Put down what you are carrying first'); return false; }

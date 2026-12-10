@@ -14,7 +14,7 @@ import { countOf, cur, give, take } from './inventory.js';
 import { P, PH, PW } from './player.js';
 import { lookBody, searchBody, zLabel, zombies } from './zombies.js';
 import { stats } from './survival.js';
-import { colorAt, toast, topCols } from '../ui/hud.js';
+import { colorAt, toast, topCols, mapTouch } from '../ui/hud.js';
 import { sfx } from '../core/audio.js';
 import { CONT, container, lookLetter, nearTrunk, openCrate, openTrunk, readLetter, trunkLocked } from './containers.js';
 import { lookWItem, pickWItem, wLabel, wiVisible } from './worlditems.js';
@@ -29,7 +29,7 @@ const sel3 = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometr
 scene.add(sel3);
 state.target = null; state.breakT = 0; state.breakKey = ''; state.atkCD = 0;
 function aim() { camera.getWorldDirection(dirV); eyeV.copy(camera.position); }
-function setBlock(x, y, z, id, st = 0) { if (hooks.preCell) hooks.preCell(x, y, z); set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); Wd.setState(x, y, z, st); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); topCols && topCols.set(colorAt(x, z), (z * W + x) * 3);
+function setBlock(x, y, z, id, st = 0) { if (hooks.preCell) hooks.preCell(x, y, z); set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); Wd.setState(x, y, z, st); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); mapTouch(x, z);
   if (y === GY && id !== B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; Wd.dec[z * W + x] = -1; } }
 function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   if (id === B.furn) { const f = furnAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); if (f) breakFurn(f, false); else setBlock(x, y, z, 0); return; }

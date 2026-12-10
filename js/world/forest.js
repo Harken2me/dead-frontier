@@ -19,7 +19,7 @@ const inst = new Map(), M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y 
 const near = () => state.quality ? 40 : 28;
 export const forestNear = near;
 
-function trees() { if (src !== Wd.decor || !list || list._n !== Wd.decor.length) { src = Wd.decor; list = Wd.decor.filter(o => o.forest); list._n = Wd.decor.length; } return list; }
+function trees() { if (src !== Wd.decor || !list || list._n !== Wd.decor.length || list._r !== Wd.decorRev) { src = Wd.decor; list = Wd.decor.filter(o => o.forest); list._n = Wd.decor.length; list._r = Wd.decorRev; } return list; }
 function pool(key, G, cap) { let I = inst.get(key); if (I && I.cap >= cap) return I; if (I) { scene.remove(I.w, I.l); I.w.dispose(); I.l.dispose(); }
   const c = Math.max(16, Math.ceil(cap * 1.5)), w = new THREE.InstancedMesh(G.wood, matTO, c), l = new THREE.InstancedMesh(G.leaf, matTC, c), f = +key.split(':').pop();
   for (const m of [w, l]) { m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); } w.castShadow = l.castShadow = f <= 2;
