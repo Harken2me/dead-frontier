@@ -118,8 +118,8 @@ function update(dt) {
   P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1));
   const lad = onLadder(); if (lad) { // ladders: forward or jump climbs, back or crouch goes down, letting go holds on
     const up = mz < -.3 || keys.Space, down = mz > .3 || state.crouch; P.vel.y = up ? 3.2 : down ? -3.2 : 0; if (up || down) { stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = .38; } } P.ground = false; }
-  else if (swim) { if (P.climbT > 0) { P.climbT -= dt; P.vel.y = 4.8; } else { const want = keys.Space ? 3.2 : state.crouch || state.diveHold ? -2.6 : clamp((wS.surf - (P.pos.y + 1.38)) * 3, -1.2, 1.6); P.vel.y = lerp(P.vel.y, want, clamp(dt * 5, 0, 1)); } P.ground = false; } /* float with the eyes just above the surface */
-  else { P.vel.y -= (wS && wS.waist ? 18 : 26) * dt; if (keys.Space && P.ground) { P.vel.y = wS && wS.waist ? 6.5 : 8.4; P.ground = false; } }
+  else if (swim) { if (P.climbT > 0) { P.climbT -= dt; P.vel.y = 4.8; } else { const want = keys.Space ? clamp((wS.surf - (P.pos.y + 1.3)) * 4, -.6, 2.8) : state.crouch || state.diveHold ? -2.6 : -.85; /* treading water takes effort: hold jump to rise and stay up, let go and you slowly sink */ P.vel.y = lerp(P.vel.y, want, clamp(dt * 5, 0, 1)); } P.ground = false; }
+  else { P.vel.y -= (wS && wS.waist ? 18 : 26) * dt; if (keys.Space && P.ground) { P.vel.y = wS && wS.waist ? 7.8 : 8.4; P.ground = false; } }
   [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt);
   if (swim && (bx || bz) && ml > .3 && !(P.climbT > 0)) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), sy = Math.floor(wS.surf); /* swim into a bank: haul yourself out */
     if (solid(ax, sy, az) && !solid(ax, sy + 1, az) && !solid(ax, sy + 2, az) || !solid(ax, sy + 1, az) && solid(ax, sy - 1, az) && !solid(ax, sy + 2, az)) P.climbT = .34; }
