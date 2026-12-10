@@ -56,7 +56,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   const infM = Wd.markers.filter(m => m.kind === 'infected'); // templates place their infected with markers (A7); Classic Riverside keeps its list
   if (!STUDIO && infM.length) for (const m of infM) for (let i = 0; i < (m.n || 1); i++) makeZombie(m.x + i * .6, m.z, m.zt || undefined, m.y != null ? { y: m.y } : {});
   else if (!STUDIO) for (const [x, z, t] of [[47, 96], [50, 70, 'walker'], [45, 52], [33, 76], [62, 84], [49, 30], [44, 108], [64, 29, 'armored']]) if (!hits(x + .2, GY + 1, z + .2, x + .8, GY + 2.8, z + .8)) makeZombie(x + .5, z + .5, t);
-  slots[0] = { k: 'hatchet', n: 1 }; slots[1] = { k: 'pistol', n: 1 }; slots[2] = { k: B.planks, n: 12 }; slots[3] = { k: B.brick, n: 8 }; slots[4] = { k: B.grass, n: 4 };
+  slots[0] = { k: 'hatchet', n: 1 }; slots[1] = { k: 'pistol', n: 1 }; slots[2] = { k: B.planks, n: 12 }; slots[3] = { k: B.brick, n: 8 }; slots[4] = { k: B.grass, n: 4 }; if (Wd.LAZY || state.manifest?.gen === 'foothills_test') slots[9] = { k: 'shovel', n: 1 };
   spawnPlayer(); drawHotbar(); drawQuest(); addXP(0); applyTime(); update(0); renderer.setAnimationLoop(frame);
   $('load').textContent = ''; if (isTouch) { $('keys').style.display = 'none'; $('touchHelp').style.display = ''; } const pb = $('play'); pb.disabled = false; $('loadB').disabled = false;
   // hold the start until the ground and the trees around the player are built (they stream in over a few seconds, more on

@@ -246,19 +246,51 @@ hooks.treeUse = (eye, dir) => { if (_tu(eye, dir)) return true; const o = lookLo
   startTask({ label: tree ? 'Cutting up the fallen tree…' : 'Cutting up the log…', dur, anim: tool === 'saw' ? 'saw' : 'work', tool, skill: 'str', walk: false, at, col: 0x8a6a44,
     done: () => { if (!Wd.decor.includes(o)) return; give(Wd.B.log, logs, true); give('sticks', sticks, true); cutUpLog(o); addXP(3 + logs); toast(`Cut it into ${logs} log${logs > 1 ? 's' : ''}`); } }); return true; };
 
+// ---- roots and stumps (Lucas 2026-12-10): the ground a tree's roots grow through can't be dug while they're there. Fell the tree,
+// cut the stump down flush (saw or axe), then dig the roots out with a shovel: the stump and roots are gone and the ground is free.
+// Old stumps already in the world (treestump props) only need the shovel.
+const STUMP_TOOLS = ['saw', 'fireaxe', 'hatchet'];
+function rootR(o) { if (o.type === 'treestump') return 1.3; if (!treeModelReady(o)) return 2.2; const T = base(o).T; if (T._rootR) return T._rootR; let r = 1;
+  for (const i of occ(T)) { if (!isW(T.g[i])) continue; const [x, y, z] = xyz(T, i), wz = (z + T.off[2] + .5) * T.vs; if (wz > .4) continue; const d = Math.hypot((x + T.off[0] + .5) * T.vs, (y + T.off[1] + .5) * T.vs); if (d > r) r = d; }
+  return (T._rootR = Math.min(3, r + .2)); }
+const rooted = o => o && (o.type === 'treestump' || (isTree(o) && o.v !== 6)); /* a storm-fallen tree's root plate is up out of the ground */
+hooks.rootBlock = (x, y, z) => { for (const o of Wd.decor) { if (!rooted(o)) continue; const gy = Math.floor(o.y) - 1; if (y > gy || y < gy - 1) continue; const dx = x + .5 - o.x, dz = z + .5 - o.z; if (dx * dx + dz * dz > 25) continue;
+    if (Math.hypot(dx, dz) > rootR(o)) continue;
+    if (o.type === 'treestump') return 'Roots hold this ground: dig the old stump out with a shovel first';
+    if (!o.fell) return 'Tree roots hold this ground: fell the tree first'; if (!o.stump) return 'Roots hold this ground: cut the stump down, then dig the roots out with a shovel'; return 'Roots hold this ground: dig them out with a shovel'; }
+  return ''; };
+function flushStump(o) { const T = live(o); for (const i of occ(T)) { if (!isW(T.g[i])) continue; const [x, y, z] = xyz(T, i), wz = (z + T.off[2] + .5) * T.vs; if (wz < .15 || wz > 2.6) continue;
+    if (Math.hypot((x + T.off[0] + .5) * T.vs, (y + T.off[1] + .5) * T.vs) > 1.4) continue; T.g[i] = 0; } refresh(o); }
+function lookStump(eye, dir) { let best = null, bd = 1e9; const v = new THREE.Vector3();
+  for (const o of Wd.decor) { if (!(o.type === 'treestump' || (isTree(o) && o.fell))) continue; if (Math.abs(o.x - eye.x) > 4 || Math.abs(o.z - eye.z) > 4) continue;
+    v.set(o.x - eye.x, o.y + .35 - eye.y, o.z - eye.z); const d = v.length(); if (d > 3.4) continue; if (v.normalize().dot(dir) > .86 && d < bd) { bd = d; best = o; } }
+  return best; }
+function setStump(o, local) { o.stump = 1; flushStump(o); if (local && hooks.treeNet) hooks.treeNet({ k: 'stump', id: treeId(o) }); }
+const _tp2 = hooks.treePrompt, _tu2 = hooks.treeUse;
+hooks.treePrompt = (eye, dir) => { const t = _tp2(eye, dir); if (t) return t; const o = lookStump(eye, dir); if (!o) return '';
+  if (o.type !== 'treestump' && !o.stump) return haveAny(STUMP_TOOLS) ? 'Cut the stump down' : 'Cut the stump down (saw or axe)';
+  return haveAny(['shovel']) ? 'Dig out the stump and roots' : 'Dig out the roots (shovel)'; };
+hooks.treeUse = (eye, dir) => { if (_tu2(eye, dir)) return true; const o = lookStump(eye, dir); if (!o) return false; const at = new THREE.Vector3(o.x, o.y + .2, o.z);
+  if (o.type !== 'treestump' && !o.stump) { const tool = haveAny(STUMP_TOOLS); if (!tool) { toast('You need a saw or an axe to cut the stump down'); return true; }
+    startTask({ label: 'Cutting the stump down…', dur: tool === 'saw' ? 7 : 9, anim: tool === 'saw' ? 'saw' : 'work', tool, skill: 'str', walk: false, at, col: 0x8a6a44,
+      done: () => { if (o.stump || !Wd.decor.includes(o)) return; setStump(o, true); give(Wd.B.log, 1, true); addXP(3); toast('Cut the stump down. Dig the roots out with a shovel'); } }); return true; }
+  if (!haveAny(['shovel'])) { toast('You need a shovel to dig out the roots'); return true; }
+  startTask({ label: 'Digging out the roots…', dur: o.type === 'treestump' ? 10 : 14, anim: 'work', tool: 'shovel', skill: 'str', walk: false, at, col: 0x6a5438,
+    done: () => { if (!Wd.decor.includes(o)) return; give('sticks', 3, true); cutUpLog(o); addXP(5); toast('Dug out the stump and roots'); } }); return true; };
+
 // ---- persistence and multiplayer ----
 // save: { id: [cut cells (base 36, comma separated), stage] }; load replays the cuts, so the fall comes out the same
 // B5 big maps: a cut tree whose column isn't built yet waits in pendTr until its column loads (hooks.treeAdded), and is saved as it was
 const pendTr = new Map();
-hooks.treeAdded = list => { if (!pendTr.size) return; for (const o of list) { if (!isTree(o)) continue; const id = treeId(o), p = pendTr.get(id); if (!p) continue; pendTr.delete(id); const [c, st, wz] = p; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
-hooks.treeSave = () => { const out = {}; for (const [id, p] of pendTr) out[id] = p; if (Wd.decorGone.size) out._gone = [...Wd.decorGone]; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
-hooks.treeLoad = tr => { pendTr.clear(); for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } Wd.decorGone.clear(); if (!tr) return; if (tr._gone) { for (const k of tr._gone) Wd.decorGone.add(k); dropGone(); }
-  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { if (id === '_gone') continue; const o = byId.get(id); if (!o) { pendTr.set(id, [c, st, wz]); continue; } replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
-function replay(o, cells, st, wz) { const T = live(o); o.cut = []; o._cc = o._cc || collideCells(o);
+hooks.treeAdded = list => { if (!pendTr.size) return; for (const o of list) { if (!isTree(o)) continue; const id = treeId(o), p = pendTr.get(id); if (!p) continue; pendTr.delete(id); const [c, st, wz, sp] = p; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1, sp); } };
+hooks.treeSave = () => { const out = {}; for (const [id, p] of pendTr) out[id] = p; if (Wd.decorGone.size) out._gone = [...Wd.decorGone]; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1, o.stump ? 1 : 0]; return Object.keys(out).length ? out : undefined; };
+hooks.treeLoad = tr => { pendTr.clear(); for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; delete o.stump; } Wd.decorGone.clear(); if (!tr) return; if (tr._gone) { for (const k of tr._gone) Wd.decorGone.add(k); dropGone(); }
+  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz, sp]] of Object.entries(tr)) { if (id === '_gone') continue; const o = byId.get(id); if (!o) { pendTr.set(id, [c, st, wz, sp]); continue; } replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1, sp); } };
+function replay(o, cells, st, wz, sp) { const T = live(o); o.cut = []; o._cc = o._cc || collideCells(o);
   // replay in order: the fall happens at the same cut as it did live
   for (const i of cells) { if (o.fell) break; if (isW(T.g[i])) { T.g[i] = 0; o.cut.push(i); } }
   if (!o.fell && wz >= 0) fell(o, wz, 'load'); else if (!o.fell) { const r = settleSilent(o); if (!r) refresh(o); }
-  if (o.fell) { if (st >= 2) { o.fell.stage = st; topMesh(o); setAngle(o, o._F.ang); } } }
+  if (o.fell) { if (st >= 2) { o.fell.stage = st; topMesh(o); setAngle(o, o._F.ang); } if (sp) { o.stump = 1; flushStump(o); } } }
 function settleSilent(o) { const { weakest, wz } = weakLevel(o); if (wz >= 0 && 1 - weakest >= needCut(o)) { fell(o, wz, 'load'); return true; } return false; }
 function collideCells(o) { const out = []; const T = base(o).T; const c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0), seen = new Set();
   for (let z = 0; z < T.nz; z++) { const wz = (z + T.off[2] + .5) * T.vs; if (wz < 0 || wz > 4) continue; for (let y = 0; y < T.ny; y++) for (let x = 0; x < T.nx; x++) { if (!isW(T.g[ix(T, x, y, z)])) continue; const wx = (x + T.off[0] + .5) * T.vs, wy = (y + T.off[1] + .5) * T.vs;
@@ -267,6 +299,7 @@ function collideCells(o) { const out = []; const T = base(o).T; const c = Math.c
 // another player's stroke or stage change
 hooks.treeEvent = ev => { if (ev.k === 'gone') { Wd.decorGone.add(ev.key); dropGone(); return; } const o = trees().find(q => treeId(q) === ev.id); if (!o) return; o._cc = o._cc || collideCells(o);
   if (ev.k === 'cut') { applyCut(o, ev.c, false); burst(toGame(o, ...((() => { const T = live(o), [x, y, z] = xyz(T, ev.c[0]); return [(x + T.off[0]) * T.vs, (y + T.off[1]) * T.vs, (z + T.off[2]) * T.vs]; })())), 0x9a7a52, 5, 2); sfx.chop(); }
+  else if (ev.k === 'stump' && o.fell && !o.stump) setStump(o, false);
   else if (ev.k === 'stage' && o.fell && o._F && o._F.done && ev.st > o.fell.stage) setStage(o, ev.st, false); };
 hooks.treeTick = tick;
 // the first stroke on a tree: note its colliders then
