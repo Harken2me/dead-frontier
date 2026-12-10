@@ -24,6 +24,7 @@ export const MSPECIES = {
   hickory: { name: 'Hickory', bark: 'hickoryBark', leaf: 'hickoryLeafVox', top: 'oakTop', carve: 2 },
   pine: { name: 'Pine', bark: 'pineBark', leaf: 'pineNeedleVox', top: 'pineTop', carve: 0 },
   willow: { name: 'Willow', bark: 'willowBark', leaf: 'willowLeafVox', top: 'oakTop', carve: 0 },
+  apple: { name: 'Apple (orchard)', bark: 'hickoryBark', leaf: 'oakLeafVox', top: 'oakTop', carve: 2 },
 };
 // studio looks for mt_<species>: [size, damage, label, bare, leaf texture override]
 export const MT_LOOKS = [['mature', 'none', 'Mature'], ['young', 'none', 'Young'], ['old', 'none', 'Old'], ['mature', 'none', 'Bare (structure only)', 1], ['mature', 'dead', 'Dead, standing'], ['mature', 'snapped', 'Snapped'], ['mature', 'fallen', 'Fallen'], ['mature', 'burned', 'Burned'], ['old', 'dead', 'Old, dead'], ['young', 'dead', 'Young, dead'], ['mature', 'none', 'Autumn (maple)', 0, 'mapleAutumnVox']];
@@ -107,6 +108,17 @@ const SPEC = {
         if (live) for (let u = .3; u <= 1.001; u += .62 / Math.max(1, L)) { const q = B.at(P, u), w = .34 + .28 * (1 - t); B.lobe(add(q.p, [(R() - .5) * .3, (R() - .5) * .3, .06 - u * .12]), [w * (1.1 + R() * .4), w * (1.1 + R() * .4), w * (.6 + R() * .3)], 3); } }
       az += .6 + R() * .5; }
     tipLobes(B, R, T, .45, { n: 2, flat: 1.4, up: .1 }); },
+  // orchard apple (Phase B8): short trunk pruned open in the middle, 4-5 low scaffold limbs reaching out and up, then left
+  // unpruned for a couple of years: water sprouts shooting straight up off the scaffolds, a broad low crown
+  apple(B, R, sz) { const H = { young: 3.2, mature: 5, old: 6 }[sz] * (.9 + R() * .2), r0 = { young: .07, mature: .16, old: .24 }[sz];
+    const T = B.limb([0, 0, -.2], [(R() - .5) * .15, (R() - .5) * .15, 1], H * .26, r0, r0 * .8, { n: 3, bend: .08, tp: .7 }); B.roots(r0, 4, H * .12 + .4, { fork: .3 });
+    const nL = sz === 'young' ? 3 : 5; let az = R() * 6.28;
+    for (let i = 0; i < nL; i++) { az += 6.283 / nL + (R() - .5) * .5; const b = B.at(T, .75 + R() * .25), L = H * (.5 + R() * .15);
+      const P = B.limb(b.p, dirAE(az, .45 + R() * .25), L, b.r * .62, .05, { bend: .22, trop: [0, 0, -.02], droop: .05, lv: 1 });
+      const nS = sz === 'young' ? 2 : 4; for (let j = 0; j < nS; j++) { const c = B.at(P, .3 + j * .65 / nS), a2 = az + (j % 2 ? -1 : 1) * (.5 + R() * .6);
+        const S = B.limb(c.p, dirAE(a2, .2 + R() * .45), L * (.35 + R() * .15), c.r * .6, .035, { bend: .28, droop: .1, lv: 2 }); tipLobes(B, R, S, sz === 'young' ? .6 : .85, { n: 2, flat: .7 });
+        if (sz !== 'young' && R() < .55) { const q = B.at(P, .4 + R() * .5), W = B.limb(q.p, [(R() - .5) * .2, (R() - .5) * .2, 1], .8 + R() * .9, .03, .02, { n: 2, lv: 3 }); tipLobes(B, R, W, .45, { n: 1, up: .4 }); } }
+      tipLobes(B, R, P, sz === 'young' ? .7 : 1, { n: 2, flat: .75 }); } },
   // short thick trunk, arching limbs, then long hanging curtains of leaves from every twig
   willow(B, R, sz) { const H = { young: 5.5, mature: 12, old: 14 }[sz] * (.9 + R() * .2), r0 = { young: .16, mature: .5, old: .72 }[sz];
     const T = B.limb([0, 0, -.25], [(R() - .5) * .3, (R() - .5) * .3, 1], H * .32, r0, r0 * .7, { n: 4, bend: .1, tp: .6 }); B.roots(r0, 6, H * .14 + .6, { fork: .5 });

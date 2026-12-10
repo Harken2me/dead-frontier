@@ -5,6 +5,7 @@
 // flood debris, water features, half-height ground. Returns block sections, block states and the column's objects (decor).
 import { WL, HMAX, BIOME, hash, fbm, smooth, rng } from './fhplan.js';
 import { roadSurface, roadBridges, roadCulverts, roadDitches, roadThings } from './fhroadcol.js';
+import { inYard, steadsIn } from './fhfarm.js';
 
 const SEC3 = 4096, SY0 = -8;
 export const STATE_OFS = 1 << 22; // state entries in a column diff sit above every block cell number
@@ -68,7 +69,7 @@ export function genColumn(M, T, K, cx, cz) {
   roadCulverts(RC, (x, z, fx, fz, sp) => { if (!flow) flow = new Float32Array(768); const q = ((z - Z0) * 16 + x - X0) * 3; flow[q] = fx; flow[q + 1] = fz; flow[q + 2] = sp; }); /* creeks under the roads */
   // ---- 3 fields: corn, wheat and a fallow strip going back to grass, weeds reclaiming the gaps; stubble where the harvest stopped ----
   for (const F of M.farms) { if (F.x1 < X0 || F.x0 > X0 + 15 || F.z1 < Z0 || F.z0 > Z0 + 15) continue; const w3 = (F.x1 - F.x0) / 3;
-    for (let z = Math.max(F.z0, Z0); z <= Math.min(F.z1, Z0 + 15); z++) for (let x = Math.max(F.x0, X0); x <= Math.min(F.x1, X0 + 15); x++) { const h = surf(x, z), edge = Math.min(x - F.x0, F.x1 - x, z - F.z0, F.z1 - z), v = nz(x, z, 3);
+    for (let z = Math.max(F.z0, Z0); z <= Math.min(F.z1, Z0 + 15); z++) for (let x = Math.max(F.x0, X0); x <= Math.min(F.x1, X0 + 15); x++) { if (F.stead && inYard(F.stead, x, z)) continue; const h = surf(x, z), edge = Math.min(x - F.x0, F.x1 - x, z - F.z0, F.z1 - z), v = nz(x, z, 3);
       const part = F.big ? (x < F.x0 + w3 ? 0 : x < F.x0 + 2 * w3 ? 1 : 2) : 0;
       if (edge < 3) { put(x, h, z, edge < 1 ? B.meadow : B.patchy); if (v < .75) put(x, h + 1, z, v < .25 ? B.weeds : v < .3 ? B.wildflowers : B.tallGrass); continue; }
       const tc = F.x0 + Math.round(w3 * 1.5), track = F.big && Math.abs(x - tc) <= 2 && x !== tc;
@@ -177,5 +178,12 @@ export function genColumn(M, T, K, cx, cz) {
     for (let z = Z0; z < Z0 + 16; z++) for (let x = X0; x < X0 + 16; x++) { const k = ix(x, z), b = T.biome[k]; if (b === BIOME.road || b === BIOME.farm || b === BIOME.river || b === BIOME.water || b === BIOME.bank || T.rivD[k] < 13) continue;
       const h = surf(x, z); if (hgt[k] - h >= -.25 || busy.has(x + ',' + z) || rowCell(x, z)) continue; const top = get(x, h, z), up = get(x, h + 1, z); if (!top || (up && !isPlant(up))) continue;
       if (!K.terr[top]) continue; setSt(x, h, z, 64); } }
+  // ---- 6 farmsteads (fhfarm.js): the drive in from the lane, then every block and object of the yard and its buildings ----
+  const SQ = steadsIn(M, B, cx, cz); if (SQ.length) { const clear = new Set(); for (const Q of SQ) for (const [x, z] of Q.drive) for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) clear.add((x + a) + ',' + (z + c));
+    for (let q = decor.length - 1; q >= 0; q--) { const o = decor[q], x = Math.floor(o.x), z = Math.floor(o.z); if (clear.has(x + ',' + z) || SQ.some(Q => inYard(Q.S, x, z))) { if (o.type.startsWith('mt_')) for (let j = 1; j <= 3; j++) if (get(x, surf(x, z) + j, z) === B.collide) put(x, surf(x, z) + j, z, 0); decor.splice(q, 1); } } } /* nothing wild grows in the drive or the yard */
+  for (const Q of SQ) { const stK = (x, y, z) => (y >> 4) * SEC3 + ((y & 15) * 16 + (z - Z0)) * 16 + (x - X0);
+    for (const [x, z, top] of Q.drive) { const h = surf(x, z); for (let y = h + 1; y <= h + 3; y++) { const e = get(x, y, z); if (e && !K.liquid[e]) { put(x, y, z, 0); stOf.delete(stK(x, y, z)); } } put(x, h, z, top); stOf.delete(stK(x, h, z)); }
+    const L = Q.cells; for (let q = 0; q < L.length; q += 5) { const x = L[q], y = L[q + 1], z = L[q + 2]; put(x, y, z, L[q + 3]); if (L[q + 4]) setSt(x, y, z, L[q + 4]); else stOf.delete(stK(x, y, z)); }
+    for (const d of Q.decor) { if (d.gnd) { d.y = surf(Math.floor(d.x), Math.floor(d.z)) + 1; delete d.gnd; } decor.push(d); } }
   const stA = new Int32Array(stOf.size * 2); let j = 0; for (const [li, v] of stOf) { stA[j++] = li - SY0 * SEC3; stA[j++] = v; }
   return { cx, cz, secs, st: stA, decor, flow }; }
