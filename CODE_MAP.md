@@ -46,6 +46,7 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 | js/data/registry.js | Stable names for blocks, furniture, decor and items; name palettes for saves |
 | js/studio/studio.js | Developer Studio: project list, flat build plots, library, flight, world controls, project save/export |
 | js/world/fhplan.js | Large foothills world plan (Phase B5): macro plan (river, roads, farms, creeks) and 256 m tiles of detail; pure code shared with the terrain worker |
+| js/world/farland.js | Far view of the foothills map (B5, B7): 4 terrain rings past the blocks with canopy, crown texture, field rows; far roads, bridges and piers; the river strip. Hidden under built chunks by a chunk mask |
 | js/world/fhroads.js | Road network of the foothills world (Phase B6): graded highway, county roads, farm lanes, bridges, junctions, and the wrecks, signs and barricades placed on them; pure code |
 | js/world/fhcol.js | One 16 x 16 m column of the foothills world from its tile: ground, water, fields, plants, trees, objects |
 | js/world/fhroadcol.js | Roads inside a column (Phase B6): asphalt with overgrowth and paint in the block state, shoulders, lanes, bridges, culverts, ditches, guardrails and road objects |

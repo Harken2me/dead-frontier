@@ -134,7 +134,8 @@ export function genColumn(M, T, K, cx, cz) {
     if (dmg === 'stump') { decor.push({ type: 'treestump', v: Math.floor(rr() * 3), x: x + .5, y: gy + 1, z: z + .5, ry: rr() * 6.28, sd: (x * 13 + z * 7) | 0, cond: 2 }); continue; }
     const dead = sp === 'dead' || dmg === 'rotten', msp = sp !== 'dead' ? sp : b === BIOME.pine || b === BIOME.hills ? 'pine' : ['oak', 'hickory', 'maple'][Math.floor(rr() * 3)];
     const look = dmg === 'burned' ? 7 : dmg === 'fallen' ? 6 : dmg === 'snapped' || dmg === 'broken' ? 5 : dead ? { young: 9, mature: 4, old: 8 }[size] : { young: 1, mature: 0, old: 2 }[size];
-    decor.push({ type: 'mt_' + msp, v: look, x: x + .5, y: gy + 1, z: z + .5, ry: rr() * 6.28, sd: rr() < .5 ? 0 : 1, cond: 2, forest: 1 });
+    const foot = look === 6 ? gy : Math.max(gy - 1, Math.min(gy, ...[[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, c]) => surf(x + a, z + c)))); /* on a slope the trunk meets the ground on its low side: no flare or roots over the drop */
+    decor.push({ type: 'mt_' + msp, v: look, x: x + .5, y: foot + 1, z: z + .5, ry: rr() * 6.28, sd: rr() < .5 ? 0 : 1, cond: 2, forest: 1 });
     if (look !== 6) for (let j = 1; j <= (look === 5 || size === 'young' ? 2 : 3); j++) { const id = get(x, gy + j, z); if (!id || isPlant(id) || K.liquid[id]) { if (!K.liquid[id]) put(x, gy + j, z, B.collide); } }
     if (!dmg && sp !== 'pine') for (let j = 0; j < 4; j++) { const a = x + Math.round((rr() - .5) * 6), c = z + Math.round((rr() - .5) * 6); if (!inC(a, c)) continue; const ab = bio(a, c); if (ab === BIOME.road || ab === BIOME.farm || ab === BIOME.river || ab === BIOME.water || rowCell(a, c)) continue;
       const g = surf(a, c); if (get(a, g + 1, c)) continue; const t = rr(); put(a, g + 1, c, t < .4 ? B.fern : t < .75 ? B.undergrowth : t < .9 ? B.shrub : B.sapling); } }

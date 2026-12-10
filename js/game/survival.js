@@ -4,7 +4,7 @@ import '../core/viewmodel.js';
 import * as THREE from 'three';
 import { state } from '../core/state.js';
 import { $, clamp, lerp, rnd, sm } from '../core/util.js';
-import { hemi, scene, skyU, sun, vmHemi, vmSun, U, waterU } from '../core/render.js';
+import { hemi, scene, skyU, sun, vmHemi, vmSun, U, waterU, MIST } from '../core/render.js';
 import { signMeshes } from '../world/scenery.js';
 import { P } from './player.js';
 import { SHAFT_U } from '../props.js';
@@ -59,8 +59,11 @@ function applyTime() { const { el, dir } = sunState(); let p;
   const night = sm(-3, -12, el); skyU.uZen.value.copy(p[0]); skyU.uMid.value.copy(p[1]); skyU.uHor.value.copy(p[2]); skyU.uNight.value = night; skyU.uSunVis.value = sm(-3, 1, el);
   skyU.uSun.value.copy(dir); scene.fog.color.copy(p[2]).multiplyScalar(.82);
   const wk = state.weather = weatherOf(state.day), WX = WEATHER[wk], hr = state.clock / 60, morning = sm(4.5, 6, hr) * (1 - sm(8.5, 10.5, hr)), ey = Wd.spawns.edgeY ?? Wd.GY;
-  const valley = clamp(1 - (P.pos.y - ey - 2) / 14, 0, 1); // low ground holds the mist longest
-  scene.fog.density = WX.d + morning * WX.mist * (.006 + valley * .012) + night * .006;
+  // B7: morning mist is a height mist lying in the valleys (render.js MIST), not an even fog, so ridges and far hills stand out above it.
+  // A light one stays all day: the haze that pools between far ridges. The old even part is small now (it hid the whole far view till 9 AM).
+  const big = !!Wd.LAZY, valley = clamp(1 - (P.pos.y - ey - 2) / 14, 0, 1);
+  scene.fog.density = WX.d + morning * WX.mist * (big ? .0014 : .006 + valley * .012) + night * .006;
+  MIST.y = ey - 1; MIST.x = big ? (morning * WX.mist * .016 + (.0016 + (WX.d - .0022) * .3) * (1 - night * .5)) : 0; MIST.z = lerp(22, 8, clamp(morning * WX.mist * 1.5, 0, 1)); MIST.w = clamp(morning * 1.5, 0, 1) * (1 - night) * .8 + .2;
   if (WX.grey) { const g = WX.grey * (1 - night * .6); for (const k of ['uZen', 'uMid', 'uHor']) skyU[k].value.lerp(GREY.clone().multiplyScalar(lerp(1, .25, night)), g); scene.fog.color.lerp(GREY.clone().multiplyScalar(lerp(.8, .2, night)), g); skyU.uSunVis.value *= 1 - WX.grey * .85; }
   if (WX.warm) scene.fog.color.lerp(C(.86, .78, .66).multiplyScalar(lerp(1, .2, night)), WX.warm * (1 - night));
   const sunUp = sm(-1, 4, el); SHAFT_U.uDay.value = sm(-1, 6, el) * (1 - (state.rain || 0) * .85) * lerp(1.25, 1, sm(8, 30, el)); SHAFT_U.uTime.value = performance.now() / 1000; const moonDir = dir.clone().negate(); moonDir.y = Math.abs(moonDir.y) + .5; moonDir.normalize();
