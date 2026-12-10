@@ -39,6 +39,7 @@ function initAudio() { if (AC) return; try { AC = new (window.AudioContext || wi
     fl.type = 'lowpass'; fl.frequency.value = 500; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * .25, t + .2); g.gain.exponentialRampToValueAtTime(.001, t + 1.3); o.connect(fl); o2.connect(fl); fl.connect(g).connect(master); o.start(t); o2.start(t); o.stop(t + 1.4); o2.stop(t + 1.4); };
   const wind = AC.createBufferSource(); wind.buffer = nb; wind.loop = true; const wf = AC.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 380; const wg = AC.createGain(); wg.gain.value = .05; wind.connect(wf).connect(wg).connect(master); wind.start();
 } catch (e) { AC = null; } }
-for (const k of ['creak', 'cut', 'saw', 'rustle', 'snort', 'yip', 'squeak', 'thud', 'bark', 'growl', 'snarl', 'whine', 'hiss', 'purr', 'meow', 'shot', 'hit', 'chop', 'brk', 'place', 'step', 'hurt', 'pickup', 'click', 'groan', 'scream', 'pop', 'roar', 'spit', 'blast', 'flame', 'boom', 'burst', 'bow', 'reload']) sfx[k] = () => {};
+for (const k of ['creak', 'cut', 'saw', 'rustle', 'snort', 'yip', 'squeak', 'thud', 'bark', 'growl', 'snarl', 'whine', 'hiss', 'purr', 'meow', 'shot', 'hit', 'chop', 'brk', 'place', 'step', 'hurt', 'pickup', 'click', 'groan', 'scream', 'pop', 'roar', 'spit', 'blast', 'flame', 'boom', 'burst', 'bow', 'reload',
+  'splash', 'swim', 'wade', 'drink', 'waterAmb']) sfx[k] = () => {}; /* B4 water sounds stay silent until Lucas's recordings come in (sound list doc): splash(size), swim, wade, drink, waterAmb(river, creek) volumes 0-1 each frame */
 
 export { master, sfx, initAudio };

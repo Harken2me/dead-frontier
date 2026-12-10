@@ -58,6 +58,31 @@ N.litter = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), d
       const vein = Math.abs(v) < .45 ? .84 : 1, j = (r() - .5) * 10; put((Math.floor(cx + xx) + 64) % 64, (Math.floor(cy + yy) + 64) % 64, [c[0] * vein + j, c[1] * vein + j, c[2] * vein + j], op); } }
   for (let t = 0; t < 3; t++) { let x = r() * 64, y = r() * 64, a = r() * 6.28; for (let q = 0; q < 8 + r() * 8; q++) { x += Math.cos(a); y += Math.sin(a); a += (r() - .5) * .3; put(((Math.floor(x) % 64) + 64) % 64, ((Math.floor(y) % 64) + 64) % 64, [74, 58, 42], .9); } } // twigs
   return d; };
+// ---- B4.1 water plants. Flat mats (lily pads, duckweed, scum) are drawn top-down; world.js lays them on the water surface ----
+N.lily = () => sprite(put => { const pads = [], fl = r() < .45;
+  for (let k = 0; k < 7 + r() * 4; k++) { const R = 5 + r() * 7, x = R + 2 + r() * (60 - 2 * R), y = R + 2 + r() * (60 - 2 * R); if (pads.some(p => Math.hypot(p[0] - x, p[1] - y) < (p[2] + R) * .8)) continue; pads.push([x, y, R]); }
+  for (const [px, py, R] of pads) { const notch = r() * 6.28, old = r(), base = old < .22 ? [128, 110, 58] : old < .35 ? [96, 98, 48] : mix([53, 70, 44], [92, 112, 60], r());
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const d = Math.hypot(x, y); if (d > R) continue; let a = Math.atan2(y, x) - notch; a = Math.atan2(Math.sin(a), Math.cos(a)); if (Math.abs(a) < .22 && d > 1) continue;
+      const vein = Math.abs(Math.sin(Math.atan2(y, x) * 7)) < .12 && d > 2, rim = d > R - 1.2; let c = shade(base, (1.05 - d / R * .18) * (vein ? 1.12 : 1) * (rim ? .78 : 1));
+      if (old < .22 && r() < .25) c = [104, 78, 44]; if (r() < .04) continue; put(px + x, py + y, jit(c, 8)); } }
+  if (fl && pads.length) { const [px, py] = pads[0]; for (let k = 0; k < 14; k++) { const a = k / 14 * 6.28, l = 1.5 + r() * 2.5; for (let q = 0; q < l; q++) put(px + Math.cos(a) * q, py + Math.sin(a) * q, [212 + r() * 30, 206 + r() * 30, 190]); } put(px, py, [200, 170, 70]); } });
+N.duckweed = () => { const n = vnoise(6), m = vnoise(14); return sprite(put => { for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const i = y * 64 + x, v = n[i] * .7 + m[i] * .3; if (v < .36 + r() * .1) continue;
+  if (r() < .18) continue; const c = r() < .08 ? [70, 76, 36] : mix([86, 108, 46], [128, 140, 70], r() * .7 + (v - .4)); put(x, y, jit(c, 10)); } }); };
+N.scum = () => { const n = vnoise(5), m = vnoise2(24, 4); return sprite(put => { for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const i = y * 64 + x, v = n[i] * .75 + m[i] * .25; if (v < .45) continue;
+  let c = mix([66, 62, 34], [112, 106, 58], m[i]); if (v > .7 && r() < .3) c = [138, 132, 104]; if (r() < .012) c = [150, 146, 130]; put(x, y, jit(c, 12)); } }); }; // filamentous algae, pale froth where it's thick
+N.cattail = (dead) => sprite(put => { for (let i = 0; i < 14; i++) { const x = 5 + r() * 54, h = 36 + r() * 27, g = r(), bent = r() < .15;
+    const c = dead ? [150 + g * 30, 128 + g * 22, 80 + g * 16] : mix([82, 105, 64], [120, 134, 90], g); blade(put, x, h, bent ? (r() < .5 ? -.6 : .6) : (r() - .5) * .12, c, 2, (r() - .5) * 6); }
+  for (let i = 0; i < 6; i++) { const x = 8 + r() * 48, h = 44 + r() * 19, lean = (r() - .5) * .08; blade(put, x, h, lean, dead ? [140, 120, 84] : [104, 112, 66], 1);
+    if (dead && r() < .4) continue; const hl = 8 + r() * 4, top = h - 4; for (let j = 0; j < hl; j++) { const y = 63 - (top - hl + j), px = x + lean * (top - hl + j);
+      const c = dead ? (r() < .5 ? [176, 160, 132] : [120, 92, 62]) : [92 - j * 1.5, 58 - j, 32]; put(px - 1, y, c); put(px, y, shade(c, 1.1)); put(px + 1, y, shade(c, .85)); if (dead && r() < .4) put(px + (r() < .5 ? -2 : 2), y, [196, 186, 164]); } } }); // the brown heads; dead ones gone to fluff
+N.rush = () => sprite(put => { for (let i = 0; i < 26; i++) { const x = 14 + r() * 36, h = 30 + r() * 30, g = r(), lean = (x - 32) / 32 * .25 + (r() - .5) * .08;
+  blade(put, x, h, lean, mix([46, 62, 36], [82, 100, 56], g), 1); if (r() < .3) { const y = h - 8 - r() * 6; for (let q = 0; q < 3; q++) put(x + lean * y + 1 + q * .6, 63 - y + q, [110, 84, 52]); } } }); // soft rush: round dark stems, a seed cluster partway up
+N.sedge = () => sprite(put => { for (let i = 0; i < 40; i++) { const x = 22 + r() * 20, h = 18 + r() * 26, g = r(), dead = r() < .3, side = (x - 32) / 10;
+  blade(put, x, h, side * .35 + (r() - .5) * .3, dead ? [150, 136, 92] : mix([82, 105, 64], [155, 149, 101], g * .5), 1, side * 9); } }); // tussock: arching blades, old straw at the base
+N.buttonbush = () => { const d = sprite(put => bush(put, [[42, 56, 30], [60, 78, 40], [82, 100, 54], [104, 118, 70]]));
+  for (let k = 0; k < 9; k++) { const cx = 10 + Math.round(r() * 44), cy = 8 + Math.round(r() * 30); for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { if (x * x + y * y > 5) continue; const j = ((cy + y) * 64 + cx + x) * 4; if (j < 0 || j >= d.length) continue; const t = 1 - (x + y) * .08; d[j] = cl(176 * t); d[j + 1] = cl(150 * t); d[j + 2] = cl(104 * t); d[j + 3] = 255; } }
+  return d; }; // swamp shrub with round seed balls gone brown
+N.waterIcon = () => { const w = vnoise2(8, 2), f = vnoise(16); return img((x, y, i) => { let c = mix([52, 62, 44], [92, 98, 70], w[i] * .8 + f[i] * .2); if (Math.sin((x + y * .4 + w[i] * 12) * .5) > .93) c = mix(c, [168, 172, 150], .5); return jit(c, 4); }); };
 N.needles = () => { const base = N.soilDark(), d = new Uint8ClampedArray(base), dens = vnoise(6); // fallen needles matted over the soil, thicker in drifts
   for (let n = 0; n < 300; n++) { const x0 = r() * 64, y0 = r() * 64, dv = at(dens, x0, y0); if (r() > dv * 1.2) continue; const a = r() * Math.PI * 2, L = 2 + r() * 4, g = r(), c = mix(g < .75 ? [118 + g * 26, 80 + g * 14, 46 + g * 8] : [92, 72, 48], [60, 46, 32], .25 + r() * .3);
     for (let t = 0; t < L; t++) { const px = (Math.floor(x0 + Math.cos(a) * t) + 64) % 64, py = (Math.floor(y0 + Math.sin(a) * t) + 64) % 64, k = (py * 64 + px) * 4; d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; } }
@@ -298,4 +323,7 @@ add('oakBark', N.bark([104, 94, 82], { cx: 13, cy: 5, groove: .32, warp: 7, lich
   pv('pTuftPine', 2, () => N.tuft([[16, 34, 24], [24, 46, 30], [34, 58, 36]], { n: 420, sz: 2.2, thin: .3, ry: 18, cy: 44 })); pv('pTuftDead', 2, () => N.tuft([[90, 70, 44], [110, 84, 50], [128, 100, 60]], { n: 120, twigs: 6 }));
   pv('pStrand', 2, () => N.strands([[74, 96, 50], [92, 112, 60], [108, 126, 70]]));
   for (let i = 1; i <= 3; i++) add('ivy' + i, N.ivy('dense')); for (const k of ['sparse', 'patch', 'climb', 'base', 'top', 'hang', 'spread', 'dead']) for (let i = 1; i <= 2; i++) add('ivy_' + k + i, N.ivy(k));
+  add('waterIcon', N.waterIcon()); /* B4: water is drawn by its own surface shader; this is only its icon in menus and the studio. Last, so no earlier texture's random draws move */
+  pv('pLily', 3, N.lily); pv('pDuckweed', 3, N.duckweed); pv('pScum', 2, N.scum); pv('pCattail', 3, () => N.cattail(false)); pv('pCattailDead', 2, () => N.cattail(true)); /* B4.1 water plants, after the water icon for the same reason */
+  pv('pRush', 3, N.rush); pv('pSedge', 3, N.sedge); pv('pButtonbush', 2, N.buttonbush);
 }

@@ -10,6 +10,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as Wd from '../world.js';
 import { state } from './state.js';
 import { $, isTouch } from './util.js';
+import { makeWaterMat } from './water.js';
 const { W, D, GY, CS } = Wd;
 
 // ---------- renderer ----------
@@ -198,14 +199,17 @@ const matTO = worldMat(false, true), matTC = worldMat(true, true), matTOI = worl
 // Chunk meshes stream around the camera (Phase A3): only chunks within the view distance get a mesh, nearest first, a few per frame,
 // and chunks a ring past it are dropped and their geometry freed. Edits to a chunk that has no mesh need nothing: it is meshed fresh
 // from the blocks when you come back. View distance (in 16-block chunks) is a setting; fog hides the edge.
-const chunks = new Map(); // "cx,cz" -> { ms: [opaque, cutout], cx, cz }
+const chunks = new Map(); // "cx,cz" -> { ms: [opaque, cutout, water?], cx, cz }
+const { mat: matW, WU: waterU } = makeWaterMat(THREE, U, skyU); // B4 water surfaces (js/core/water.js)
 const NX = W / CS, NZ = D / CS;
 let viewR = 6, lastC = '';
 const inPlot = (cx, cz) => cx >= 0 && cz >= 0 && cx < NX && cz < NZ;
 function dropChunk(k) { const c = chunks.get(k); if (!c) return; c.ms.forEach(m => { scene.remove(m); m.geometry.dispose(); }); chunks.delete(k); }
 function rebuild(cx, cz, force = false) { if (!inPlot(cx, cz)) return; const k = cx + ',' + cz; if (!force && !chunks.has(k)) return; dropChunk(k);
-  const [go, gc] = Wd.buildChunk(cx, cz); const mo = new THREE.Mesh(go, matO), mc = new THREE.Mesh(gc, matC);
-  mo.castShadow = mo.receiveShadow = true; mc.receiveShadow = true; scene.add(mo, mc); chunks.set(k, { ms: [mo, mc], cx, cz }); }
+  const [go, gc, gw] = Wd.buildChunk(cx, cz); const mo = new THREE.Mesh(go, matO), mc = new THREE.Mesh(gc, matC);
+  mo.castShadow = mo.receiveShadow = true; mc.receiveShadow = true; scene.add(mo, mc); const ms = [mo, mc];
+  if (gw.attributes.position) { const mw = new THREE.Mesh(gw, matW); mw.receiveShadow = true; mw.renderOrder = 1; scene.add(mw); ms.push(mw); } else gw.dispose(); /* only chunks with water get a water mesh */
+  chunks.set(k, { ms, cx, cz }); }
 const rebuildLoaded = () => { for (const c of [...chunks.values()]) rebuild(c.cx, c.cz, true); };
 // nearest-first build order within radius r, as offsets (cached per radius)
 const ORDER = new Map(); const orderFor = r => { let o = ORDER.get(r); if (!o) { o = []; for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) if (dx * dx + dz * dz <= r * r + r) o.push([dx, dz, dx * dx + dz * dz]); o.sort((a, b) => a[2] - b[2]); ORDER.set(r, o); } return o; };
@@ -230,6 +234,6 @@ far.receiveShadow = true;
 scene.add(far);
 
 export { gradeU };
-export { matO, matC, matTO, matTC, matTOI, matTCI };
+export { matO, matC, matTO, matTC, matTOI, matTCI, matW, waterU };
 export { sky, far, canvas, renderer, applyQuality, scene, camera, vmScene, vmCam, skyU, hemi, sun, vmHemi, vmSun, flash, muzzle, composer, setupPost, U, NX, NZ, 
   rebuild, dirty, markDirty, streamChunks, setViewDist, rebuildLoaded, chunkStats };

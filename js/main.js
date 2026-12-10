@@ -6,7 +6,7 @@ import { buildTextures, arrayFromFiles } from './textures.js';
 import * as Wd from './world.js';
 import { state, hooks } from './core/state.js';
 import { $, isTouch } from './core/util.js';
-import { NX, NZ, U, applyQuality, canvas, far, rebuild, renderer, setupPost, streamChunks, setViewDist } from './core/render.js';
+import { NX, NZ, U, applyQuality, canvas, far, rebuild, renderer, setupPost, streamChunks, setViewDist, chunkStats } from './core/render.js';
 import { buildSigns, makeCar } from './world/scenery.js';
 import { buildDoors } from './world/doors.js';
 import { buildFurniture } from './world/furniture.js';
@@ -67,14 +67,15 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   // hold the start until the ground and the trees around the player are built (they stream in over a few seconds, more on
   // phones), behind Lucas's loading screen with a live bar and tips. Gives up after 60 s.
   const waitWorld = () => new Promise(res => { if (STUDIO) return res(); let cov = $('wload'); if (!cov) { cov = document.createElement('div'); cov.id = 'wload';
-      cov.innerHTML = '<div class="wlBg"></div><div class="wlArt"><img src="tex/loading.jpg" alt=""><div class="wlBar"><div id="wloadB"></div></div><div id="wloadT" class="wlTip"></div></div>'; document.body.appendChild(cov); }
+      cov.innerHTML = '<img class="wlArt" src="tex/loading.jpg" alt=""><div class="wlShade"></div><div class="wlUI"><div class="wlHead">Loading World...</div><div class="wlBar"><div id="wloadB"></div><div id="wloadP">0%</div></div><div class="wlTip"><b class="ic">&#9874;</b><span id="wloadT"></span></div></div>'; document.body.appendChild(cov); }
     let tip = Math.floor(Math.random() * TIPS.length), tipT = 0; const showTip = () => { $('wloadT').innerHTML = '<i>Tip:</i> ' + TIPS[tip % TIPS.length]; tip++; }; showTip();
     cov.style.display = 'block'; state.worldLoading = true; const t0 = performance.now(), n0 = forestStats().ticks; let most = 1, calm = 0, shown = 0;
-    const step = () => { const missing = streamChunks(P.pos.x, P.pos.z, 3), fs = forestStats(), left = missing + fs.pendingNear; /* trees further out than 80 m fill in during play */ const counted = fs.trees === 0 || fs.ticks > n0; /* the forest has looked at what it still needs */ if (counted) most = Math.max(most, left);
-      if (counted) shown = Math.max(shown, Math.min(97, Math.round(100 * (1 - left / most)))); $('wloadB').style.width = shown + '%'; /* the bar never goes backwards */
+    const step = () => { const missing = streamChunks(P.pos.x, P.pos.z, 3), fs = forestStats(), left = missing + fs.pendingNear; /* trees further out than 80 m fill in during play */ const counted = fs.trees === 0 || fs.ticks > n0; /* the forest has looked at what it still needs */ 
+      { if (counted) most = Math.max(most, fs.pendingNear); const cs = chunkStats(), cp = cs.loaded / Math.max(1, cs.loaded + missing), fp = counted ? 1 - fs.pendingNear / Math.max(1, most) : 0, real = 100 * (cp * .55 + fp * .45), creep = 85 * (1 - Math.exp(-(performance.now() - t0) / 25000)); /* ground chunks, then nearby trees; a slow creep so it never sits still */
+        shown = Math.max(shown, Math.min(97, Math.round(Math.max(real, creep)))); } $('wloadB').style.width = shown + '%'; $('wloadP').textContent = shown + '%'; /* the bar never goes backwards */
       if (performance.now() - tipT > 6500) { if (tipT) showTip(); tipT = performance.now(); }
       calm = left === 0 && (fs.trees === 0 || fs.ticks > n0 + 2) ? calm + 1 : 0; /* nothing left for a few frames in a row: the worker has caught up */
-      if (calm > 10 || performance.now() - t0 > 60000) { $('wloadB').style.width = '100%'; setTimeout(() => { cov.style.display = 'none'; state.worldLoading = false; res(); }, 250); } else requestAnimationFrame(step); };
+      if (calm > 10 || performance.now() - t0 > 60000) { $('wloadB').style.width = '100%'; $('wloadP').textContent = '100%'; setTimeout(() => { cov.style.display = 'none'; state.worldLoading = false; res(); }, 250); } else requestAnimationFrame(step); };
     requestAnimationFrame(step); });
   const startGame = async () => { await waitWorld(); setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } };
@@ -117,7 +118,7 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   $('setB').onclick = () => $('setP').classList.add('show'); $('setClose').onclick = () => $('setP').classList.remove('show');
   $('quitB').onclick = () => $('quitP').classList.add('show'); $('quitClose').onclick = () => $('quitP').classList.remove('show');
   $('qual2').textContent = $('qual').textContent; $('qual2').onclick = () => { state.quality = 1 - state.quality; applyQuality(); $('qual2').textContent = $('qual').textContent; };
-  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; state.manifest = newManifest({ gen: state.manifest.gen }); P.char = cc; applyChar(); giveKit(); closeCreator(); beginNew(); };
+  pb.onclick = () => openWorlds(true); $('ccGo').onclick = () => { if (state.pendingJoin) { P.char = cc; applyChar(); giveKit(); closeCreator(); hooks.joinReady(); return; } if (!state.pendingWorld) { openWorlds(true); return; } state.curWorld = { ...state.pendingWorld }; state.pendingWorld = null; state.manifest = newManifest({ gen: state.manifest.gen, seed: state.manifest.seed }); /* keep the seed the world on screen was made from, so Continue rebuilds the same land */ P.char = cc; state.clock = 6 * 60; state.day = 1; /* every new world starts at 6:00 AM (Lucas) */ applyChar(); giveKit(); closeCreator(); beginNew(); };
   const beginNew = async () => { await waitWorld(); setTimeout(() => fitView(true), 50); initAudio(); $('start').classList.remove('show'); $('start').style.display = 'none'; $('hud').classList.add('on'); state.playing = true; state.paused = false;
     if (!isTouch) { try { const r = canvas.requestPointerLock(); r && r.catch && r.catch(() => {}); } catch (_) {} } if (!countOf('flashlight') && Wd.spawns.note) { const [nx, ny, nz] = Wd.spawns.note; addWItem('flashlight', 1, nx + .3, restAt(nx + .3, ny + .6, nz), nz + .06, 1.1); } toast(Wd.spawns.note ? `${state.curWorld.name}: find the note on the crate by the bed.` : `${state.curWorld.name}: test region, explore freely.`); setTimeout(() => saveGame(), 300); };
 })().catch(e => { $('load').textContent = 'Could not start: ' + e.message; console.error(e); });

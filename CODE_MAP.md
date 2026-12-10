@@ -11,6 +11,7 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 |---|---|
 | js/core/util.js | Small shared helpers: $ lookup, touch detection, clamp/lerp, seeded random |
 | js/core/render.js | Renderer, sky dome, lights, post effects, world material (incl. the wear layer shader WEAR_GLSL) and chunk meshes |
+| js/core/water.js | Water surface material (Phase B4): colour by depth and kind, ripples that drift with the flow, bank foam, scum, sky reflection. Water blocks are meshed into a third mesh per chunk (world.js addWater) |
 | js/world/scenery.js | Signs, cars, poles and other static voxel scenery |
 | js/world/doors.js | Doors: 1 x 2 openings with a voxel leaf that swings on its hinge |
 | js/game/tasks.js | Timed actions with tools (progress bar, tool animation, cancel rules) |

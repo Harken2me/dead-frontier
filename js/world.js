@@ -160,7 +160,22 @@ for (const [sp, bark, lab] of [['oak', 'oakBark', 'Oak'], ['maple', 'mapleBark',
 // Phase B3.2: maples are not all turning at once: some still fully green, some in full autumn colour
 for (const [n, lab] of [['mapleGreen', 'Maple leaves, summer green'], ['mapleGreenThin', 'Maple leaves, summer green, thin'], ['mapleAutumn', 'Maple leaves, autumn red and orange'], ['mapleAutumnThin', 'Maple leaves, autumn, thin']])
   def(n, { all: n, opaque: false, cutout: true, hard: .25, label: lab, nat: 'leaf' });
+// Phase B4: water. Three kinds of still-or-flowing water block, each one cell, never solid. They are meshed into their own
+// see-through surface (buildChunk's third mesh, water material in render.js), not drawn as cubes. liquid: 1 river/creek
+// (flowing, brown-green silt), 2 pond/ditch (still, murky), 3 swamp (still, dark tea-coloured with scum). The flow direction of a
+// cell comes from flowAt (set by the generator) so saves never store it.
+def('water', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 1, label: 'River water', nat: 'water' });
+def('waterStill', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 2, label: 'Pond water (still)', nat: 'water' });
+def('waterSwamp', { all: 'waterIcon', solid: false, opaque: false, hard: 0, liquid: 3, label: 'Swamp water', nat: 'water' });
+// B4.1 water plants. pg 'flat' = one sheet lying on the water (lily pads, duckweed, scum); plants above water stand in it (addPlant drops them to the surface)
+for (const [n, pl, ph, lab, o] of [['lilyPads', 'pLily*', [0, 0], 'Lily pads (floating)', { pg: 'flat', pw: .5 }], ['duckweed', 'pDuckweed*', [0, 0], 'Duckweed mat (floating)', { pg: 'flat', pw: .5 }],
+  ['pondScum', 'pScum*', [0, 0], 'Algae scum (floating)', { pg: 'flat', pw: .5 }], ['cattails', 'pCattail*', [1.6, 2.2], 'Cattails'], ['cattailsDead', 'pCattailDead*', [1.3, 1.9], 'Cattails, dead and gone to fluff'],
+  ['rushes', 'pRush*', [.8, 1.2], 'Soft rush'], ['sedge', 'pSedge*', [.55, .85], 'Sedge tussock', { pw: .55 }], ['buttonbush', 'pButtonbush*', [1.2, 1.7], 'Buttonbush (swamp shrub)', { pg: 'bush', pw: .7 }]])
+  def(n, { solid: false, opaque: false, cutout: true, plant: true, hard: 0, pl, ph, label: lab, nat: 'plant', ...(o || {}) });
 export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
+export const isLiquid = id => id > 0 && DEF[id] !== undefined && DEF[id].liquid > 0;
+// flowing water: (x, z) -> [dx, dz, speed m/s] or null for still water. The world generator sets it; edits never change it.
+export let flowAt = null; export const setFlowAt = f => { flowAt = f; };
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
@@ -735,9 +750,11 @@ const AOC = [.42, .6, .8, 1];
 const occ = (x, y, z) => { const v = get(x, y, z); return v !== 0 && DEF[v].opaque ? 1 : 0; };
 export function buildChunk(cx, cz) {
   const O = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] }, C = { p: [], c: [], uv: [], l: [], o: [], dc: [], e: [], sw: [], w: [], n: [], i: [] };
+  const Q4 = { p: [], n: [], a: [], f: [], i: [] }; // water surfaces
   const x0 = cx * CS, z0 = cz * CS; const P = [0, 0, 0], Q = [0, 0, 0];
   for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
     const id = get(x, y, z); if (!id || DEF[id].hidden) continue; const df = DEF[id];
+    if (df.liquid) { addWater(Q4, x, y, z, id); continue; }
     if (df.plant) { addPlant(C, x, y, z); continue; }
     if (df.shape || (df.terr && bst.size && (getState(x, y, z) & HALF))) { addShape(df.cutout ? C : O, x, y, z, id); continue; }
     const T = df.cutout ? C : O; const wv = df.plant ? 0 : wearOf(x, y, z, id), clean = wv === 0 && wear.has(cellKey(x, y, z));
@@ -765,8 +782,33 @@ export function buildChunk(cx, cz) {
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
   }
-  return [geo(O), geo(C)];
+  return [geo(O), geo(C), waterGeo(Q4)];
 }
+// ---- water surfaces (Phase B4) ----
+// Only the faces you can see: the top where air is above, and sides where the water meets air or a see-through block (a waterfall
+// step in a creek, the edge of a hole you dug). Top corners carry depth (to the bed, smoothed over the 4 cells round the corner) and
+// shore (1 where any of those cells is not water) so the shader fades shallows and draws foam along banks without extra geometry.
+export const WATER_TOP = .88; // surface sits a little below the block top, so a full river reads as sunk into its banks
+const wDepth = (x, y, z) => { if (!isLiquid(get(x, y, z))) return 0; let n = 0; while (n < 12 && isLiquid(get(x, y - n - 1, z))) n++; return n + WATER_TOP; };
+function addWater(T, x, y, z, id) { const kind = DEF[id].liquid, up = get(x, y + 1, z), top = !isLiquid(up), h = top ? WATER_TOP : 1;
+  const fl = flowAt ? flowAt(x, z) : null, fx = fl ? fl[0] : 0, fz = fl ? fl[1] : 0, sp = fl ? fl[2] : 0;
+  if (top && !(up && DEF[up].opaque && DEF[up].solid)) { const b = T.p.length / 3, d0 = wDepth(x, y, z);
+    for (const [cu, cv] of [[0, 0], [0, 1], [1, 1], [1, 0]]) { let dsum = 0, shore = 0; // the 4 cells sharing this corner
+      for (const [ox, oz] of [[cu - 1, cv - 1], [cu, cv - 1], [cu - 1, cv], [cu, cv]]) { if (!inb(x + ox, y, z + oz)) { dsum += d0; continue; } const dd = ox === 0 && oz === 0 ? d0 : wDepth(x + ox, y, z + oz); if (dd === 0) shore = 1; dsum += dd; }
+      T.p.push(x + cu, y + h, z + cv); T.n.push(0, 1, 0); T.a.push(dsum / 4, shore, kind, 0); T.f.push(fx, fz, sp); }
+    T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, nz = z + dz; if (!inb(nx, y, nz)) continue; const nb = get(nx, y, nz);
+    if (isLiquid(nb) || (nb && DEF[nb].opaque && !halfNb(nb, nx, y, nz))) continue;
+    const b = T.p.length / 3, ax = dx === 1 ? x + 1 : dx === -1 ? x : null, az = dz === 1 ? z + 1 : dz === -1 ? z : null;
+    const pts = ax !== null ? [[ax, z], [ax, z + 1]] : [[x, az], [x + 1, az]]; if (dx === -1 || dz === 1) pts.reverse();
+    for (const [px, pz] of pts) { T.p.push(px, y, pz); T.n.push(dx, 0, dz); T.a.push(1, 1, kind, 1); T.f.push(fx, fz, sp); }
+    for (const [px, pz] of [...pts].reverse()) { T.p.push(px, y + h, pz); T.n.push(dx, 0, dz); T.a.push(1, 1, kind, 1); T.f.push(fx, fz, sp); }
+    T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
+  const dn = get(x, y - 1, z); if (!dn || (!isLiquid(dn) && !DEF[dn].opaque && !DEF[dn].solid)) { const b = T.p.length / 3; // underside over air
+    for (const [cu, cv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { T.p.push(x + cu, y, z + cv); T.n.push(0, -1, 0); T.a.push(1, 1, kind, 1); T.f.push(fx, fz, sp); } T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); } }
+function waterGeo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) return g;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3));
+  g.setAttribute('aWa', new THREE.Float32BufferAttribute(T.a, 4)); g.setAttribute('aFl', new THREE.Float32BufferAttribute(T.f, 3)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
 function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0], wood = df.conn === 'wood' || df.conn === 'root', hv = !df.shape && !df.conn ? .5 : 0;
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
@@ -788,9 +830,14 @@ function addPlant(T, x, y, z) {
   let layer = L['plant' + k]; if (df.pl) layer = df.pl.endsWith('*') ? L[df.pl.slice(0, -1) + (1 + Math.floor(hash(x, z, 9) * (PLV[df.pl] || 1)))] : L[df.pl];
   const h = df.ph ? df.ph[0] + hash(x, z, 6) * (df.ph[1] - df.ph[0]) : .75 + hash(x, z, 6) * .5, j = (hash(x, z, 7) - .5) * .3, m = (hash(x, z, 2) - .5) * .3, cx = x + .5 + j, cz = z + .5 + m;
   const tint = (df.pl ? 1.02 : .85) + hash(x, z, 1) * .3, hue = (hash(x, z, 11) - .5) * .12, tr = tint * (1 + hue), tg = tint, tb = tint * (1 - hue);
+  const wet = isLiquid(ground), wy = wet ? WATER_TOP - 1 : 0; /* standing in water: rooted on the bed below, drawn from the surface up */
+  if (df.pg === 'flat') { const b = T.p.length / 3, s = .5 + hash(x, z, 12) * .1, a = hash(x, z, 10) * Math.PI * 2, c = Math.cos(a) * s * Math.SQRT2, sn = Math.sin(a) * s * Math.SQRT2, yy = y + wy + .006 + hash(x, z, 3) * .006;
+    const X = x + .5 + j * .3, Z = z + .5 + m * .3; for (const [u, v] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) T.p.push(X + (u * c - v * sn), yy, Z + (u * sn + v * c));
+    T.uv.push(0, 0, 1, 0, 1, 1, 0, 1); for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(-.3); T.sw.push(0); T.w.push(0); }
+    T.i.push(b, b + 2, b + 1, b, b + 3, b + 2); return; }
   const n = df.pg === 'bush' ? 3 : 2, w = (df.pw || .45) * (.85 + hash(x, z, 12) * .3) * Math.SQRT2, rot = df.pl ? hash(x, z, 10) * Math.PI : Math.PI / 4, flip = hash(x, z, 13) < .5;
   for (let p = 0; p < n; p++) { const a = rot + p * Math.PI / n, ax = Math.cos(a) * w, az = Math.sin(a) * w, b = T.p.length / 3;
-    const yb = y - (halfAt(x, y - 1, z) ? .5 : 0); T.p.push(cx - ax, yb, cz - az, cx + ax, yb, cz + az, cx + ax, yb + h, cz + az, cx - ax, yb + h, cz - az);
+    const yb = y + wy - (halfAt(x, y - 1, z) ? .5 : 0); T.p.push(cx - ax, yb, cz - az, cx + ax, yb, cz + az, cx + ax, yb + h, cz + az, cx - ax, yb + h, cz - az);
     if (flip) T.uv.push(1, 0, 0, 0, 0, 1, 1, 1); else T.uv.push(0, 0, 1, 0, 1, 1, 0, 1);
     for (let q = 0; q < 4; q++) { T.c.push(tr, tg, tb); T.n.push(0, 1, 0); T.l.push(layer); T.o.push(-1); T.dc.push(-1); T.e.push(df.nat === 'leaf' ? -1 : -.55); T.sw.push(q > 1 ? 1 : 0); T.w.push(0); }
     T.i.push(b, b + 1, b + 2, b, b + 2, b + 3); }
@@ -806,7 +853,7 @@ export const layerNames = () => L;
 // ---- raycast through blocks (DDA). Returns {x,y,z, nx,ny,nz, dist} for the first non-air, non-collider block.
 // studio floor view: blocks at or above cutY are hidden and can't be aimed at
 export let cutY = Infinity; export const setCut = v => { cutY = v; };
-export function raycast(o, d, max, pred = id => id !== 0 && id !== B.collide) {
+export function raycast(o, d, max, pred = id => id !== 0 && id !== B.collide && !DEF[id].liquid) { // water is looked through (aim at the river bed); pass a pred to hit it
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z); const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
   const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z);
   let tx = (sx > 0 ? x + 1 - o.x : o.x - x) * tdx, ty = (sy > 0 ? y + 1 - o.y : o.y - y) * tdy, tz = (sz > 0 ? z + 1 - o.z : o.z - z) * tdz; let nx = 0, ny = 0, nz = 0, t = 0;

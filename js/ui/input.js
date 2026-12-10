@@ -81,7 +81,7 @@ tbtn('tJump', () => { keys.Space = true; jumpTap(); }, () => { keys.Space = fals
 tbtn('tAim', () => { setAimLock(!state.aimLock); });
 tbtn('tMelee', () => quickMelee());
 tbtn('tSwap', () => swapWeapon());
-tbtn('tCrouch', () => { if (state.fly) keys.KeyC = true; else setCrouch(!state.crouch); }, () => { keys.KeyC = false; });
+tbtn('tCrouch', () => { if (state.fly) keys.KeyC = true; else if (state.swimming) state.diveHold = true; /* in deep water: hold to dive, let go to float back up */ else setCrouch(!state.crouch); }, () => { keys.KeyC = false; state.diveHold = false; });
 tbtn('tNote', () => openJournal());
 tbtn('hPrev', () => { state.sel = (state.sel + 8) % 9; drawHotbar(); });
 tbtn('hNext', () => { state.sel = (state.sel + 1) % 9; drawHotbar(); });
