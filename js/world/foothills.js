@@ -46,7 +46,7 @@ export const farRequest = (msg) => { if (worker && fhStats.workerReady) { worker
 // the block store asks for a column: a finished one from the worker, or built here and now
 function take(cx, cz) { const n = Wd.colN(cx, cz), r = ready.get(n); if (r) { ready.delete(n); return r; } fhStats.sync++; return genColumn(M, tileOf(cx, cz), K, cx, cz); }
 function onLoad(cx, cz, src) { const n = Wd.colN(cx, cz); fhStats.loads++; if (src.flow) flows.set(n, src.flow);
-  const add = []; for (const o of src.decor || []) { if (kept.has(keyOf(o))) continue; o._col = n; Wd.decor.push(o); add.push(o); if (!o.forest) decorVisual(o); }
+  const add = []; for (const o of src.decor || []) { if (kept.has(keyOf(o)) || Wd.decorGone.has(keyOf(o))) continue; o._col = n; Wd.decor.push(o); add.push(o); if (!o.forest) decorVisual(o); }
   src.decor = null; if (add.length) { fhStats.decor += add.length; Wd.bumpDecor(); if (hooks.treeAdded) hooks.treeAdded(add); } }
 function onUnload(cx, cz) { const n = Wd.colN(cx, cz); fhStats.unloads++; flows.delete(n); let k = 0, gone = 0; const D = Wd.decor;
   for (let i = 0; i < D.length; i++) { const o = D[i]; if (o._col === n && !(o.cut && o.cut.length) && !o.fell) { if (o.g) removeDecorVisual(o); if (o._own) { o._own.G.wood.dispose(); o._own.G.leaf.dispose(); o._own = null; } gone++; continue; }

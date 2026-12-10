@@ -223,14 +223,37 @@ hooks.treeUse = (eye, dir) => { const o = lookFallen(eye, dir); if (!o) return f
   startTask({ label: 'Clearing the branches…', dur: blade ? 5 : 9, anim: blade ? 'cut' : 'hands', tool: blade || null, skill: 'agi', at, col: 0x5a6a34, done: () => { if (o.fell.stage !== 2) return; give('sticks', Math.max(2, Math.min(12, Math.round(twigs / 900))), true); setStage(o, 3, true); addXP(3); toast('Cleared the branches'); } }); return true; };
 function setStage(o, st, local) { o.fell.stage = st; topMesh(o); if (o._F) setAngle(o, o._F.ang); if (local && hooks.treeNet) hooks.treeNet({ k: 'stage', id: treeId(o), st }); }
 
+// ---- logs already lying in the world (Lucas 2026-12-10: "cut up logs on the ground too") ----
+// fallen-log props and storm-fallen trees: E with a saw or an axe cuts them into logs (and the fallen tree's crown into sticks);
+// the object is gone for good after (Wd.decorGone, saved with the trees, sent to the other players)
+const LOGN = [3, 3, 3, 2, 2, 2]; /* fallenlog looks: oak, pine, birch, hollow, rotting, burned */
+const isLog = o => o && (o.type === 'fallenlog' || (isTree(o) && o.v === 6 && !o.fell && !(o.cut && o.cut.length)));
+function logAxis(o) { const c = Math.cos(o.ry || 0), s = Math.sin(o.ry || 0);
+  if (o.type === 'fallenlog') return { a: [o.x - c * 2.5, o.z + s * 2.5], d: [c, -s], L: 5, y: o.y + .3 }; /* centred, along its local x */
+  return { a: [o.x, o.z], d: [-s, -c], L: 12, y: o.y + .5 }; } /* fallen tree: root plate at its spot, trunk along its local -z */
+function lookLog(eye, dir) { let best = null, bd = 1e9; const v = new THREE.Vector3();
+  for (const o of Wd.decor) { if (!isLog(o)) continue; const A = logAxis(o); if (Math.hypot(o.x - eye.x, o.z - eye.z) > A.L + 4) continue;
+    for (let t = 0; t <= A.L; t += .5) { v.set(A.a[0] + A.d[0] * t - eye.x, A.y - eye.y, A.a[1] + A.d[1] * t - eye.z); const d = v.length(); if (d > 3.2) continue; if (v.normalize().dot(dir) > .82 && d < bd) { bd = d; best = o; } } }
+  return best; }
+function dropGone() { let gone = 0; for (let q = Wd.decor.length - 1; q >= 0; q--) { const o = Wd.decor[q]; if (!Wd.decorGone.has(Wd.decorKey(o))) continue; removeDecorVisual(o); if (o._own) { o._own.G.wood.dispose(); o._own.G.leaf.dispose(); o._own = null; } Wd.decor.splice(q, 1); gone++; } if (gone) Wd.bumpDecor(); }
+function cutUpLog(o) { Wd.decorGone.add(Wd.decorKey(o)); dropGone(); if (hooks.treeNet) hooks.treeNet({ k: 'gone', key: Wd.decorKey(o) }); }
+const _tp = hooks.treePrompt, _tu = hooks.treeUse;
+hooks.treePrompt = (eye, dir) => { const t = _tp(eye, dir); if (t) return t; const o = lookLog(eye, dir); if (!o) return ''; const what = o.type === 'fallenlog' ? 'the log' : 'the fallen tree';
+  return haveAny(['saw', 'fireaxe', 'hatchet']) ? 'Cut up ' + what : 'Cut up ' + what + ' (saw or axe)'; };
+hooks.treeUse = (eye, dir) => { if (_tu(eye, dir)) return true; const o = lookLog(eye, dir); if (!o) return false;
+  const tool = haveAny(['saw', 'fireaxe', 'hatchet']), tree = o.type !== 'fallenlog'; if (!tool) { toast('You need a saw or an axe to cut it up'); return true; }
+  const logs = tree ? 6 : LOGN[o.v | 0] ?? 2, sticks = tree ? 5 : 1, dur = 3 + logs * (tool === 'saw' ? 1.6 : 2.1), at = new THREE.Vector3(o.x, o.y + .3, o.z);
+  startTask({ label: tree ? 'Cutting up the fallen tree…' : 'Cutting up the log…', dur, anim: tool === 'saw' ? 'saw' : 'work', tool, skill: 'str', walk: false, at, col: 0x8a6a44,
+    done: () => { if (!Wd.decor.includes(o)) return; give(Wd.B.log, logs, true); give('sticks', sticks, true); cutUpLog(o); addXP(3 + logs); toast(`Cut it into ${logs} log${logs > 1 ? 's' : ''}`); } }); return true; };
+
 // ---- persistence and multiplayer ----
 // save: { id: [cut cells (base 36, comma separated), stage] }; load replays the cuts, so the fall comes out the same
 // B5 big maps: a cut tree whose column isn't built yet waits in pendTr until its column loads (hooks.treeAdded), and is saved as it was
 const pendTr = new Map();
 hooks.treeAdded = list => { if (!pendTr.size) return; for (const o of list) { if (!isTree(o)) continue; const id = treeId(o), p = pendTr.get(id); if (!p) continue; pendTr.delete(id); const [c, st, wz] = p; replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
-hooks.treeSave = () => { const out = {}; for (const [id, p] of pendTr) out[id] = p; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
-hooks.treeLoad = tr => { pendTr.clear(); for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } if (!tr) return;
-  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { const o = byId.get(id); if (!o) { pendTr.set(id, [c, st, wz]); continue; } replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
+hooks.treeSave = () => { const out = {}; for (const [id, p] of pendTr) out[id] = p; if (Wd.decorGone.size) out._gone = [...Wd.decorGone]; for (const o of trees()) if (o.cut && o.cut.length) out[treeId(o)] = [o.cut.map(i => i.toString(36)).join(','), o.fell ? o.fell.stage : 0, o.fell ? o.fell.wz : -1]; return Object.keys(out).length ? out : undefined; };
+hooks.treeLoad = tr => { pendTr.clear(); for (const o of trees()) { dropTop(o); o._swap = false; o._topG = null; o._topReq = 0; delete o._L; delete o._F; delete o.fell; delete o.cut; delete o._ring; } Wd.decorGone.clear(); if (!tr) return; if (tr._gone) { for (const k of tr._gone) Wd.decorGone.add(k); dropGone(); }
+  const byId = new Map(trees().map(o => [treeId(o), o])); for (const [id, [c, st, wz]] of Object.entries(tr)) { if (id === '_gone') continue; const o = byId.get(id); if (!o) { pendTr.set(id, [c, st, wz]); continue; } replay(o, c ? c.split(',').map(v => parseInt(v, 36)) : [], st, wz ?? -1); } };
 function replay(o, cells, st, wz) { const T = live(o); o.cut = []; o._cc = o._cc || collideCells(o);
   // replay in order: the fall happens at the same cut as it did live
   for (const i of cells) { if (o.fell) break; if (isW(T.g[i])) { T.g[i] = 0; o.cut.push(i); } }
@@ -242,7 +265,7 @@ function collideCells(o) { const out = []; const T = base(o).T; const c = Math.c
     const X = Math.floor(o.x + wx * c - wy * s), Z = Math.floor(o.z - wx * s - wy * c), Y = Math.floor(o.y + wz), k = X + ',' + Y + ',' + Z; if (!seen.has(k) && Wd.get(X, Y, Z) === Wd.B.collide) { seen.add(k); out.push([X, Y, Z]); } } }
   return out; }
 // another player's stroke or stage change
-hooks.treeEvent = ev => { const o = trees().find(q => treeId(q) === ev.id); if (!o) return; o._cc = o._cc || collideCells(o);
+hooks.treeEvent = ev => { if (ev.k === 'gone') { Wd.decorGone.add(ev.key); dropGone(); return; } const o = trees().find(q => treeId(q) === ev.id); if (!o) return; o._cc = o._cc || collideCells(o);
   if (ev.k === 'cut') { applyCut(o, ev.c, false); burst(toGame(o, ...((() => { const T = live(o), [x, y, z] = xyz(T, ev.c[0]); return [(x + T.off[0]) * T.vs, (y + T.off[1]) * T.vs, (z + T.off[2]) * T.vs]; })())), 0x9a7a52, 5, 2); sfx.chop(); }
   else if (ev.k === 'stage' && o.fell && o._F && o._F.done && ev.st > o.fell.stage) setStage(o, ev.st, false); };
 hooks.treeTick = tick;

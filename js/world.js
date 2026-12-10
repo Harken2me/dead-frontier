@@ -567,8 +567,10 @@ function tree(x, z) { if (!inb(x, GY + 9, z)) return; const h = 4 + Math.floor(h
 const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); };
 
 // Developer Studio build plot: bedrock, stone and dirt up to the ground layer, then flat grass (or the chosen ground block)
-export function resetWorld() { clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear(); decorRev++; }
-export let decorRev = 0; export const bumpDecor = () => { decorRev++; }; // changes whenever objects are added to or dropped from the decor list in bulk
+export function resetWorld() { decorGone.clear(); clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear(); decorRev++; }
+export let decorRev = 0; export const bumpDecor = () => { decorRev++; };
+// objects players removed for good (logs cut up): their keys, so a regenerated column or a reload leaves them out (saved with the trees)
+export const decorGone = new Set(); export const decorKey = o => o.type + '|' + Math.round(o.x * 4) + '|' + Math.round(o.z * 4); // changes whenever objects are added to or dropped from the decor list in bulk
 export function generateFlat(top = 'grass') {
   resetWorld();
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);
