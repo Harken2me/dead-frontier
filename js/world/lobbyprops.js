@@ -1,7 +1,8 @@
 // Riverside General Hospital, ground floor pieces: the lobby (information kiosk, security arch and bag table), the gift shop
 // (gondola shelves, spinner card rack, flower cooler, deflated balloons) and the cafeteria/kitchen (serving line, tray rack,
 // commercial range, walk-in fridge door, dish machine). No power: dead screens, warm fridges, dead flowers.
-// Built with the voxMesh/h3 that props.js passes in. 1/16 m boxes, each model faces +z, centred on its footprint, resting on y = 0.
+// Built with the voxMesh/h3 that props.js passes in. 1/16 m boxes, centred on the footprint, resting on y = 0. The visitor side of the kiosk
+// and the tray-slide side of the serving line face -z; the rest face +z.
 export const LOBBY_LOOKS = {
   infokiosk: ['Papers everywhere', 'Screen knocked over'], secarch: ['Standing', 'Side panel off, wires out'], bagtable: ['Bins left on it', 'Stripped, bins on the floor'],
   giftshelf: ['Half looted', 'Picked bare'], cardrack: ['Get well cards', 'Knocked over'], flowercooler: ['Dead flowers', 'Door smashed'], balloons: ['Get well, sagging', 'Burst, on the floor'],
@@ -23,7 +24,7 @@ export function lobbyModel(type, seed, lk, voxMesh, h3) {
     for (let x = 0; x < NX; x++) { const bow = Math.round(3 * Math.sin(Math.PI * x / (NX - 1))); box(x, 0, 6 - bow, x, 16, 12, CREAM); box(x, 17, 5 - bow, x, 18, 12, WOOD); box(x, 12, 7 - bow, x, 14, 7 - bow, [40, 92, 140]); }
     for (let x = 4; x < 28; x += 2) box(x, 13, 7 - Math.round(3 * Math.sin(Math.PI * x / 31)) - 1, x, 13, 7 - Math.round(3 * Math.sin(Math.PI * x / 31)) - 1, [236, 236, 230]); // the lettering, a row of pale ticks
     box(1, 10, 12, 30, 10, 16, WOOD); box(1, 0, 15, 30, 9, 16, mul(CREAM, .8)); // inner desk
-    if (lk === 0) { box(15, 19, 9, 16, 24, 10, DSTEEL); box(12, 24, 9, 19, 29, 10, BLACK); box(13, 25, 10, 18, 28, 10, [44, 50, 56]); }
+    if (lk === 0) { box(15, 19, 10, 16, 24, 11, DSTEEL); box(12, 24, 9, 19, 29, 10, BLACK); box(13, 25, 9, 18, 28, 9, [44, 50, 56]); /* dead touchscreen facing the visitors (-z) */ }
     else { box(15, 19, 9, 16, 20, 10, DSTEEL); box(10, 0, 0, 17, 1, 5, BLACK); box(11, 1, 1, 16, 1, 4, (x, y, z) => h3(x, z, 3, seed) < .4 ? [70, 80, 86] : [44, 50, 56]); } // screen on the floor, cracked
     for (let i = 0; i < 14; i++) { const x = Math.floor(r(i) * 30) + 1, z = i < 6 ? 12 + Math.floor(r(i + 20) * 4) : Math.floor(r(i + 20) * 4), y = i < 6 ? 11 : 0; box(x, y, z, x + 1, y, z + 1, r(i + 40) < .3 ? [200, 196, 150] : [232, 230, 222]); }
     return out(NX, NY, NZ); }
