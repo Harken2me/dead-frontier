@@ -118,12 +118,12 @@ function update(dt) {
   P.vel.x = lerp(P.vel.x, tx, clamp(acc * dt, 0, 1)); P.vel.z = lerp(P.vel.z, tz, clamp(acc * dt, 0, 1));
   const lad = onLadder(); if (lad) { // ladders: forward or jump climbs, back or crouch goes down, letting go holds on
     const up = mz < -.3 || keys.Space, down = mz > .3 || state.crouch; P.vel.y = up ? 3.2 : down ? -3.2 : 0; if (up || down) { stepT -= dt; if (stepT <= 0) { sfx.step(); stepT = .38; } } P.ground = false; }
-  else if (swim) { if (P.climbT > 0) { P.climbT -= dt; P.vel.y = 4.8; } else { const want = keys.Space ? 3.2 : state.crouch ? -2.6 : clamp((wS.surf - (P.pos.y + 1.38)) * 3, -1.2, 1.6); P.vel.y = lerp(P.vel.y, want, clamp(dt * 5, 0, 1)); } P.ground = false; } /* float with the eyes just above the surface */
+  else if (swim) { if (P.climbT > 0) { P.climbT -= dt; P.vel.y = 4.8; } else { const want = keys.Space ? 3.2 : state.crouch || state.diveHold ? -2.6 : clamp((wS.surf - (P.pos.y + 1.38)) * 3, -1.2, 1.6); P.vel.y = lerp(P.vel.y, want, clamp(dt * 5, 0, 1)); } P.ground = false; } /* float with the eyes just above the surface */
   else { P.vel.y -= (wS && wS.waist ? 18 : 26) * dt; if (keys.Space && P.ground) { P.vel.y = wS && wS.waist ? 6.5 : 8.4; P.ground = false; } }
   [bx, bz] = P.sit ? [0, 0] : moveBody(P, PW, PH, dt);
   if (swim && (bx || bz) && ml > .3 && !(P.climbT > 0)) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), sy = Math.floor(wS.surf); /* swim into a bank: haul yourself out */
     if (solid(ax, sy, az) && !solid(ax, sy + 1, az) && !solid(ax, sy + 2, az) || !solid(ax, sy + 1, az) && solid(ax, sy - 1, az) && !solid(ax, sy + 2, az)) P.climbT = .34; }
-  if (!swim) P.climbT = 0;
+  if (!swim) P.climbT = 0; state.swimming = swim;
   if (wS && !swim && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y); /* wading up a bank: step out without a jump */
     if (solid(ax, fy, az) && !solid(ax, fy + 1, az) && !solid(ax, fy + 2, az) && !solid(Math.floor(P.pos.x), fy + 2, Math.floor(P.pos.z))) P.vel.y = 8.2; } } if (P.sit) { P.vel.set(0, 0, 0); P.pos.copy(P.sit.seat); P.ground = true; }
   if (isTouch && !state.fly && P.ground && (bx || bz) && ml > .3) { const ax = Math.floor(P.pos.x + Math.sign(tx) * .6), az = Math.floor(P.pos.z + Math.sign(tz) * .6), fy = Math.floor(P.pos.y);
