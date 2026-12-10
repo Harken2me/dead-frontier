@@ -4,7 +4,7 @@ import '../core/viewmodel.js';
 import * as THREE from 'three';
 import { state } from '../core/state.js';
 import { $, clamp, lerp, rnd, sm } from '../core/util.js';
-import { hemi, scene, skyU, sun, vmHemi, vmSun, U } from '../core/render.js';
+import { hemi, scene, skyU, sun, vmHemi, vmSun, U, waterU } from '../core/render.js';
 import { signMeshes } from '../world/scenery.js';
 import { P } from './player.js';
 import { SHAFT_U } from '../props.js';
@@ -14,7 +14,7 @@ import * as Wd from '../world.js';
 import { closeOv, openOv } from '../ui/overlays.js';
 
 // ---------- survival, time, quests ----------
-state.clock = 18 * 60 + 20; state.day = 1;
+state.clock = 6 * 60; state.day = 1; /* new worlds start at 6:00 AM */
 const stats = { crates: 0, placed: 0, kills: 0, noteRead: false, sleptOnce: false };
 const QUEST = [ { t: 'Read the note in your motel room', done: () => stats.noteRead },
   { t: () => `Search supply crates (${Math.min(stats.crates, 3)}/3)`, done: () => stats.crates >= 3 },
@@ -64,7 +64,7 @@ function applyTime() { const { el, dir } = sunState(); let p;
   if (WX.grey) { const g = WX.grey * (1 - night * .6); for (const k of ['uZen', 'uMid', 'uHor']) skyU[k].value.lerp(GREY.clone().multiplyScalar(lerp(1, .25, night)), g); scene.fog.color.lerp(GREY.clone().multiplyScalar(lerp(.8, .2, night)), g); skyU.uSunVis.value *= 1 - WX.grey * .85; }
   if (WX.warm) scene.fog.color.lerp(C(.86, .78, .66).multiplyScalar(lerp(1, .2, night)), WX.warm * (1 - night));
   const sunUp = sm(-1, 4, el); SHAFT_U.uDay.value = sm(-1, 6, el) * (1 - (state.rain || 0) * .85) * lerp(1.25, 1, sm(8, 30, el)); SHAFT_U.uTime.value = performance.now() / 1000; const moonDir = dir.clone().negate(); moonDir.y = Math.abs(moonDir.y) + .5; moonDir.normalize();
-  const L = sunUp > .01 ? dir : moonDir; sun.userData.dir = L.clone().multiplyScalar(80);
+  if (waterU) waterU.uNight.value = 1 - sunUp; const L = sunUp > .01 ? dir : moonDir; sun.userData.dir = L.clone().multiplyScalar(80);
   sun.intensity = (sunUp * lerp(3.1, 2.6, sm(10, 40, el)) + (1 - sunUp) * .35) * (1 - (WX.grey || 0) * .65) * (1 - (WX.warm || 0) * .15); sun.color.setRGB(1, lerp(.62, .92, sm(5, 35, el)), lerp(.36, .82, sm(5, 35, el))).lerp(C(.55, .65, 1), 1 - sunUp);
   hemi.intensity = lerp(1, .14, night) + sm(0, 25, el) * .32 + sunUp * .22; hemi.color.copy(p[1]).lerp(C(.6, .6, .75), .4); hemi.groundColor.setRGB(.28, .2, .14).multiplyScalar(1 - night * .7); // brighter fill on the shade side, already from early morning
   U.uAmb.value = hemi.intensity; U.uLeaf.value = (sunUp * .3 + (1 - night) * .05) * (1 - (state.rain || 0) * .4); vmHemi.intensity = lerp(1.2, .25, night); vmSun.color.copy(sun.color); vmSun.intensity = sun.intensity * .45; // uLeaf: light through leaves

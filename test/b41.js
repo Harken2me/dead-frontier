@@ -31,6 +31,10 @@ if (!process.env.QUICK) { await ev(() => { const st = document.createElement('st
   if (want('pond2') && I.pond) await shot('pond2', I.pond.x - I.pond.rx - 5, I.pond.z + 8, I.pond.x + 2, I.pond.z, 7, -.45, 7 * 60 + 20);
   if (want('lily') && I.pond) await shot('lily', I.pond.x + I.pond.rx - 1, I.pond.z + 2, I.pond.x - 3, I.pond.z, 1.6, -.45, 15 * 60);
   if (want('riffle2')) await shot('riffle2', I.rx - 6, I.rz - 6, I.rx, I.rz, 14, -1.0);
+  if (want('moon')) await shot('moon', I.rx - 20, I.rz - 9, I.rx + 30, I.rz + 6, 2, -.12, 20 * 60 + 17);
+  if (want('moonf')) { await ev(() => { __dbg.t = 20 * 60 + 17; }); await wait(1500); const d = await ev(async () => { const R = await import('/js/core/render.js'); return [R.sun.userData.dir.x, R.sun.userData.dir.z]; });
+    const x0 = I.rx - 10, z0 = I.rz - 9; await shot('moonf', x0, z0, x0 + d[0], z0 + d[1], 2, -.12, 20 * 60 + 17); }
+  if (want('dusk')) await shot('dusk', I.bx - 4, I.bz - I.bs * 30, I.bx - 20, I.bz - I.bs * 60, 1.8, -.05, 19 * 60 + 30);
   if (want('swamp') && I.sw) await shot('swamp', I.sw[0] - 10, I.sw[1] - 10, I.sw[0], I.sw[1], 2.5, -.2, 9 * 60, 'mist');
   if (want('marsh') && I.mw) await shot('marsh', I.mw[0] - 8, I.mw[1] - 8, I.mw[0] + 4, I.mw[1] + 4, 2, -.15);
   for (let k = 0; k < I.creeks.length; k++) { const c = I.creeks[k], n = c.length;

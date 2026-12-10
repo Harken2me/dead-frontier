@@ -17,7 +17,7 @@ export function makeWaterMat(THREE, U, skyU) {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x, l = hgt[y * S + (x + S - 1) % S], r = hgt[y * S + (x + 1) % S], u = hgt[((y + S - 1) % S) * S + x], d = hgt[((y + 1) % S) * S + x];
     const nx = (l - r) * 5, nz = (u - d) * 5; data[i * 4] = Math.max(0, Math.min(255, 128 + nx * 127)); data[i * 4 + 1] = Math.max(0, Math.min(255, 128 + nz * 127)); data[i * 4 + 2] = foam[i] * 255; data[i * 4 + 3] = pat[i] * 255; }
   const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
-  const WU = { uRip: { value: tex }, uTime: U.uTime, uHor: skyU.uHor, uZen: skyU.uZen, uUnder: { value: 0 } };
+  const WU = { uRip: { value: tex }, uTime: U.uTime, uHor: skyU.uHor, uZen: skyU.uZen, uUnder: { value: 0 }, uNight: { value: 0 } };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .07, metalness: 0, transparent: true, depthWrite: true, side: THREE.DoubleSide });
   m.customProgramCacheKey = () => 'water1';
   m.onBeforeCompile = s => { Object.assign(s.uniforms, WU);
@@ -26,7 +26,7 @@ export function makeWaterMat(THREE, U, skyU) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
       vWa = aWa; vFl = aFl; vWp = (modelMatrix * vec4(position, 1.)).xyz; vNg = normal;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform sampler2D uRip; uniform float uTime, uUnder; uniform vec3 uHor, uZen; varying vec4 vWa; varying vec3 vFl; varying vec3 vWp; varying vec3 vNg;
+      uniform sampler2D uRip; uniform float uTime, uUnder, uNight; uniform vec3 uHor, uZen; varying vec4 vWa; varying vec3 vFl; varying vec3 vWp; varying vec3 vNg;
       vec3 wN; float wFoam, wScum, wPat;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       {
@@ -63,7 +63,9 @@ export function makeWaterMat(THREE, U, skyU) {
         if (uUnder > .5) diffuseColor.a = .75;
       }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor = mix(.06, .85, max(wFoam, wScum));`)
+      roughnessFactor = mix(.06, .85, max(wFoam, wScum)); roughnessFactor = max(roughnessFactor, .42 * uNight); /* moonlight: a soft broad sheen, not hard sparkles */`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      reflectedLight.directSpecular *= 1. - .8 * uNight;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
       normal = normalize((viewMatrix * vec4(wN, 0.)).xyz); if (!gl_FrontFacing && vNg.y > .5) normal = -normal;`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
