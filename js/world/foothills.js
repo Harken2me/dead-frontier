@@ -32,6 +32,10 @@ export function initFoothills(m) {
   farmRecords();
   const [sx, sz] = M.spawn, T = tileOf(sx >> 4, sz >> 4), surf = (x, z) => { const T2 = tileOf(x >> 4, z >> 4); return Math.round(T2.hgt[T2.idx(x, z)]); };
   Wd.spawns.player = [sx + .5, surf(sx, sz) + 1, sz + .5, Math.PI];
+  // start at the drive of the nearest farmstead (Lucas 2026-12-10: spawn near the new buildings), looking up the drive into the yard
+  { let best = null, bd = 1e9; for (const S of M.steads || []) { if (!S.lane) continue; const d = Math.hypot(S.ox - sx, S.oz - sz); if (d < bd) { bd = d; best = S; } }
+    if (best) { const S = best, u = .5, w = -5, x = S.ox + .5 + (u - .5) * S.U[0] + (w - .5) * S.W[0], z = S.oz + .5 + (u - .5) * S.U[1] + (w - .5) * S.W[1];
+      Wd.spawns.player = [x, Math.max(surf(Math.floor(x), Math.floor(z)), S.h) + 1.2, z, Math.atan2(-S.W[0], -S.W[1])]; fhStats.spawnStead = S.i; } }
   // a car the flood rolled off the road, upside down in the river below the bridge
   { const bz = Math.round(M.bridgeZ); for (let k = 0; k < 600; k++) { const h = hash2(k), z = bz + 8 + Math.floor(h[0] * 30), x = Math.round(M.roadX(z)) + 14 + Math.floor(h[1] * 24), T2 = tileOf(x >> 4, z >> 4), i = T2.idx(x, z);
       if (T2.wlev[i] !== WL || WL - Math.round(T2.hgt[i]) < 1 || WL - Math.round(T2.hgt[i]) > 2) continue; Wd.cars.push({ x: x + .5, z: z + .5, ry: h[2] * 6.28, kind: h[0] < .5 ? 'sedan' : 'pickup', flip: true, y: Math.round(T2.hgt[i]) + .8, cond: 4 }); break; } }
