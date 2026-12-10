@@ -31,7 +31,9 @@ if (!process.env.QUICK) {
       const W = __wd.Wd; let top = 0; for (let y = W.H - 1; y > 0; y--) { const v = W.get(Math.floor(x), y, Math.floor(z)); if (v && (W.DEF[v].solid || W.isLiquid(v)) && !/eaves|Thin|Tuft/.test(W.DEF[v].name)) { top = y; break; } }
       __dbg.tp(x, top + up, z, Math.atan2(-(tx - x), -(tz - z)), pitch); }, [x, z, tx, tz, up, pitch, t, wx]);
     for (let i = 0; i < 14; i++) { await wait(1000); const left = await ev(async () => { const Rr = await import('/js/core/render.js'); return Rr.streamChunks(__dbg.P.pos.x, __dbg.P.pos.z, 4); }); if (!left && i > 4) break; }
-    await wait(1500); await p.screenshot({ path: '/tmp/wt/b5_' + name + '.png' }); if (process.env.RINGS) console.log('rings ' + name, JSON.stringify(await ev(async () => (await import('/js/world/farland.js')).dbgRings()))); };
+    if (process.env.DBGCH) console.log('chdbg ' + name, JSON.stringify(await ev(async () => { const Rr = await import('/js/core/render.js'); let n = 0, empty = 0, noSph = 0; const ys = []; for (const c of Rr.chunks.values()) { n++; const g = c.ms[0].geometry; if (!g.attributes.position || !g.attributes.position.count) empty++; g.computeBoundingBox(); if (g.boundingBox) ys.push(Math.round(g.boundingBox.max.y)); if (window.__nocull) c.ms.forEach(m => m.frustumCulled = false); } return { n, empty, ys: ys.slice(0, 80) }; })));
+    await wait(1500); await p.screenshot({ path: '/tmp/wt/b5_' + name + '.png' }); if (process.env.RINGS) console.log('rings ' + name, JSON.stringify(await ev(async () => [(await import('/js/world/farland.js')).dbgRings(), (await import('/js/world/foothills.js')).fhInfo()]))); };
+  if (process.env.FARDBG) await ev(async (k) => { (await import('/js/world/farland.js')).farDbg[k] = true; }, process.env.FARDBG);
   const I = await ev(async () => { const F = await import('/js/world/foothills.js'), M = F.M; return { sp: M.spawn, bz: Math.round(M.bridgeZ), bx: Math.round(M.roadX(M.bridgeZ)), farm: M.farms[0], ridge: M.ridges[0], creek: M.creeks[0] && M.creeks[0].pts[Math.floor(M.creeks[0].pts.length / 2)].slice(0, 2).map(Math.round) }; });
   ok('places', I); const [sx, sz] = I.sp, only = process.env.ONLY ? process.env.ONLY.split(',') : null, want = n => !only || only.includes(n);
   if (want('spawn')) await shot('spawn', sx + .5, sz + .5, sx + .5, sz + 60, 0.6, -.05);
@@ -42,7 +44,7 @@ if (!process.env.QUICK) {
   if (want('aerial')) await shot('aerial', sx + .5, sz - 150, sx + 400, sz + 600, 70, -.2);
   if (want('far')) await shot('far', sx + 300, sz + 200, sx + 1300, sz + 300, 12, -.04);
   if (want('farm') && I.farm) await shot('farm', I.farm.x0 - 20, I.farm.z0 - 20, (I.farm.x0 + I.farm.x1) / 2, (I.farm.z0 + I.farm.z1) / 2, 6, -.2);
-  if (want('ridge') && I.ridge) await shot('ridge', I.ridge.x - 160, I.ridge.z - 120, I.ridge.x, I.ridge.z, 8, -.05);
+  if (want('ridge') && I.ridge) await shot('ridge', I.ridge.x - 160, I.ridge.z - 120, I.ridge.x, I.ridge.z, 30, -.08);
   if (want('creek') && I.creek) await shot('creek', I.creek[0] - 8, I.creek[1] - 8, I.creek[0], I.creek[1], 4, -.3);
   if (want('sunset')) await shot('sunset', sx + .5, sz - 40, sx - 500, sz + 300, 20, -.06, 19 * 60 + 5);
   ok('afterShots', await info());

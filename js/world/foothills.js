@@ -7,7 +7,7 @@ import { makeMacro, makeTile, TILE, WL } from './fhplan.js';
 import { genColumn } from './fhcol.js';
 import { decorVisual, removeDecorVisual } from './decor.js';
 
-export let M = null; let K = null, worker = null, gen = 0, inflight = 0, tickT = 0;
+export let M = null; let K = null, worker = null, gen = 0, inflight = 0, tickT = 0, lastReply = 0, lastM = null;
 const tiles = new Map(), ready = new Map(), asked = new Set(), flows = new Map(), kept = new Set();
 export const fhStats = { sync: 0, worker: 0, workerMs: 0, loads: 0, unloads: 0, decor: 0, initMs: 0, workerReady: false };
 const tileMain = (tx, tz) => { const k = tx * 1000 + tz; let T = tiles.get(k); if (T) { tiles.delete(k); tiles.set(k, T); return T; } T = makeTile(M, tx, tz); tiles.set(k, T); if (tiles.size > 3) tiles.delete(tiles.keys().next().value); return T; };
@@ -33,10 +33,11 @@ export function initFoothills(m) {
   return M; }
 const hash2 = k => { let h = (Math.imul(k + 1, 2654435761) ^ (M.seed >>> 0)) >>> 0; const r = []; for (let i = 0; i < 3; i++) { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0; r.push(h / 4294967296); } return r; };
 
-function startWorker(m) { if (worker) worker.terminate(); fhStats.workerReady = false;
+function startWorker(m) { if (worker) worker.terminate(); fhStats.workerReady = false; lastM = m; lastReply = performance.now(); asked.clear(); inflight = 0;
   try { worker = new Worker(new URL('./fhworker.js', import.meta.url), { type: 'module' }); } catch (e) { worker = null; console.warn('terrain worker unavailable, building on the main thread', e); return; }
   worker.onmessage = e => { const r = e.data; if (r.op === 'err') { console.warn('terrain worker:', r.err); return; } if (r.gen !== gen) return;
     if (r.op === 'ready') { fhStats.workerReady = true; return; }
+    lastReply = performance.now(); if (r.op === 'colerr') { console.warn('terrain worker column', r.cx, r.cz, r.err); asked.delete(Wd.colN(r.cx, r.cz)); inflight = Math.max(0, inflight - 1); return; }
     if (r.op === 'col') { const c = r.c, n = Wd.colN(c.cx, c.cz); asked.delete(n); inflight = Math.max(0, inflight - 1); fhStats.worker++; fhStats.workerMs += r.ms; if (!Wd.lazyIn(c.cx, c.cz)) ready.set(n, { secs: new Map(c.secs), st: c.st, decor: c.decor, flow: c.flow }); return; }
     if (r.op === 'far' && hooks.farData) hooks.farData(r); };
   worker.postMessage({ op: 'init', gen, seed: m.seed >>> 0, size: Wd.W, K }); }
@@ -53,7 +54,9 @@ function onUnload(cx, cz) { const n = Wd.colN(cx, cz); fhStats.unloads++; flows.
   D.length = k; if (gone) { fhStats.decor -= gone; Wd.bumpDecor(); } }
 
 // ask the worker for the columns around a point, nearest first, a few at a time; drop finished ones that fell far behind
-export function fhTick(px, pz, viewR) { if (!M || !worker || !fhStats.workerReady) return; const R = viewR + 3, ccx = Math.floor(px / 16), ccz = Math.floor(pz / 16);
+export function fhTick(px, pz, viewR) { if (!M || !worker) return;
+  if (inflight > 0 && performance.now() - lastReply > 10000) { console.warn('terrain worker stalled, restarting it'); fhStats.restarts = (fhStats.restarts || 0) + 1; startWorker(lastM); return; } /* never leave the far view and streaming stuck */
+  if (!fhStats.workerReady) return; const R = viewR + 3, ccx = Math.floor(px / 16), ccz = Math.floor(pz / 16);
   if (inflight < 3) { const list = []; for (const [dx, dz] of ring(R)) { const cx = ccx + dx, cz = ccz + dz; if (cx < 0 || cz < 0 || cx * 16 >= Wd.W || cz * 16 >= Wd.D) continue; const n = Wd.colN(cx, cz);
       if (Wd.lazyIn(cx, cz) || ready.has(n) || asked.has(n)) continue; asked.add(n); list.push([cx, cz]); if (list.length >= 6) break; }
     if (list.length) { inflight += list.length; worker.postMessage({ op: 'cols', gen, list }); } }

@@ -18,7 +18,7 @@ export function genColumn(M, T, K, cx, cz) {
   const put = (x, y, z, v) => { if (!inC(x, z) || y < 0 || y >= H) return; const sy = y >> 4; let a = secs.get(sy); if (!a) { if (!v) return; secs.set(sy, a = new Uint8Array(SEC3)); } a[((y & 15) * 16 + (z - Z0)) * 16 + (x - X0)] = v; };
   const get = (x, y, z) => { if (!inC(x, z) || y < 0 || y >= H) return 0; const a = secs.get(y >> 4); return a ? a[((y & 15) * 16 + (z - Z0)) * 16 + (x - X0)] : 0; };
   const stOf = new Map(), setSt = (x, y, z, v) => { if (inC(x, z)) stOf.set((y >> 4) * SEC3 + ((y & 15) * 16 + (z - Z0)) * 16 + (x - X0), v); };
-  const ix = (x, z) => T.idx(x, z), hgt = T.hgt, surf = (x, z) => Math.round(hgt[ix(x, z)]), bio = (x, z) => T.biome[ix(x, z)];
+  const ix = (x, z) => T.idx(x, z), hgt = T.hgt, surf = (x, z) => { const k = ix(x, z); return Math.round(k >= 0 ? hgt[k] : M.cellH(x, z)); }, /* farm rows can reach past the tile's margin */ bio = (x, z) => T.biome[ix(x, z)];
   const isPlant = id => id > 0 && K.plant[id] === 1;
   // ---- rows of the farm ditches and fences: worked out whole (they depend on their neighbours along the row) ----
   const rowCells = new Map(); // "x,z" -> [[y, id, state], ...] writes; ditch/fence rows get no other plants
@@ -36,7 +36,7 @@ export function genColumn(M, T, K, cx, cz) {
         const G = (x, y) => { const c = cells.get(x * 1024 + y); return c ? c[0] : 0; };
         for (let x = xs; x <= xe; x++) { const h = surf(x, z), post = (x - F.x0) % 3 === 0, down = fbm(x / 12, 0, S + 47, 1) > .6;
           if (post && !(down && nz(x, z, 12) < .5)) { s(x, h + 1, B.deadBranch); if (nz(x, z, 13) < .8) s(x, h + 2, B.deadBranch); } else if (!down && nz(x, z, 14) < .85) { s(x, h + 2, B.deadLimb, 1); s(x, h + 1, B.tallGrass); } else if (down && nz(x, z, 15) < .5) s(x, h + 1, B.deadLimb, 1); }
-        for (let x = xs; x <= xe; x++) { const y = surf(x, z) + 2; if (G(x, y) !== B.deadLimb) continue; let e = x; while (G(e + 1, y) === B.deadLimb) e++;
+        for (let x = xs; x <= xe; x++) { const y = surf(x, z) + 2; if (G(x, y) !== B.deadLimb) continue; let e = x; while (e < xe && G(e + 1, y) === B.deadLimb) e++;
           if (G(x - 1, y) !== B.deadBranch && G(e + 1, y) !== B.deadBranch) for (let k = x; k <= e; k++) { s(k, y, 0); s(k, surf(k, z) + 1, B.deadLimb, 1); } x = e; }
         for (const [key, c] of cells) { const x = Math.floor(key / 1024), y = key - x * 1024; if (x < X0 || x > X0 + 15) continue; rowAdd(x, z, y, c ? c[0] : 0, c ? c[1] : 0); } } } }
   // ---- 1 ground: bedrock, stone, soil, a top that fits the biome; limestone on steep ground and in the hills ----
