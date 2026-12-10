@@ -59,12 +59,21 @@ function interact() { if (task) return; if (P.carry) { placeCarry(); return; } a
 // than the water's own level (the top water cell of the column it came from). Bounded, so a breach drains into a trench, not a
 // cave system. No pressure or flow simulation: dig a channel from the river and it fills; wall it off and the rest stays.
 const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+// water pours in: an opened cell beside or under water fills one step at a time (about a tenth of a second per metre), running
+// down first and then spreading, so a dug hole floods visibly instead of the water just appearing. Never above the source level.
+const POUR_MS = 110;
 function fillWater(x, y, z, max = 256) { let src = 0, lev = -1;
   for (const [a, b, c] of SIDES) { const id = get(x + a, y + b, z + c); if (!Wd.isLiquid(id)) continue; let t = y + b; while (Wd.isLiquid(get(x + a, t + 1, z + c))) t++; if (t > lev) { lev = t; src = id; } }
-  if (!src || y > lev) return 0; const q = [[x, y, z]], seen = new Set([x + ',' + y + ',' + z]); let n = 0;
-  while (q.length && n < max) { const [cx, cy, cz] = q.shift(), e = get(cx, cy, cz); if ((e && !isPlant(e)) || !Wd.inb(cx, cy, cz)) continue; setBlock(cx, cy, cz, src); n++;
-    for (const [a, b, c] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]]) { const k = (cx + a) + ',' + (cy + b) + ',' + (cz + c); if (seen.has(k) || cy + b > lev) continue; seen.add(k); const v = get(cx + a, cy + b, cz + c); if (!v || isPlant(v)) q.push([cx + a, cy + b, cz + c]); } }
-  return n; }
+  if (!src || y > lev) return 0; const seen = new Set([x + ',' + y + ',' + z]); let n = 0, front = [[x, y, z]];
+  const open = (cx, cy, cz) => { const e = get(cx, cy, cz); return Wd.inb(cx, cy, cz) && (!e || isPlant(e)); };
+  let wait = []; /* sideways cells held back while the water is still falling */
+  const step = () => { const side = [], down = [];
+    for (const [cx, cy, cz] of front) { if (n >= max || !open(cx, cy, cz)) continue; setBlock(cx, cy, cz, src); n++;
+      for (const [a, b, c] of [[0, -1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]]) { const k = (cx + a) + ',' + (cy + b) + ',' + (cz + c); if (seen.has(k) || cy + b > lev || !open(cx + a, cy + b, cz + c)) continue; seen.add(k); (b < 0 ? down : side).push([cx + a, cy + b, cz + c]); } }
+    if (n === 1 || (n % 6 === 0 && front.length)) sfx.splash?.();
+    if (down.length) { front = down; wait = wait.concat(side); } else { front = side.concat(wait); wait = []; } /* falling water goes first, then it spreads */
+    if (front.length && n < max) setTimeout(step, POUR_MS); };
+  step(); return 1; }
 const WATER_NAMES = ['', 'river water', 'pond water', 'swamp water'];
 const lookWater = () => { if (state.underwater) return null; const h = Wd.raycast(eyeV, dirV, 3.2, id => id !== 0 && id !== B.collide); return h && Wd.isLiquid(h.id) ? h : null; };
 // drinking straight from the river: it quenches, but untreated water can turn your stomach (swamp water most of all)

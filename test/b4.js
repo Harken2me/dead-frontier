@@ -37,6 +37,11 @@ ok('dig', await ev(async () => { const I = await import('/js/game/interact.js'),
   // place a block into the water: it takes the cell
   I.setBlock(x, 36, z - 2, W.B.dirt); const placed = W.DEF[W.get(x, 36, z - 2)].name;
   return { first: name, filled, trench: n, above: high, placed }; }));
+ok('pour', await ev(async () => { const I = await import('/js/game/interact.js'), W = __wd.Wd, Pl = __P, sleep = ms => new Promise(r => setTimeout(r, ms));
+  const x = 260; let z = Math.round(Pl.riverZ(x)); while (W.isLiquid(W.get(x, 36, z)) || W.isLiquid(W.get(x - 1, 36, z)) || W.isLiquid(W.get(x + 1, 36, z))) z--; /* z = the dry wall at the north edge */ /* a 3 x 3, 3 deep pit behind a 1-cell wall at the water's edge, then open the wall */
+  for (let dz = 1; dz <= 3; dz++) for (let dx = -1; dx <= 1; dx++) for (let y = 40; y >= 34; y--) { const id = W.get(x + dx, y, z - dz); if (id && !W.isLiquid(id)) W.set(x + dx, y, z - dz, 0); }
+  const cnt = () => { let n = 0; for (let dz = 1; dz <= 3; dz++) for (let dx = -1; dx <= 1; dx++) for (let y = 34; y <= 36; y++) n += W.isLiquid(W.get(x + dx, y, z - dz)) ? 1 : 0; return n; };
+  const t0 = cnt(); I.breakBlock({ x, y: 36, z, id: W.get(x, 36, z) }); const t = [cnt()]; for (let k = 0; k < 8; k++) { await sleep(150); t.push(cnt()); } await sleep(3000); t.push(cnt()); return { before: t0, wall: W.DEF[W.get(x, 36, z)].name, pitFilledOverTime: t, of: 27 }; }));
 ok('errors', errs.slice(0, 5)); console.log('B4 ' + JSON.stringify(R));
 if (!process.env.QUICK) {
   // shot(name, camera x/z, target x/z, height above the ground (or water) under the camera, pitch, time, weather)
