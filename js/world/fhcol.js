@@ -4,6 +4,7 @@
 // Same steps as the 512 m test region (terrain.js): ground, bridge, water, fields, plants and trees, water plants, natural objects,
 // flood debris, water features, half-height ground. Returns block sections, block states and the column's objects (decor).
 import { WL, HMAX, BIOME, hash, fbm, smooth, rng } from './fhplan.js';
+import { roadSurface, roadBridges, roadCulverts, roadDitches, roadThings } from './fhroadcol.js';
 
 const SEC3 = 4096, SY0 = -8;
 export const STATE_OFS = 1 << 22; // state entries in a column diff sit above every block cell number
@@ -57,15 +58,14 @@ export function genColumn(M, T, K, cx, cz) {
       case BIOME.farm: top = B.tilled; break;
       default: top = fbm(x / 9, z / 9, S + 31, 2) > .62 ? B.moss : v < .8 ? B.litter : B.soilDark; }
     put(x, h, z, top); }
-  // ---- 2 the bridge: a concrete deck on piers where the highway crosses the channel ----
-  for (let z = Z0; z < Z0 + 16; z++) { const xc = Math.round(M.roadX(z)); if (xc + 4 < X0 || xc - 4 > X0 + 15) continue; const y = Math.round(M.roadHAt(z));
-    for (let x = xc - 4; x <= xc + 4; x++) { if (!inC(x, z)) continue; const k = ix(x, z); if (T.rivD[k] >= 18) continue;
-      put(x, y, z, Math.abs(x - xc) <= 3 ? B.asphalt : B.concrete); if (Math.abs(x - xc) === 4) put(x, y + 1, z, B.concrete); if (z % 8 === 0 && Math.abs(x - xc) < 4) for (let yy = Math.round(hgt[k]); yy < y; yy++) put(x, yy, z, B.concrete); } }
+  // ---- 2 roads (fhroadcol.js): surfaces, overgrowth and paint, then the bridges ----
+  const RC = { M, T, K, X0, Z0, put, get, setSt, surf, ix, nz, decor, isPlant, inC, half: new Set() }; roadSurface(RC); roadBridges(RC);
   // ---- 2b water: every planned water column filled from its bed up to its level (bridge piers stay dry inside) ----
   const WB = [0, B.water, B.waterStill, B.waterSwamp];
   let flow = null; for (let z = Z0; z < Z0 + 16; z++) for (let x = X0; x < X0 + 16; x++) { const k = ix(x, z), L = T.wlev[k]; if (L < 0) continue; const id = WB[T.wkind[k]];
     for (let y = Math.max(1, Math.min(H - 10, Math.round(hgt[k]))) + 1; y <= L; y++) { const e = get(x, y, z); if (!e || isPlant(e)) put(x, y, z, id); }
     const sp = T.flow[k * 3 + 2]; if (sp > 0) { if (!flow) flow = new Float32Array(768); const q = ((z - Z0) * 16 + x - X0) * 3; flow[q] = T.flow[k * 3]; flow[q + 1] = T.flow[k * 3 + 1]; flow[q + 2] = sp; } }
+  roadCulverts(RC, (x, z, fx, fz, sp) => { if (!flow) flow = new Float32Array(768); const q = ((z - Z0) * 16 + x - X0) * 3; flow[q] = fx; flow[q + 1] = fz; flow[q + 2] = sp; }); /* creeks under the roads */
   // ---- 3 fields: corn, wheat and a fallow strip going back to grass, weeds reclaiming the gaps; stubble where the harvest stopped ----
   for (const F of M.farms) { if (F.x1 < X0 || F.x0 > X0 + 15 || F.z1 < Z0 || F.z0 > Z0 + 15) continue; const w3 = (F.x1 - F.x0) / 3;
     for (let z = Math.max(F.z0, Z0); z <= Math.min(F.z1, Z0 + 15); z++) for (let x = Math.max(F.x0, X0); x <= Math.min(F.x1, X0 + 15); x++) { const h = surf(x, z), edge = Math.min(x - F.x0, F.x1 - x, z - F.z0, F.z1 - z), v = nz(x, z, 3);
@@ -88,6 +88,7 @@ export function genColumn(M, T, K, cx, cz) {
   const treeCand = (x, z) => { const k = ix(x, z); if (k < 0) return null; const b = T.biome[k], v = nz(x, z, 4), w = nz(x, z, 5);
     if (b === BIOME.water) { const L = T.wlev[k]; return T.wkind[k] === 3 && v > .985 && L - surf(x, z) <= 1 ? 'dead' : null; }
     if (b === BIOME.road || b === BIOME.farm || b === BIOME.river || rowCell(x, z)) return null;
+    if (T.rk[k] >= 0 && T.roadD[k] < (T.rbr[k] ? 9 : [7.5, 5, 2.5][T.rk[k]])) return null; /* a cleared verge along the roads, nothing growing up through a bridge */
     if (b === BIOME.forest) { const s = standAt(x, z), clus = .4 + fbm(x / 14, z / 14, S + 97, 2) * 1.3; return v < .038 * STAND[s].d * clus * smooth(.3, .48, fbm(x / 40, z / 40, S + 95, 2)) ? (s === 'river' ? (w < .3 ? 'willow' : w < .55 ? 'birch' : w < .8 ? 'maple' : 'oak') : w < .35 ? 'oak' : w < .6 ? 'maple' : w < .82 ? 'hickory' : w < .94 ? 'birch' : 'dead') : null; }
     if (b === BIOME.pine) return v < .03 ? (w < .9 ? 'pine' : 'dead') : null;
     if (b === BIOME.meadow) return v >= .76 && v < .762 ? (w < .5 ? 'oak' : 'hickory') : null;
@@ -122,6 +123,7 @@ export function genColumn(M, T, K, cx, cz) {
         else { if (dep <= 1 && sp < .5 && sh <= 2 && v < .32) p(w < .45 ? B.rushes : w < .8 ? B.cattails : B.cattailsDead); else if (sp < .36 && dep <= 2 && fbm(x / 6, z / 6, S + 137, 2) > .6 && v < .55) p(B.lilyPads); } }
       else { const ns = nearStill(x, z), b = T.biome[k]; if (!ns || b === BIOME.road || b === BIOME.farm || rowCell(x, z) || treeAt.has(x + ',' + z)) continue; const h = surf(x, z), e = get(x, h + 1, z); if (e && !isPlant(e)) continue;
         if (v < .3) put(x, h + 1, z, ns === 3 ? (w < .4 ? B.cattailsDead : w < .7 ? B.sedge : B.rushes) : (w < .5 ? B.cattails : w < .75 ? B.rushes : B.sedge)); else if (v < .36) put(x, h + 1, z, B.buttonbush); else if (v < .5 && !e) put(x, h + 1, z, B.tallGrass); } } }
+  roadDitches(RC, (x, z) => treeAt.has(x + ',' + z) || rowCell(x, z));
   // ---- trees: an age, and a share of damage from the collapse years (dead, snapped, leaning, fallen, one burned stand) ----
   for (const [x, z, sp, s] of trees) { const rr = rng(seed, x, z), h = surf(x, z), k = ix(x, z), b = T.biome[k], inWater = b === BIOME.water, gy = inWater ? h : h;
     const u = rr(), q = rr(), edge = s === 'edge' && b !== BIOME.pine, [pOld, pYoung] = { young: [.03, .7], old: [.45, .1], open: [.3, .2], thicket: [.05, .6] }[s] || (edge ? [.06, .55] : [.16, .3]);
@@ -151,8 +153,7 @@ export function genColumn(M, T, K, cx, cz) {
   for (let z = Z0; z < Z0 + 16; z++) for (let x = X0; x < X0 + 16; x++) { const k = ix(x, z), d = T.rivD[k]; if (d > 15) continue;
     if (d >= 10.5 && d <= 14 && T.biome[k] !== BIOME.road && hash(x, z, S + 511) < .016 && free(x, z)) { const r = rng(seed, 'drift', x, z), t = pick(r, ['driftwood', 'driftwood', 'driftwood', 'branch', 'branch', 'tyre', 'bag', 'bag', 'jugs', 'litter', 'barrel']); fl(t, x + .5, surf(x, z) + 1, z + .5, t === 'driftwood' ? Math.floor(r() * 2) : t === 'branch' ? Math.floor(r() * 3) : 0, r() * 6.28); }
     else if (T.wlev[k] === WL && T.wkind[k] === 1 && WL - surf(x, z) <= 1 && T.roadD[k] >= 6 && hash(x, z, S + 513) < .015 && !get(x, surf(x, z) + 1, z)) { const r = rng(seed, 'shallow', x, z), t = pick(r, ['tyre', 'barrel', 'branch', 'driftwood', 'fallenlog', 'bag']); fl(t, x + .5, surf(x, z) + 1, z + .5, t === 'fallenlog' ? Math.floor(r() * 5) : t === 'branch' ? Math.floor(r() * 3) : t === 'driftwood' ? Math.floor(r() * 2) : 0, r() * 6.28); } }
-  for (let z = Z0; z < Z0 + 16; z++) { if (z % 8) continue; const xc = Math.round(M.roadX(z)); if (M.rivDAt(xc, z) >= 9 || !inC(xc - 6, z)) continue; const r = rng(seed, 'jam', z);
-    for (let q = 0; q < 4; q++) { const t = q === 0 ? 'fallenlog' : pick(r, ['branch', 'driftwood', 'branch']); fl(t, xc - 5.2 - r() * 1.6, WL + .62 + r() * .2, z + (r() - .5) * 2.4, t === 'fallenlog' ? 1 + Math.floor(r() * 3) : Math.floor(r() * 2), Math.PI / 2 + (r() - .5) * .7); } }
+  /* log jams against the bridge piers: fhroadcol.js roadThings */
   // ---- 5c water features: creek boulders, stepping stones and a fallen log per creek, riffle stones, cut banks, swamp logs, pond docks ----
   const dk = (type, x, y, z, v, ry) => decor.push({ type, v, x, y, z, ry, sd: (Math.floor(x) * 13 + Math.floor(z) * 7) | 0, cond: 2 });
   { const cp = T.creekPts; for (let q = 0; q < cp.length; q += 2) { const ci = cp[q], k = cp[q + 1], C = M.creeks[ci], n = C.pts.length, [x, z, dx, dz] = C.pts[k];
@@ -169,6 +170,7 @@ export function genColumn(M, T, K, cx, cz) {
       if (!get(sx + 1, L, pd.z)) put(sx + 1, L, pd.z, B.boards); }
     for (let k = 0, c = 0; k < 400 && c < 5; k++) { const x = pd.x + Math.round((R() - .5) * pd.rx * 2), z = pd.z + Math.round((R() - .5) * pd.rz * 2), ry = R(); if (!wat(x, z)) continue; const i = ix(x, z); if (i < 0 || L - surf(x, z) > 1) continue;
       const t = ['tyre', 'barrel', 'tyre', 'bag', 'jugs'][c]; c++; if (inC(x, z) && !get(x, L + 1, z)) dk(t, x + .5, surf(x, z) + 1, z + .5, 0, ry * 6.28); } });
+  roadThings(RC); /* guardrails, signs, wrecks, barricades */
   // ---- 5b half-height ground: open ground whose true height sits in the lower half of its block becomes a half block ----
   { const busy = new Set(decor.map(o => Math.floor(o.x) + ',' + Math.floor(o.z)));
     for (let z = Z0; z < Z0 + 16; z++) for (let x = X0; x < X0 + 16; x++) { const k = ix(x, z), b = T.biome[k]; if (b === BIOME.road || b === BIOME.farm || b === BIOME.river || b === BIOME.water || b === BIOME.bank || T.rivD[k] < 13) continue;

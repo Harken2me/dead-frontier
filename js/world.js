@@ -179,8 +179,14 @@ export const isPlant = id => id > 0 && DEF[id] !== undefined && DEF[id].plant;
 export const isLiquid = id => id > 0 && DEF[id] !== undefined && DEF[id].liquid > 0;
 // flowing water: (x, z) -> [dx, dz, speed m/s] or null for still water. The world generator sets it; edits never change it.
 export let flowAt = null; export const setFlowAt = f => { flowAt = f; };
+// Phase B6 roads: cracked asphalt (his DF_ROAD_003 crack tiles as the top). Road blocks (asphalt, cracked asphalt) carry their
+// ground extras in the block state on the big lazy maps: bits 0-3 overgrowth overlay + 1 (his DF_ROAD_005), bits 4-5 paint
+// (1 yellow, 2 white), bit 7 paint runs along x; bit 6 is the half-height flag every terrain block uses.
+def('asphaltCracked', { top: 'crack*', side: 'asphaltSide', bottom: 'gravel', hard: 2.2, label: 'Cracked asphalt' });
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
+for (const n of ['asphalt', 'asphaltCracked', 'gravel']) DEF[B[n]].terr = true; /* graded roads step in half blocks */ DEF[B.asphalt].road = DEF[B.asphaltCracked].road = true;
+export const ROAD_OV = 15, ROAD_PAINT = 48, ROAD_X = 128;
 for (const n of ['extPanel', 'drywallGreen', 'drywallCream', 'drywallWhite', 'wainscot', 'column', 'wallpaper', 'plaster', 'brick', 'brickBrown', 'siding', 'sidingBlue', 'concrete', 'planks', 'trim', 'boards', 'window', 'windowLit', 'rust']) DEF[B[n]].grime = true; // wall streaks in the shader
 
 // ---- storage ----
@@ -763,7 +769,7 @@ export function generate() {
 
 // ---- meshing ----
 let L = {}; // layer names -> index (set by init)
-const variants = { 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 6, 'dryDirt*': 6, 'mud*': 6, 'riverMud*': 4, 'clay*': 4, 'meadow*': 8, 'patchy*': 8, 'litter*': 8, 'needles*': 6, 'moss*': 4,
+const variants = { 'crack*': 12, 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDark*': 6, 'dryDirt*': 6, 'mud*': 6, 'riverMud*': 4, 'clay*': 4, 'meadow*': 8, 'patchy*': 8, 'litter*': 8, 'needles*': 6, 'moss*': 4,
   'limestone*': 4, 'limestoneTop*': 3, 'rock*': 6, 'mossRockSide*': 4, 'sand*': 6, 'wetSand*': 4, 'pebbles*': 6, 'ash*': 4, 'scorched*': 6, 'ivy*': 3, 'ivy_sparse*': 2, 'ivy_patch*': 2, 'ivy_climb*': 2, 'ivy_base*': 2, 'ivy_top*': 2, 'ivy_hang*': 2, 'ivy_spread*': 2, 'ivy_dead*': 2 };
 const LOG_END = [[0, 1], [2, 3], [4, 5]]; // faces that show the rings for a log lying along x, standing (y), lying along z
 export const logAxis = (id, x, y, z) => { const d = DEF[id]; if (!d.top || d.shape || (d.nat !== 'tree' && d.nat !== 'burn')) return 1; const s = getState(x, y, z) & 3; return s === 1 ? 0 : s === 2 ? 2 : 1; };
@@ -794,7 +800,7 @@ export function buildChunk(cx, cz) {
     FACES.forEach((f, fi) => {
       P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]);
       if (nb && ((DEF[nb].opaque && !((f.d !== 1 || f.s < 0) && halfNb(nb, P[0], P[1], P[2]))) || (df.cutout && (nb === id || (df.nat === 'leaf' && DEF[nb].nat === 'leaf' && !DEF[nb].plant))))) return; // no hidden faces between leaf blocks
-      const layer = layerFor(id, fi, x, y, z); const base = T.p.length / 3; const ao = [];
+      const layer = layerFor(id, fi, x, y, z); const base = T.p.length / 3; const ao = []; roadExtras(df, fi, x, y, z); const rov = RX[0], rdc = RX[1];
       const lax = df.nat === 'tree' && df.top ? logAxis(id, x, y, z) : 1, swap = lax !== 1 && !LOG_END[lax].includes(fi) && !(lax === 2 && f.d === 1); // lying log: bark grain runs along it
       const corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
       for (const [cu, cv] of corners) {
@@ -810,7 +816,7 @@ export function buildChunk(cx, cz) {
         if (swap) { const t = tu; tu = tv; tv = t; }
         T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0);
         T.l.push(layer); T.e.push(df.nat === 'leaf' ? -1 : df.emit); T.sw.push(df.grime && f.d !== 1 && !clean ? -1 : 0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0));
-        const top = fi === 2 && y === GY && !LAZY; T.o.push(top ? ovl[z * W + x] : -1); T.dc.push(top ? dec[z * W + x] : -1);
+        const top = fi === 2 && y === GY && !LAZY; T.o.push(rov >= -1 ? rov : top ? ovl[z * W + x] : -1); T.dc.push(rdc >= -1 ? rdc : top ? dec[z * W + x] : -1);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) T.i.push(base + 1, base + 2, base + 3, base + 1, base + 3, base); else T.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
     });
@@ -843,17 +849,20 @@ function waterGeo(T) { const g = new THREE.BufferGeometry(); if (!T.p.length) re
   g.setAttribute('position', new THREE.Float32BufferAttribute(T.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(T.n, 3));
   g.setAttribute('aWa', new THREE.Float32BufferAttribute(T.a, 4)); g.setAttribute('aFl', new THREE.Float32BufferAttribute(T.f, 3)); g.setIndex(T.i); g.computeBoundingSphere(); return g; }
 // shaped block: every box face, culled only against full opaque neighbours on the cell boundary; textures keep world alignment
+// overgrowth overlay and paint decal kept in a road block's state (-2 = none set, fall back to the Classic per-column arrays)
+const RX = [-2, -2]; function roadExtras(df, fi, x, y, z) { RX[0] = RX[1] = -2; if (fi !== 2 || !df.road) return; const s = getState(x, y, z); if (!s) return; RX[0] = (s & 15) - 1; const p = (s >> 4) & 3; RX[1] = p ? (p - 1) * 2 + (s & 128 ? 1 : 0) : -1; }
 function addShape(T, x, y, z, id) { const df = DEF[id], wv = wearOf(x, y, z, id), boxes = cellBoxes(id, x, y, z, true), P = [0, 0, 0], Q = [0, 0, 0], wood = df.conn === 'wood' || df.conn === 'root', hv = !df.shape && !df.conn ? .5 : 0;
   for (const b of boxes) FACES.forEach((f, fi) => { const onEdge = f.s > 0 ? b[f.d + 3] >= 1 : b[f.d] <= 0;
     if (b[f.d + 3] - b[f.d] < 1e-3 && (f.s > 0) !== (b[f.d] < .5)) return; // flat sheet (ivy): only the side facing out of the wall
     if (onEdge) { P[0] = x; P[1] = y; P[2] = z; P[f.d] += f.s; const nb = get(P[0], P[1], P[2]); if (nb && DEF[nb].opaque && !((f.d !== 1 || f.s < 0) && halfNb(nb, P[0], P[1], P[2]))) return; }
     const sx = b[3] - b[0], sy = b[4] - b[1], sz = b[5] - b[2], gx = wood && !b[6] ? (sx > sy && sx >= sz ? 0 : sz > sy && sz > sx ? 2 : 1) : 1, swapG = (gx === 0 && f.d !== 0) || (gx === 2 && f.d === 0); // bark grain runs along a limb
+    roadExtras(df, fi, x, y, z); const rov = RX[0] >= 0 ? RX[0] : -1, rdc = RX[1] >= 0 ? RX[1] : -1;
     const layer = b[6] ? L[b[6]] : layerFor(id, fi, x, y, z), base = T.p.length / 3, corners = f.s > 0 ? [[0, 0], [1, 0], [1, 1], [0, 1]] : [[0, 0], [0, 1], [1, 1], [1, 0]];
     const shade = f.d === 1 ? (f.s > 0 ? 1 : .82) : onEdge ? .94 : .88;
     for (const [cu, cv] of corners) { Q[f.d] = f.s > 0 ? b[f.d + 3] : b[f.d]; Q[f.u] = cu ? b[f.u + 3] : b[f.u]; Q[f.v] = cv ? b[f.v + 3] : b[f.v];
       T.p.push(x + Q[0], y + Q[1], z + Q[2]); T.c.push(shade, shade, shade); const wx = Q[0], wy = Q[1], wz = Q[2]; let tu, tv;
       if (f.d === 1) { tu = wx; tv = 1 - wz; } else if (f.d === 0) { tu = f.s > 0 ? 1 - wz : wz; tv = Math.min(1, wy + hv); } else { tu = f.s > 0 ? wx : 1 - wx; tv = Math.min(1, wy + hv); }
-      if (swapG) T.uv.push(tv, tu); else T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(-1); T.dc.push(-1); }
+      if (swapG) T.uv.push(tv, tu); else T.uv.push(tu, tv); T.n.push(f.d === 0 ? f.s : 0, f.d === 1 ? f.s : 0, f.d === 2 ? f.s : 0); T.l.push(layer); T.e.push(df.emit); T.sw.push(0); T.w.push(wv + (df.shine && f.d === 1 && f.s > 0 ? df.shine * 8 : 0)); T.o.push(rov); T.dc.push(rdc); }
     T.i.push(base, base + 1, base + 2, base, base + 2, base + 3); }); }
 // plants: crossed sprites. Each block picks a sprite variant, turns, leans off centre and gets its own size and tint, so no two clumps match.
 // df.pl sprite ('name*' = variants), df.ph [min, max] height, df.pw half width, df.pg 'bush' = three planes (fuller shrubs)

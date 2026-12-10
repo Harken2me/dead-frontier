@@ -45,6 +45,11 @@ Values that several files change (clock, day, selected slot, paused, ...) live o
 | js/world/tplworld.js | Capture a box of the world as a template, clear a box, stamp a template into the world |
 | js/data/registry.js | Stable names for blocks, furniture, decor and items; name palettes for saves |
 | js/studio/studio.js | Developer Studio: project list, flat build plots, library, flight, world controls, project save/export |
+| js/world/fhplan.js | Large foothills world plan (Phase B5): macro plan (river, roads, farms, creeks) and 256 m tiles of detail; pure code shared with the terrain worker |
+| js/world/fhroads.js | Road network of the foothills world (Phase B6): graded highway, county roads, farm lanes, bridges, junctions, and the wrecks, signs and barricades placed on them; pure code |
+| js/world/fhcol.js | One 16 x 16 m column of the foothills world from its tile: ground, water, fields, plants, trees, objects |
+| js/world/fhroadcol.js | Roads inside a column (Phase B6): asphalt with overgrowth and paint in the block state, shoulders, lanes, bridges, culverts, ditches, guardrails and road objects |
+| js/world/roadprops.js | Voxel guardrails, sandbag walls and sawhorse barricades (road signs and wrecks are drawn in decor.js) |
 
 Models and world generation (unchanged): world.js, textures.js, props.js, items.js, guns.js, animals.js, character.js, infected.js.
 Template format: TEMPLATE_FORMAT.md. World size comes from `Wd.BOOT` (Developer Studio plots) and is fixed per page load.

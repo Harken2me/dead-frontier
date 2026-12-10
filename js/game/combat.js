@@ -89,7 +89,7 @@ function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) pla
   const key = state.target.x + ',' + state.target.y + ',' + state.target.z; if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; state.rootMsg = hooks.rootBlock ? hooks.rootBlock(state.target.x, state.target.y, state.target.z) : ''; }
   if (state.rootMsg) { state.breakT = 0; if (pressed || !state.rootT || performance.now() - state.rootT > 2500) { state.rootT = performance.now(); toast(state.rootMsg); } return; } /* tree roots hold this ground (felling.js) */
   const wood = [B.planks, B.boards, B.log, B.crate, B.shelf, B.door, B.doorC, B.doorO, B.bed, B.furn, B.leaves, B.siding, B.sidingBlue, B.trim].includes(id);
-  const soil = d.nat === 'soil' || d.nat === 'grass' || /dirt|mud|sand|gravel|grass|soil/i.test(d.name), mult = k === 'shovel' && soil ? .3 : wood ? M.wood : M.other; state.breakT += dt / (state.studio ? .12 : Math.max(.05, d.hard * mult));
+  const soil = d.nat === 'soil' || d.nat === 'grass' || /dirt|mud|sand|gravel|grass|soil/i.test(d.name), mult = k === 'shovel' && soil ? .3 : wood ? M.wood : M.other, ovr = d.road && (Wd.getState(state.target.x, state.target.y, state.target.z) & Wd.ROAD_OV); state.breakT += dt / (state.studio ? .12 : Math.max(.05, (ovr ? .35 : d.hard) * mult)); /* overgrowth on a road comes off quickly */
   if (state.swing <= 0) { state.swing = 1; sfx.chop(); }
   if (state.breakT >= 1) { breakBlock(state.target); state.breakT = 0; state.breakKey = ''; } }
 state.holdAtk = false; state.crouch = false; state.aiming = false; state.eyeH = 1.6;
