@@ -44,7 +44,10 @@ async function loadPx(src) { const im = await new Promise((res, rej) => { const 
   try { await Promise.race([document.fonts.load('700 40px Oswald'), new Promise(r => setTimeout(r, 1500))]); } catch (_) {}
   const { tex, names, layers } = await buildTextures(loadPx); state.LAYERS = layers; state.LNAMES = names; { const gl = renderer.getContext(), mx = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS); state.maxLayers = mx; if (layers.length > mx) console.warn('Texture layers ' + layers.length + ' exceed this device limit ' + mx); } U.uT.value = tex; Wd.setLayers(names);
   U.uOv.value = await arrayFromFiles(loadPx, Array.from({ length: 12 }, (_, i) => `tex/DF_ROAD_005_V${String(i + 1).padStart(2, '0')}_overlay_v2.png`));
-  U.uDec.value = await arrayFromFiles(loadPx, ['tex/DF_ROAD_007_V14_v1.png']);
+  { // road paint: his yellow line (runs along z), the same turned to run along x, and faded white edge lines both ways (Phase B6)
+    const y = await loadPx('tex/DF_ROAD_007_V14_v1.png'), turn = px => { const o = new Uint8Array(px.length); for (let r = 0; r < 64; r++) for (let c = 0; c < 64; c++) o.set(px.subarray((c * 64 + 63 - r) * 4, (c * 64 + 63 - r) * 4 + 4), (r * 64 + c) * 4); return o; };
+    const wh = y.slice(); for (let i = 0; i < wh.length; i += 4) { const l = (wh[i] * .3 + wh[i + 1] * .59 + wh[i + 2] * .11) / 150; wh[i] = Math.min(255, 206 * l); wh[i + 1] = Math.min(255, 202 * l); wh[i + 2] = Math.min(255, 188 * l); }
+    U.uDec.value = await arrayFromFiles(async px => px, [y, turn(y), wh, turn(wh)]); }
   state.colCol = DEF.map(d => { if (!d.top && !d.all && !d.side) return [0, 0, 0]; const n = d.top || d.all || d.side; const L = layers[names[n.endsWith('*') ? n.slice(0, -1) + '1' : n]]; let r = 0, g = 0, b = 0, c = 0;
     for (let i = 0; i < L.length; i += 32) if (L[i + 3] > 0) { r += L[i]; g += L[i + 1]; b += L[i + 2]; c++; } return [r / c, g / c, b / c]; });
   if (STUDIO) $('load').textContent = 'Opening ' + STUDIO.name + '…'; const bootGen = ssGet('df_boot_gen'), bootSeed = ssGet('df_boot_seed'), bootSize = ssGet('df_boot_size'); ssDel('df_boot_gen'); ssDel('df_boot_seed'); ssDel('df_boot_size'); // a world made by another generator reloads the page with it (A7)

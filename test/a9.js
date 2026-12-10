@@ -21,7 +21,7 @@ const before = await ev(async () => { const W = __wd.Wd, G = W.GY, F = await imp
 ok('before', before);
 await ev(() => __dbg.saveGame(true)); await wait(800);
 await p.reload(); await p.waitForFunction(() => !document.getElementById('play').disabled, null, { timeout: 120000 }); await wait(3500);
-await p.click('#cont'); await wait(3000);
+await ev(() => document.getElementById('cont').click()); await wait(3000);
 ok('after', await ev(async (b) => { const W = __wd.Wd, G = W.GY, { CONT, container } = await import('/js/game/containers.js'), D = __dbg; const f = W.findId(b.fid), a = D.animals[b.ai];
   const c = container(b.k, 'shelf'); // what opening it again does: must not roll new loot
   return { broken: W.get(48, G, 62) === 0, build: [0, 1, 2, 3].every(i => W.get(30 + i, G + 1, 40) === W.B.brick), furn: f ? [f.tilt, f.cond] : null, looted: c.items.length,

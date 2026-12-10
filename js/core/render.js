@@ -156,9 +156,9 @@ function worldMat(cutout, rep) {
   m.customProgramCacheKey = () => 'world' + (cutout ? 'C' : 'O') + (rep ? 'R' : ''); /* same onBeforeCompile source for every variant: without this three reuses one program */
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw; uniform float uTime;`)
+      attribute vec2 aUv; attribute float aL, aO, aD, aE, aS, aW; attribute vec3 aR; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw, vR; uniform float uTime;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
-      vT = aUv; vL = aL; vO = aO; vDc = aD; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; 
+      vT = aUv; vL = aL; vO = aO; vDc = aD; vR = aR; vE = aE; vG = aS < -.5 ? 1. : 0.; vWr = mod(aW, 8.); vSh = floor(aW / 8. + .01); vNw = normal; 
       #ifdef USE_INSTANCING
       vec4 wp0 = modelMatrix * instanceMatrix * vec4(position, 1.);
       #else
@@ -167,14 +167,22 @@ function worldMat(cutout, rep) {
        vW = wp0.xyz;
       if (aS > .5) { float sw = sin(uTime * 1.8 + wp0.x * .7 + wp0.z * .5) * .08; transformed.x += sw; transformed.z += sw * .6; }`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb, uLeaf; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw;
+      uniform highp sampler2DArray uT, uOv, uDec; uniform float uAmb, uLeaf; varying vec2 vT; varying float vL, vO, vDc, vE, vG, vWr, vSh; varying vec3 vW, vNw, vR;
       float hh(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float nn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hh(i),hh(i+vec2(1,0)),f.x), mix(hh(i+vec2(0,1)),hh(i+1.),f.x), f.y); }
       ${WEAR_GLSL}`)
       .replace('#include <map_fragment>', `
       vec2 tu = ${rep ? 'fract(vec2(vT.x, -vT.y))' : 'vec2(vT.x, 1. - vT.y)'}; vec4 tc = ${rep ? 'textureGrad(uT, vec3(tu, floor(vL + .5)), dFdx(vT), dFdy(vT))' : 'texture(uT, vec3(tu, floor(vL + .5)))'};
       ${cutout ? 'if (tc.a < .5) discard;' : ''}
-      if (vDc > -.5) { vec4 d = texture(uDec, vec3(tu, vDc)); tc.rgb = mix(tc.rgb, d.rgb, d.a); }
+      if (vDc > 9.5) { /* road paint drawn along the road (vR = distance from the centre line, distance along, heading), on a 1/64 m pixel grid, worn into chips */
+        float kd = vDc - 10., kind = floor(kd * .5 + .01), fad = kd - kind * 2.; vec2 g = floor(vW.xz * 64.) / 64. + 1. / 128., dl = g - vW.xz; float ca = cos(vR.z), sa = sin(vR.z);
+        float off = vR.x - dl.x * sa + dl.y * ca, sl = vR.y + dl.x * ca + dl.y * sa, ao = abs(off), yl = 0., wl = 0.;
+        if (kind < .5) { yl = step(.06, ao) * step(ao, .18); wl = step(3.04, ao) * step(ao, 3.18); }
+        else if (kind < 1.5) { yl = step(ao, .065) * step(mod(sl, 12.), 4.); wl = step(2.12, ao) * step(ao, 2.24); }
+        float n = nn(g * 3.1) * .55 + nn(g * 17.) * .3 + hh(g) * .15, a = min(1., yl + wl) * step(mix(.34, .52, fad) + wl * .08, n);
+        vec3 pc = mix(vec3(.74, .6, .2), vec3(.8, .78, .72), wl) * mix(.8, 1.04, nn(g * 9.));
+        tc.rgb = mix(tc.rgb, pc, a * mix(.92, .72, fad)); }
+      else if (vDc > -.5) { vec4 d = texture(uDec, vec3(tu, vDc)); tc.rgb = mix(tc.rgb, d.rgb, d.a); }
       if (vO > -.5) { vec4 o = texture(uOv, vec3(tu, floor(vO + .5))); tc.rgb = mix(tc.rgb, o.rgb, o.a); }
       float m = nn(vW.xz * .07) * .6 + nn(vW.xz * .23 + 9.) * .4; tc.rgb *= mix(.86, 1.08, m);
       tc.rgb *= mix(.8, 1., smoothstep(${GY + 1}., ${GY + 2.2}, vW.y) * .7 + .3);

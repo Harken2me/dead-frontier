@@ -4,7 +4,8 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel, lettersModel, lightShaft } from '../props.js';
+  barrel, lettersModel, lightShaft, carModel, EXT } from '../props.js';
+import { RSIGN_KINDS, WRECK_KINDS } from './roadprops.js';
 import { rnd } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { treeVisual } from './treemodel.js';
@@ -183,6 +184,45 @@ function streetSign(o, sd) { const g = new THREE.Group(), k = o.kind, wide = k =
   const plate = new THREE.Group(); plate.add(plateFace(false), plateFace(true)); if (k !== 'stop') boxM(w + .06, h + .06, .02, signEdge, 0, 0, -.025, plate);
   plate.position.set(0, ph - h / 2 - .05, .16); plate.rotation.z = (Wd.hash(sd, 3) - .5) * .08; g.add(plate);
   for (const dx of wide ? [-1.1, 1.1] : [0]) boxM(.08, .1, .12, signEdge, dx, ph - .25, .04, g), boxM(.08, .1, .12, signEdge, dx, ph - h + .1, .04, g); g.rotation.x = (Wd.hash(sd, 4) - .5) * .06; return g; }
+// ---- Phase B6 road signs: US-style highway signs gone rusty, bent and shot up, and plywood signs survivors painted ----
+const RS_TEX = new Map(), RS_SIZE = { speed55: [.6, .76], speed35: [.6, .76], route: [.6, .6], curve: [.76, .76], town: [1.5, .55], bridgeice: [.76, .76], bridgeout: [.76, .76], county: [1.2, .24], hand: [1.3, .95] };
+function rsTex(kind, text, sd) { const key = kind + '|' + (text || '') + '|' + (sd & 3); let t = RS_TEX.get(key); if (t) return t; const [w0, h0] = RS_SIZE[kind];
+  t = pxTex(128, Math.max(16, Math.round(128 * h0 / w0 / 4) * 4), (g, w, h) => { g.clearRect(0, 0, w, h); g.textAlign = 'center'; g.textBaseline = 'middle'; const F = (px) => `700 ${px}px Oswald, Impact, sans-serif`;
+    const lines = (arr, px, col, y0, gap) => { g.fillStyle = col; g.font = F(px); arr.forEach((l, i) => g.fillText(l, w / 2, y0 + i * gap)); };
+    const dia = (col, edge) => { g.fillStyle = edge; g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w, h / 2); g.lineTo(w / 2, h); g.lineTo(0, h / 2); g.fill(); g.fillStyle = col; g.beginPath(); g.moveTo(w / 2, 6); g.lineTo(w - 6, h / 2); g.lineTo(w / 2, h - 6); g.lineTo(6, h / 2); g.fill(); };
+    if (kind === 'speed55' || kind === 'speed35') { g.fillStyle = '#e6e2d6'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1c1a18'; g.lineWidth = 4; g.strokeRect(6, 6, w - 12, h - 12); lines(['SPEED', 'LIMIT'], 22, '#1c1a18', 30, 26); lines([kind.slice(5)], 52, '#1c1a18', 112, 0); }
+    else if (kind === 'route') { g.fillStyle = '#1c1a18'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6e2d6'; g.beginPath(); g.moveTo(14, 14); g.quadraticCurveTo(w / 2, 4, w - 14, 14); g.lineTo(w - 18, h * .62); g.quadraticCurveTo(w / 2, h - 4, 18, h * .62); g.closePath(); g.fill(); lines(['9'], 64, '#1c1a18', h * .48, 0); }
+    else if (kind === 'curve') { dia('#d8b43a', '#1c1a18'); g.strokeStyle = '#1c1a18'; g.lineWidth = 10; g.beginPath(); g.moveTo(54, 100); g.quadraticCurveTo(50, 56, 82, 44); g.stroke(); g.fillStyle = '#1c1a18'; g.beginPath(); g.moveTo(76, 28); g.lineTo(98, 44); g.lineTo(76, 60); g.fill(); }
+    else if (kind === 'bridgeout') { dia('#d0702c', '#1c1a18'); lines(['BRIDGE', 'OUT'], 24, '#1c1a18', 52, 28); }
+    else if (kind === 'bridgeice') { g.fillStyle = '#d8b43a'; g.fillRect(0, 0, w, h); g.strokeStyle = '#1c1a18'; g.lineWidth = 4; g.strokeRect(5, 5, w - 10, h - 10); lines(['BRIDGE', 'ICES', 'BEFORE', 'ROAD'], 22, '#1c1a18', 24, 27); }
+    else if (kind === 'town') { g.fillStyle = '#2f5e3e'; g.fillRect(0, 0, w, h); g.strokeStyle = '#e6e2d6'; g.lineWidth = 2; g.strokeRect(3, 3, w - 6, h - 6); const [a, b] = (text || 'RIVERSIDE 2').split(/ (?=\d+$)/); g.textAlign = 'left'; lines([a], 18, '#e6e2d6', h / 2 + 1, 0); g.textAlign = 'right'; g.fillText(b || '', w - 10, h / 2 + 1); g.textAlign = 'center'; }
+    else if (kind === 'county') { g.fillStyle = '#2f5e3e'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6e2d6'; g.font = F(Math.min(20, Math.floor(200 / Math.max(6, (text || '').length)))); g.fillText((text || '').replace(' ROAD', ' RD'), w / 2, h / 2 + 1); }
+    else if (kind === 'hand') { // plywood, spray paint
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const v = 150 + Math.sin(y * .9 + Math.sin(x * .05) * 3) * 10 + (rnd() - .5) * 18; g.fillStyle = `rgb(${v * .82},${v * .66},${v * .46})`; g.fillRect(x, y, 1, 1); }
+      g.fillStyle = 'rgba(60,40,24,.5)'; g.fillRect(0, h * .5, w, 1); const L = (text || 'TURN BACK').split('|'), px = Math.min(30, Math.floor(h / L.length * .7), Math.floor(230 / Math.max(...L.map(l => l.length)))), col = (sd & 1) ? '#8a1c16' : '#161412';
+      g.save(); g.translate(w / 2, h / 2); g.rotate(((sd >> 2) % 5 - 2) * .03); g.fillStyle = col; g.font = `700 ${px}px "Permanent Marker", Impact, sans-serif`; L.forEach((l, i) => g.fillText(l, (rnd() - .5) * 4, (i - (L.length - 1) / 2) * px * 1.05)); g.restore();
+      g.fillStyle = col; for (let i = 0; i < 40; i++) g.fillRect(rnd() * w, rnd() * h, 1, 1 + rnd() * 3); }
+    if (kind !== 'hand') { g.globalCompositeOperation = 'source-atop'; for (let i = 0; i < 420; i++) { g.fillStyle = rnd() < .5 ? 'rgba(110,60,30,.55)' : 'rgba(40,30,20,.35)'; g.fillRect(rnd() * w, rnd() * h, 1 + rnd() * 3, 1 + rnd() * 2); }
+      g.fillStyle = 'rgba(200,190,170,.25)'; for (let i = 0; i < 6; i++) g.fillRect(0, rnd() * h, w, 1 + rnd() * 3); /* sun-faded bands */
+      g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 2 + (sd % 4); i++) { g.beginPath(); g.arc(rnd() * w, rnd() * h, 1.6, 0, 6.28); g.fill(); } g.globalCompositeOperation = 'source-over'; } });
+  RS_TEX.set(key, t); return t; }
+const rsBack = new THREE.MeshStandardMaterial({ color: 0x6a6862, roughness: .6, metalness: .5, side: THREE.FrontSide });
+function roadSign(o, sd) { const kind = o.kind || RSIGN_KINDS[((o.v ?? 0) % RSIGN_KINDS.length + RSIGN_KINDS.length) % RSIGN_KINDS.length], outer = new THREE.Group(), g = new THREE.Group(); outer.add(g);
+  if (kind === 'stop' || kind === 'quar' || kind === 'evac') g.add(streetSign({ kind }, sd));
+  else { const [w, h] = RS_SIZE[kind], hand = kind === 'hand', ph = hand ? 1.6 : kind === 'county' ? 2.9 : kind === 'town' ? 2.6 : 2.3, tex = rsTex(kind, o.text, sd);
+    for (const dx of hand ? [-w * .38, w * .38] : kind === 'town' ? [-w * .3, w * .3] : [0]) { if (hand) boxM(.09, ph, .09, paintMat([92, 72, 50], 0), dx, ph / 2, .02, g); else { const p = signPost(ph, sd + dx * 10); p.position.x = dx; g.add(p); } }
+    const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: .4, roughness: hand ? .95 : .7, metalness: hand ? 0 : .3 })), back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), hand ? new THREE.MeshStandardMaterial({ color: 0x8a7452, roughness: 1 }) : new THREE.MeshStandardMaterial({ color: 0x6a6862, alphaMap: tex, transparent: true, alphaTest: .4, roughness: .6, metalness: .5 }));
+    front.castShadow = true; back.rotation.y = Math.PI; back.position.z = -.02; const plate = new THREE.Group(); plate.add(front, back); plate.position.set(0, ph - h / 2 - (hand ? .25 : .05), hand ? .07 : .16); plate.rotation.z = (Wd.hash(sd, 3) - .5) * (hand ? .16 : .08); g.add(plate); }
+  if (o.fallen) { g.rotation.x = -Math.PI / 2 + .06; g.position.y = .08; g.position.z = -.3; } else if (o.lean) g.rotation.z = o.lean * (sd & 1 ? 1 : -1); else g.rotation.x = (Wd.hash(sd, 4) - .5) * .06;
+  return outer; }
+// wrecked vehicles on the roads: the car models, shared per kind and look (cloned), stalled, rolled on their side, upside down or nose down
+const WRECK_T = new Map(), VEHK2 = new Set(['van', 'ambulance', 'ambopen', 'suv', 'bus', 'reefer']);
+function wreckVisual(o, sd) { const kind = o.kind || WRECK_KINDS[((o.v ?? 0) % WRECK_KINDS.length + WRECK_KINDS.length) % WRECK_KINDS.length], key = kind + '|' + (Math.abs(sd) % 5); let t = WRECK_T.get(key);
+  if (!t) { t = VEHK2.has(kind) ? vehModel(kind, Math.abs(sd) % 5 + 3) : carModel(kind, Math.abs(sd) % 5 + 3); WRECK_T.set(key, t); }
+  const m = t.clone(), outer = new THREE.Group(), inner = new THREE.Group(); inner.add(m); outer.add(inner);
+  if (o.flip) { m.rotation.z = Math.PI; m.position.y = 2.35; } else if (o.tip) { inner.rotation.z = Math.PI / 2; inner.position.y = kind === 'bus' ? 1.8 : 1.4; } if (o.rx) { inner.rotation.x = o.rx; inner.position.y += 1.2; }
+  return outer; }
+EXT.rsign = (o, seed) => roadSign(o, seed); EXT.wreck = (o, seed) => wreckVisual(o, seed);
 function buildDecor() { for (const o of Wd.decor) if (!o.forest) decorVisual(o); } /* forest trees stream in (forest.js) */
 function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((o.x * 7 + o.z * 13) | 0); let m;
   if (o.type === 'tag') { m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshStandardMaterial({ map: tagTex(o), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; }
@@ -194,6 +234,8 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'decal') { m = decalMesh(o); }
   else if (o.type === 'veh') { m = vehModel(o.kind, sd); if (o.tip) { const g2 = new THREE.Group(); m.rotation.z = Math.PI / 2; m.position.y = o.kind === 'moto' ? .42 : o.kind === 'bike' ? .1 : 0; g2.add(m); m = g2; } }
   else if (o.type === 'sign') { m = streetSign(o, sd); }
+  else if (o.type === 'rsign') { m = roadSign(o, sd); }
+  else if (o.type === 'wreck') { m = wreckVisual(o, sd); }
   else if (o.type === 'light') { m = lightVisual(o, sd); }
   else if (o.type === 'letters') { m = lettersModel(o, sd, o.cond ?? 2); }
   else if (o.type === 'remains') { m = remainsModel(o, sd); }

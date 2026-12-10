@@ -31,12 +31,15 @@ state.target = null; state.breakT = 0; state.breakKey = ''; state.atkCD = 0;
 function aim() { camera.getWorldDirection(dirV); eyeV.copy(camera.position); }
 function setBlock(x, y, z, id, st = 0) { if (hooks.preCell) hooks.preCell(x, y, z); set(x, y, z, id); Wd.wear.delete(Wd.cellKey(x, y, z)); Wd.setState(x, y, z, st); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); mapTouch(x, z);
   if (y === GY && id !== B.asphalt) { Wd.crack[z * W + x] = -1; Wd.ovl[z * W + x] = -1; Wd.dec[z * W + x] = -1; } }
+// road overgrowth (Phase B6) lives in the road block's state: clear only those bits, keep the paint and the half height
+function clearRoadOv(x, y, z) { if (hooks.preCell) hooks.preCell(x, y, z); Wd.setState(x, y, z, Wd.getState(x, y, z) & ~Wd.ROAD_OV); if (hooks.cell) hooks.cell(x, y, z); markDirty(x, z); }
 function breakBlock(t) { const { x, y, z, id } = t; const d = DEF[id];
   if (id === B.furn) { const f = furnAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); if (f) breakFurn(f, false); else setBlock(x, y, z, 0); return; }
   if (id === B.bed) { burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 14); sfx.brk(); removeFurnAt(x, z); give(B.planks, 3, true); give('cloth', 2); return; }
   if (id === B.doorC || id === B.doorO) { const dr = doorAt(x, y, z); burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(B.planks), 12); sfx.brk(); if (dr) breakDoor(dr); else setBlock(x, y, z, 0); return; }
   burst(new THREE.Vector3(x + .5, y + .5, z + .5), blockColor(id), 10); sfx.brk();
-  if (isPlant(id)) { if (Wd.ovl[z * W + x] >= 0) { Wd.ovl[z * W + x] = -1; } setBlock(x, y, z, 0); markDirty(x, z); return; } // grass: only this one block
+  if (isPlant(id)) { if (Wd.ovl[z * W + x] >= 0) { Wd.ovl[z * W + x] = -1; } const below = get(x, y - 1, z); if (below && DEF[below].road && (Wd.getState(x, y - 1, z) & Wd.ROAD_OV)) clearRoadOv(x, y - 1, z); setBlock(x, y, z, 0); markDirty(x, z); return; } // grass: only this one block (and the moss and grass growing on the road under it)
+  if (d.road && (Wd.getState(x, y, z) & Wd.ROAD_OV) && !state.studio) { clearRoadOv(x, y, z); return; } // overgrown road: the first break scrapes off the overgrowth, the asphalt stays
   if (id === B.crate) { const key = 'c' + Wd.lootKey(x, y, z); if (Wd.loot.has(Wd.lootKey(x, y, z))) { Wd.loot.delete(Wd.lootKey(x, y, z)); stats.crates++; container(key, 'home'); } (CONT.get(key)?.items || []).forEach(it => isAmmo(it.k) ? addAmmo(it.k, it.n) : give(it.k, it.n, true)); CONT.delete(key); }
   setBlock(x, y, z, 0); if (isPlant(get(x, y + 1, z))) setBlock(x, y + 1, z, 0); if (!state.studio) fillWater(x, y, z);
   const drop = id === B.grass || id === B.dead ? B.dirt : id === B.crate ? B.planks : id === B.leaves || id === B.glass || id === B.windowLit || id === B.window ? null : id;
