@@ -1882,7 +1882,9 @@ Object.assign(HOSP_PROPS, Object.fromEntries([['incubator', 'Neonatal incubator'
   ['centrifuge', 'Benchtop centrifuge', 0], ['pew', 'Chapel pew', 1], ['lectern', 'Lectern', 0], ['changetable', 'Baby changing table', 1], ['rocker', 'Nursing rocking chair', 0],
   ['fetalmon', 'Fetal monitor', 0], ['plinth', 'Treatment plinth', 1], ['gymmat', 'Exercise mat', 0], ['wallbars', 'Wall bars', 0, 'wall'], ['weightrack', 'Dumbbell rack', 0], ['exbike', 'Exercise bike', 1],
   ['labbench', 'Lab bench with reagent shelf', 1], ['labstool', 'Lab stool', 0], ['altar', 'Chapel altar table', 1], ['stainedglass', 'Stained glass panel', 0, 'wall'], ['prayerboard', 'Prayer and missing board', 0, 'wall'],
-  ['nowserving', 'Now Serving display', 0, 'wall']].map(([k, name, solid, mount]) => [k, { name, mount: mount || 'floor', set: 'dept', ...(solid ? { solid: true } : {}), looks: DEPT_LOOKS[k] }])));
+  ['nowserving', 'Now Serving display', 0, 'wall'], ['votive', 'Votive candle stand', 0], ['candlestand', 'Floor candlestick', 0], ['standcross', 'Standing cross', 1],
+  ['organ', 'Chapel organ and bench', 1], ['hymnboard', 'Hymn number board', 0, 'wall'], ['hymnshelf', 'Hymn book shelf', 1], ['altarrail', 'Altar rail and kneeler', 1],
+  ['offerbox', 'Offering box', 0], ['flowerstand', 'Flower pedestal', 0], ['bookstand', 'Book of remembrance', 0], ['chbanner', 'Chapel banner', 0], ['photowall', 'Memorial wall of photos', 0, 'wall']].map(([k, name, solid, mount]) => [k, { name, mount: mount || 'floor', set: 'dept', ...(solid ? { solid: true } : {}), looks: DEPT_LOOKS[k] }])));
 // Riverside General ground floor: lobby, gift shop, cafeteria and kitchen (lobbyprops.js)
 Object.assign(HOSP_PROPS, { infokiosk: { name: 'Information kiosk', mount: 'floor', set: 'lobby', solid: true, looks: LOBBY_LOOKS.infokiosk }, secarch: { name: 'Security arch (metal detector)', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.secarch },
   bagtable: { name: 'Security bag table', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.bagtable }, giftshelf: { name: 'Gift shop shelves', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.giftshelf },

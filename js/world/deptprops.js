@@ -12,9 +12,14 @@ export const DEPT_LOOKS = {
   plinth: ['Pillow left', 'Vinyl split'], gymmat: ['Laid flat', 'Half folded'], wallbars: ['Complete', 'Two rungs snapped'], weightrack: ['Full', 'Dumbbells on the floor'],
   exbike: ['Upright', 'Seat gone'], labbench: ['Bottles on the shelf', 'Shelf cleared, glass broken'], labstool: ['Upright', 'Knocked over'],
   altar: ['Cloth and candles', 'Cloth pulled half off'], stainedglass: ['Whole', 'Panes knocked out'], prayerboard: ['Covered in notes', 'Half torn down'],
-  nowserving: ['Dead display', 'Face cracked'] };
+  nowserving: ['Dead display', 'Face cracked'],
+  votive: ['Tea lights burnt down', 'Cups knocked to the floor'], candlestand: ['Standing', 'Knocked over'], standcross: ['Standing', 'Arm snapped off'],
+  organ: ['Lid shut, hymn book on the stand', 'Lid open, keys smashed'], hymnboard: ['Hymn numbers in', 'Numbers fallen out'], hymnshelf: ['Full of hymn books', 'Pulled apart'],
+  altarrail: ['Intact', 'Rail broken, cushion torn'], offerbox: ['Locked', 'Prised open'], flowerstand: ['Dead flowers', 'Vase smashed'],
+  bookstand: ['Open under glass', 'Glass smashed, pages torn out'], chbanner: ['Hanging', 'Torn and faded'], photowall: ['Photos, names and ribbons', 'Faded, half fallen'] };
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const STEEL = [176, 178, 176], DSTEEL = [120, 122, 122], BLACK = [34, 34, 36], WOOD = [150, 118, 82], DWOOD = [104, 76, 50], CREAM = [214, 206, 188], WHITE = [222, 222, 216],
+  BRASS = [190, 160, 80], WAX = [228, 222, 200], PURPLE = [96, 58, 116], CRIMSON = [120, 40, 40],
   PLEX = [176, 196, 200, 1], BLUE = [96, 140, 168], PINK = [214, 170, 176], VINYL = [72, 92, 104], GRIME = [92, 84, 70], RUBBER = [44, 44, 46];
 
 export function deptModel(type, seed, lk, voxMesh, h3) {
@@ -173,6 +178,77 @@ export function deptModel(type, seed, lk, voxMesh, h3) {
   if (type === 'nowserving') { // 'NOW SERVING' queue display (back at the wall plane): black box, dead red digits, a white label strip
     const NX = 14, NY = 6, NZ = 6; const tilt = lk === 1;
     box(0, tilt ? 0 : 0, 3, 13, 5, 5, BLACK); box(1, 1, 5, 12, 3, 5, tilt ? (x, y) => h3(x, y, 7, seed) < .4 ? [150, 150, 150] : [70, 24, 20] : [70, 24, 20]); box(1, 4, 5, 12, 4, 5, [226, 222, 210]); for (let x = 2; x < 12; x += 3) box(x, 1, 5, x + 1, 3, 5, [110, 34, 28]);
+    return out(NX, NY, NZ); }
+  // ---- chapel, used before the collapse and after it
+  if (type === 'votive') { // stepped votive rack, red glass cups, a coin slot and a brass cross on the back board
+    const NX = 16, NY = 16, NZ = 10; box(7, 9, 0, 8, 15, 0, BRASS); box(5, 13, 0, 10, 13, 0, BRASS); box(0, 0, 0, 15, 8, 0, DWOOD);
+    for (let t = 0; t < 3; t++) { const top = 3 + t * 2, z1 = 7 - t * 2; box(0, 0, 1, 15, top, z1, DWOOD);
+      for (let x = 1; x <= 14; x += 2) { if (lk === 1 && r(x + t * 20) < .7) continue; box(x, top + 1, z1 - 1, x, top + 2, z1 - 1, [150, 34, 30], 1); box(x, top + 1, z1 - 1, x, top + 1, z1 - 1, r(x + t * 9) < .7 ? [40, 34, 30] : WAX);
+        if (r(x + t * 31) < .35) box(x, top - 1, z1, x, top, z1, WAX); } }
+    box(6, 3, 8, 9, 3, 8, BRASS);
+    if (lk === 1) for (let i = 0; i < 9; i++) { const x = Math.floor(r(i + 50) * 15), z = 8 + Math.floor(r(i + 60) * 2); box(x, 0, z, x, 0, z, r(i) < .6 ? [150, 34, 30] : WAX, r(i) < .6 ? 1 : 0); }
+    return out(NX, NY, NZ); }
+  if (type === 'candlestand') { // tall brass floor candlestick, a church candle burnt halfway
+    if (lk === 1) { const NX = 4, NY = 4, NZ = 22; box(0, 0, 0, 3, 3, 0, BRASS); box(1, 1, 1, 2, 2, 15, BRASS); box(0, 0, 8, 3, 3, 8, BRASS); box(0, 0, 16, 3, 3, 16, BRASS); box(1, 0, 18, 2, 1, 20, WAX); box(0, 0, 21, 3, 0, 21, WAX); return out(NX, NY, NZ); }
+    const NX = 4, NY = 22, NZ = 4; box(0, 0, 0, 3, 1, 3, BRASS); box(1, 2, 1, 2, 16, 2, BRASS); box(0, 8, 0, 3, 8, 3, BRASS); box(0, 17, 0, 3, 17, 3, BRASS); box(1, 18, 1, 2, 20, 2, WAX); box(0, 17, 3, 0, 16, 3, WAX); box(1, 21, 1, 1, 21, 1, [40, 34, 30]);
+    return out(NX, NY, NZ); }
+  if (type === 'standcross') { // plain oak cross, 2 m, on a stepped base
+    const NX = 12, NY = 34, NZ = 6; box(0, 0, 0, 11, 1, 5, DWOOD); box(2, 2, 1, 9, 3, 4, DWOOD); box(5, 4, 2, 6, 33, 3, WOOD);
+    if (lk === 1) { box(6, 25, 2, 10, 26, 3, WOOD); box(0, 2, 5, 4, 2, 5, WOOD); box(5, 30, 3, 6, 31, 3, null); } else box(1, 25, 2, 10, 26, 3, WOOD);
+    return out(NX, NY, NZ); }
+  if (type === 'organ') { // small chapel organ with a bench; you sit on the +z side
+    const NX = 22, NY = 20, NZ = 16; box(0, 0, 0, 21, 17, 6, DWOOD); box(1, 2, 6, 20, 9, 6, WOOD); box(0, 10, 7, 21, 11, 9, DWOOD); box(0, 12, 6, 0, 14, 9, DWOOD); box(21, 12, 6, 21, 14, 9, DWOOD);
+    box(1, 12, 7, 20, 12, 9, (x, y, z) => lk === 1 && h3(x, 3, 4, seed) < .25 ? null : (x % 3 === 0 && z > 7) ? BLACK : WHITE);
+    if (lk === 0) { box(0, 13, 6, 21, 13, 9, DWOOD); box(6, 18, 6, 15, 20, 6, [236, 230, 210]); box(10, 18, 6, 11, 20, 6, [200, 190, 170]); } else box(1, 13, 3, 20, 13, 5, DWOOD);
+    box(4, 18, 5, 17, 19, 5, DWOOD); box(5, 0, 7, 16, 1, 9, DWOOD);
+    box(5, 0, 12, 6, 6, 15, DWOOD); box(15, 0, 12, 16, 6, 15, DWOOD); box(5, 7, 12, 16, 7, 15, WOOD);
+    return out(NX, NY, NZ); }
+  if (type === 'hymnboard') { // hymn number board (back at the wall plane), white number plates
+    const NX = 8, NY = 14, NZ = 4; box(0, 0, 2, 7, 13, 2, DWOOD); box(0, 13, 3, 7, 13, 3, DWOOD); box(0, 0, 3, 7, 0, 3, DWOOD);
+    for (let i = 0; i < 4; i++) { const y = 2 + i * 3; if (lk === 1 && r(i) < .55) continue; box(1, y, 3, 6, y + 1, 3, WHITE); for (let d = 0; d < 3; d++) if (r(i * 4 + d) < .8) box(1 + d * 2, y, 3, 1 + d * 2, y + 1, 3, BLACK); }
+    return out(NX, NY, NZ); }
+  if (type === 'hymnshelf') { // low oak bookcase of hymn books and bibles
+    const NX = 16, NY = 12, NZ = 6; box(0, 0, 0, 15, 11, 5, DWOOD); box(1, 1, 1, 14, 10, 5, null); box(1, 5, 1, 14, 5, 5, DWOOD);
+    const BK = [CRIMSON, BLACK, [44, 60, 96], [40, 70, 48]];
+    for (const [y0, y1] of [[1, 4], [6, 10]]) for (let x = 1; x <= 14; x++) { if (lk === 1 && r(x + y0) < .6) continue; box(x, y0, 2, x, y1 - (r(x * 3 + y0) < .3 ? 1 : 0), 5, BK[(x + y0) % 4]); }
+    if (lk === 1) { box(3, 1, 3, 7, 1, 5, CRIMSON); box(9, 6, 2, 12, 6, 5, BLACK); }
+    return out(NX, NY, NZ); }
+  if (type === 'altarrail') { // communion rail with a kneeling cushion on the +z side
+    const NX = 28, NY = 12, NZ = 8; const gap = x => lk === 1 && x > 10 && x < 18;
+    for (const x of [0, 9, 18, 26]) box(x, 0, 1, x + 1, 10, 3, WOOD); for (let x = 3; x < 26; x += 3) if (!gap(x)) box(x, 3, 2, x, 10, 2, WOOD);
+    box(0, 11, 0, 27, 11, 4, (x) => gap(x) ? null : DWOOD); if (lk === 1) box(12, 0, 0, 17, 1, 1, DWOOD);
+    box(0, 0, 5, 27, 0, 7, DWOOD); box(0, 1, 5, 27, 2, 7, (x, y, z) => lk === 1 && h3(x >> 1, y, z, seed) < .3 ? (y === 1 ? [220, 214, 200] : null) : CRIMSON);
+    return out(NX, NY, NZ); }
+  if (type === 'offerbox') { // offering box on a post
+    const NX = 6, NY = 20, NZ = 6; box(0, 0, 0, 5, 1, 5, DWOOD); box(2, 2, 2, 3, 10, 3, DWOOD);
+    if (lk === 1) { box(0, 11, 0, 5, 14, 5, WOOD); box(1, 12, 1, 4, 14, 4, null); box(0, 15, 0, 5, 19, 0, WOOD); box(1, 11, 5, 2, 11, 5, [150, 150, 140]); }
+    else { box(0, 11, 0, 5, 15, 5, WOOD); box(1, 15, 2, 4, 15, 3, BLACK); box(2, 12, 5, 3, 13, 5, BRASS); }
+    return out(NX, NY, NZ); }
+  if (type === 'flowerstand') { // stone pedestal with a tall vase of dead flowers
+    const NX = 8, NY = 26, NZ = 8, ST = [196, 190, 176]; box(1, 0, 1, 6, 1, 6, ST); box(2, 2, 2, 5, 11, 5, ST); box(1, 12, 1, 6, 12, 6, ST);
+    if (lk === 1) { for (let i = 0; i < 6; i++) { const x = Math.floor(r(i) * 8), z = Math.floor(r(i + 9) * 8); if (x > 0 && x < 7 && z > 0 && z < 7) continue; box(x, 0, z, x, 0, z, [90, 110, 130]); } box(0, 0, 0, 0, 0, 5, [110, 86, 56]); box(7, 0, 2, 7, 0, 7, [110, 86, 56]); return out(NX, NY, NZ); }
+    box(2, 13, 2, 5, 17, 5, [90, 110, 130]); box(3, 18, 3, 4, 18, 4, [70, 86, 100]);
+    for (let i = 0; i < 9; i++) { const x = 1 + Math.floor(r(i) * 6), z = 1 + Math.floor(r(i + 5) * 6), t = 20 + Math.floor(r(i + 11) * 5); box(x, 19, z, x, t, z, [110, 96, 60]); box(x, t + 1, z, x, t + 1, z, r(i + 3) < .5 ? [130, 84, 60] : [150, 120, 80]); }
+    return out(NX, NY, NZ); }
+  if (type === 'bookstand') { // book of remembrance open in a glass case on a stand
+    const NX = 10, NY = 18, NZ = 8; box(1, 0, 1, 8, 1, 6, DWOOD); box(4, 2, 3, 5, 11, 4, DWOOD); box(0, 12, 0, 9, 13, 7, DWOOD);
+    box(1, 14, 1, 8, 14, 6, (x, y, z) => x === 4 || x === 5 ? [200, 190, 170] : (lk === 1 && h3(x, z, 1, seed) < .4) ? [150, 40, 40] : (z % 2 ? [236, 230, 210] : [120, 116, 110]));
+    if (lk === 0) box(0, 15, 0, 9, 17, 7, (x, y, z) => (x === 0 || x === 9 || z === 0 || z === 7 || y === 17) ? PLEX : null, 1);
+    else { box(0, 15, 0, 0, 16, 7, PLEX, 1); box(0, 15, 0, 9, 15, 0, PLEX, 1); }
+    return out(NX, NY, NZ); }
+  if (type === 'chbanner') { // purple cloth banner with a gold cross and dove, on a brass pole stand
+    const NX = 10, NY = 34, NZ = 4, P2 = lk === 1 ? mix(PURPLE, [150, 140, 140], .45) : PURPLE, GD = lk === 1 ? [160, 140, 90] : [206, 170, 70];
+    box(2, 0, 0, 7, 1, 3, DWOOD); box(4, 2, 1, 5, 33, 2, BRASS); box(0, 31, 1, 9, 31, 2, BRASS);
+    box(1, 12, 2, 8, 30, 2, (x, y) => (lk === 1 && y < 20 && h3(x, y >> 1, 5, seed) < .45) ? null : ((x === 4 || x === 5) && y > 18 && y < 28) || (y === 25 && x > 2 && x < 7) ? GD : (y === 12 && x % 2) ? GD : P2);
+    return out(NX, NY, NZ); }
+  if (type === 'photowall') { // survivors' memorial taped to the wall (back at the wall plane): photos, names on scraps, ribbons, a tape cross
+    const NX = 20, NY = 16, NZ = 4, fade = c => lk === 1 ? mix(c, [200, 196, 186], .45) : c;
+    box(9, 4, 3, 10, 14, 3, fade([150, 150, 146])); box(6, 11, 3, 13, 12, 3, fade([150, 150, 146]));
+    for (let i = 0; i < 22; i++) { if (lk === 1 && r(i) < .45) continue; const x = Math.floor(r(i + 3) * 18), y = Math.floor(r(i + 7) * 13), k = r(i + 11);
+      if (x > 7 && x < 12 && y > 3) continue;
+      if (k < .45) box(x, y, 3, x + 1, y + 2, 3, (xx, yy) => fade((xx + yy + i) % 3 ? [110, 96, 84] : [170, 150, 126]));
+      else if (k < .8) { box(x, y, 3, x + 2, y + 1, 3, fade([232, 228, 212])); box(x, y + 1, 3, x + 1, y + 1, 3, [50, 50, 60]); }
+      else box(x, y, 3, x, y + 3, 3, fade(r(i + 13) < .5 ? [214, 184, 60] : [30, 30, 34])); }
     return out(NX, NY, NZ); }
   return null;
 }

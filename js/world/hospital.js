@@ -476,8 +476,27 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       cutsW.forEach(([a, b], i) => { if (namesW[i] === 'STAIRS') { door(78, y, a + 3, 'x', -1, 'fire', 'open'); sign('STAIRS W', 78.96, y + 2.3, a + 3.5, 1, 0); return; } door(78, y, a + 3, 'x', -1, 'wood', pick(['closed', 'open']), {}); sign(namesW[i], 78.96, y + 2.3, a + 3.5, 1, 0); roomKit(65, a, 77, b, L, { lamp: 'pendant' });
         if (L === 2 || i < 3) { furn('desk', 70, y, a + 2, PI / 2); furn('ochair', 71, y, a + 2, -PI / 2); furn('filing', 65, y, a, 0); if (chance(.6)) deco('papers', 69, y, a + 4, R() * 3); } else { for (let k = 0; k < 4; k++) furn('filing', 65 + k * 2, y, b, PI); } });
       cutsE.forEach(([a, b], i) => { door(82, y, a + 3, 'x', 1, 'wood', pick(['closed', 'open']), {}); sign(namesE[i], 81.04, y + 2.3, a + 3.5, -1, 0); roomKit(83, a, 94, b, L, { lamp: 'pendant' });
-        if (L === 0 && i === 0) { for (const x of [85, 87, 89]) for (const zc of [a + 4, a + 9.5]) deco('pew', x + .5, y, zc, PI / 2, { v: x === 87 && zc > a + 5 ? 1 : 0 }); deco('lectern', 91.3, y, a + 4.5, -PI / 2); deco('altar', 93.4, y, a + 7, -PI / 2);
-          for (const zz of [a + 3, a + 11]) wallProp('stainedglass', 94.96, y + .9, zz, -1, 0, { v: zz > a + 5 ? 1 : 0 }); wallProp('prayerboard', 83.04, y + 1, a + 6.5, 1, 0); deco('letters', 83.04, y + 2.35, a + 9, PI / 2, { text: 'CHAPEL', lh: .3, style: 'bronze' }); wallProp('notice', 83.04, y + 1.4, a + 8.6, 1, 0, { text: 'PRAY FOR US', cond: 3 }); /* north and east walls are windows */ deco('candles', 93, y, a + 1.5, 0); deco('memorial', 92.8, y, a + 13, -PI / 2); deco('dflowers', 93.4, y + .94, a + 7.9, 0); }
+        if (L === 0 && i === 0) { /* the chapel (x83-94, z57-71): congregation faces east to the altar under the windows. Used for services until the end, then a shelter,
+             then where people laid out their dead beneath a wall of photos. Dressed here; the life pass skips it (rm.chapel). */
+          rooms[rooms.length - 1].chapel = 1; const fl = lvY(L), AZ = 64.3;
+          for (let x = 83; x <= 94; x++) for (let zz = a; zz <= b; zz++) set(x, fl, zz, (x >= 91 && zz >= 59 && zz <= 69) || (x <= 90 && zz >= 63 && zz <= 65) ? 'carpet' : 'planks');
+          [84.4, 85.8, 87.2, 88.6, 90].forEach((x, row) => { for (const zc of [59.55, 62.05, 66.55, 69.05]) { const off = row === 3 && zc > 69; deco('pew', x + (off ? .15 : 0), y, zc, PI / 2 + (off ? .35 : 0), { v: off || chance(.25) ? 1 : 0 }); } });
+          deco('altar', 93.4, y, AZ, -PI / 2, { v: 0 }); deco('standcross', 94.45, y, AZ, -PI / 2); deco('candles', 93.3, y + 1, AZ - .55, 0); deco('candles', 93.5, y + 1, AZ + .6, 0); deco('dflowers', 93.4, y + 1, AZ + .25, 0);
+          deco('candlestand', 93.6, y, 62.6, 0); deco('candlestand', 93.6, y, 66.6, 0, { v: 1 }); deco('altarrail', 91.6, y, 62.2, -PI / 2); deco('altarrail', 91.6, y, 66.4, -PI / 2, { v: 1 });
+          deco('lectern', 92.4, y, 60.2, -PI / 2); deco('organ', 93.3, y, 57.65, 0); deco('chbanner', 94.4, y, 58.5, -PI / 2); deco('chbanner', 94.4, y, 70.3, -PI / 2, { v: 1 });
+          deco('flowerstand', 94.5, y, 61.1, 0); deco('flowerstand', 94.5, y, 67.7, 0, { v: 1 }); deco('bookstand', 92.1, y, 69.6, -PI / 2); deco('votive', 91, y, 71.4, PI, { v: 1 }); deco('memorial', 93.6, y, 70.9, -PI / 2);
+          for (const zz of [a + 3, a + 11]) wallProp('stainedglass', 94.96, y + .9, zz, -1, 0, { v: zz > a + 5 ? 1 : 0 });
+          deco('hymnshelf', 83.4, y, 58, PI / 2); deco('offerbox', 83.5, y, 61.6, PI / 2, { v: 1 }); wallProp('hymnboard', 93, y + 1.4, 71.96, 0, -1);
+          wallProp('prayerboard', 83.04, y + 1, a + 6.5, 1, 0); deco('letters', 83.04, y + 2.35, a + 9, PI / 2, { text: 'CHAPEL', lh: .3, style: 'bronze' }); wallProp('notice', 83.04, y + 1.4, a + 8.6, 1, 0, { text: 'PRAY FOR US', cond: 3 });
+          // after: the dead laid out under a memorial wall, candles at their heads; survivors sleeping in the north aisle
+          wallProp('photowall', 86.5, y + .95, 71.96, 0, -1); for (const x of [84.4, 86.3, 88.2]) { deco('sheetbody', x, y, 71.1, PI / 2, { v: x > 86 && x < 87 ? 1 : 0 }); deco('candles', x + 1, y, 71.7, 0); }
+          deco('dflowers', 85.3, y, 70.55, .4); deco('photoframe', 87.3, y, 70.6, 2.8); deco('candles', 90.2, y, 70.9, 0);
+          deco('bedroll', 85.4, y, 57.55, PI / 2); deco('bedroll', 87.6, y, 57.6, PI / 2 + .2); deco('evacbag', 84.2, y, 57.5, .5); deco('canpile', 89.3, y, 57.5, 0); deco('candles', 86.5, y, 57.4, 0);
+          deco('papers', 86.6, y, 64.1, 1.1); deco('papers', 89.4, y, 60.9, 2.6); deco('pigeons', 92.6, y, 58.9, 0); deco('leafpile', 94.4, y, 68.9, 0);
+          // graffiti: anger, doubt and what faith was left
+          decal('gr_nogod', 83.02, y + 1.75, 69.3, 1.9, 1.05, PI / 2); decal('gr_still', 83.02, y + .75, 69.9, .9, .5, PI / 2); decal('gr_risen', 83.02, y + 1.6, 58.3, 1.4, .8, PI / 2);
+          decal('gr_prayed', 84.5, y + 1.95, 71.98, 1.6, .9, PI); decal('gr_where', 89.3, y + 1.7, 71.98, 1.6, .9, PI); decal('gr_john', 91, y + 2.35, 71.98, 1.1, .45, PI); decal('gr_amen', 88.5, y + .7, 71.98, .7, .4, PI);
+          decal('gr_repent', 81.98, y + 1.5, 58.3, 1.3, 1.05, -PI / 2); decal('gr_heaven', 81.98, y + 1.6, 62.6, 1.4, .8, -PI / 2); decal('gr_notyou', 81.98, y + .7, 63.4, .9, .5, -PI / 2); }
         else if (L === 0 && i < 4) { furn('examtable', 90, y, a + 2, 0); furn('desk', 84, y, a + 1, 0); } else if (L === 0) { for (let r = 0; r < 3; r++) furn('waitrow', 87, y, a + 1 + r * 2, 0); } else { furn('desk', 89, y, a + 2, PI / 2); furn('ochair', 88, y, a + 2, PI / 2); } });
       corridorKit(79, 57, 81, 102, L, { clutter: L === 0 ? .6 : .3 }); }
     // floor 2 of the old wing: one long Nightingale ward, closed for years, reopened as the overflow ward when the beds ran out.
@@ -686,17 +705,17 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       else if (kind === 'store') { for (let i = 0; i < Math.min(8, n(5)); i++) atWall(pick(['shelfunit', 'supplyshelf', 'supplyshelf'])); if (chance(.5)) atWall('linencart'); for (let i = 0; i < n(20); i++) atWall('medcrate'); }
       else if (kind === 'patient') { atWall('vchair'); atWall('bedcab'); }
       else if (area <= 60) { atWall('cabinet'); atWall('shelfunit'); atWall('vchair'); } };
-    for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */
+    for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */ if (rm.chapel) continue;
       if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; const k = kindOf(rm); furnish(rm, k); dress(rm, k); }
     // interior wall finishes: every room and corridor paints the faces of its walls that look into it (Wd.FINISHES via block state),
     // so a partition between two rooms can be tiled on one side and painted on the other. Takes no space: nothing in a room moves.
     { const FN = { green: 1, wood: 2, tile: 3, paper: 4, vinyl: 5, lead: 6, block: 7 }, inB = (rm, W2) => rm.x0 >= W2.x0 && rm.x1 <= W2.x1 && rm.z0 >= W2.z0 && rm.z1 <= W2.z1;
       const textOf = rm => { const y0 = lvY(rm.L); return signs.filter(g => g.y > y0 && g.y < y0 + 4 && g.x > rm.x0 - 1.6 && g.x < rm.x1 + 2.6 && g.z > rm.z0 - 1.6 && g.z < rm.z1 + 2.6).map(g => g.text).join(' '); };
-      const finFor = (rm, kind, t) => { const old = inB(rm, ORIG);
+      const finFor = (rm, kind, t) => { if (rm.chapel) return FN.wood; const old = inB(rm, ORIG);
         if (rm.L < 0) return /MORGUE|MORTUARY/.test(t) ? FN.tile : FN.block;
         if (/CT SCANNER|X-RAY|MRI|RADIOLOGY|ULTRASOUND|FILM|CONTROL/.test(t)) return FN.lead;
         if (/THEATRE|SCRUB|STERILE|LAB |LAB\b|DECONTAMINATION|ISOLATION|TRAUMA|KITCHEN|RECOVERY/.test(t)) return FN.tile;
-        if (/CHAPEL|DIRECTOR|BOARD|CONFERENCE|CHAPLAIN/.test(t)) return FN.wood;
+        if (rm.chapel || /CHAPEL|DIRECTOR|BOARD|CONFERENCE|CHAPLAIN/.test(t)) return FN.wood;
         if (/REHAB/.test(t)) return FN.vinyl; if (/NURSERY|DELIVERY|PLAYROOM|PAEDIATRIC/.test(t) || (rm.L === 3 && inB(rm, T))) return FN.paper;
         if (kind === 'office') return old || rm.L === 4 ? FN.wood : FN.green; if (kind === 'store') return FN.block; if (kind === 'staff' || old) return FN.green; return FN.vinyl; };
       const paintRm = (rm, f) => { for (let y = lvY(rm.L) + 1; y <= lvY(rm.L) + 3; y++) { const one = (x, z, neg) => { if (!inb(x, y, z)) return; const n = get(x, y, z); if (n === 'air' || !Wd.B[n] || !Wd.DEF[Wd.B[n]].fin) return; const k = at(x, y, z); states.set(k, Wd.withFin(states.get(k) || 0, neg, f)); };
