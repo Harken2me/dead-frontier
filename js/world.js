@@ -197,7 +197,13 @@ shaped('fencePost', 'post', 'fenceWood', { hard: 1, label: 'Fence post' }); shap
 // Riverside General Hospital facades (hosptex.js): old brick wing, white precast tower, cast stone trim. wl = starting wear.
 HB('oldBrick', 'oldBrick', 'Old red brick (hospital wing)', { hard: 2.6, wl: 2 }); HB('precastWhite', 'precastWhite', 'Precast panel, white (hospital tower)', { hard: 3, wl: 1 });
 HB('castStone', 'castStone', 'Cast stone trim (sills, bands, cornice)', { hard: 3, wl: 1 });
-shaped('rustRailStair', 'prailS', 'oldRail', { hard: 2, label: 'Rusty pipe railing, stair slope', wl: 2, hosp: true }); // sits beside a stair block; the rail falls toward local +x, so a flight's pieces join up
+shaped('rustRailStair', 'prailS', 'oldRail', { hard: 2, label: 'Rusty pipe railing, stair slope', wl: 2, hosp: true });
+// Interior wall finishes (fintex.js). A wall or partition block carries one finish per side in its state: bits 2-4 for the faces looking
+// toward -x/-z, bits 5-7 for the faces looking toward +x/+z (0 = the block's own texture). The bottom row of a finished run (no same finish
+// below) gets the 'Lo' layer with the skirting, dado or wainscot; rows above get 'Hi'. Bits 0-1 stay free for rotation.
+export const FINISHES = [null, ['green', 'Two-tone green paint'], ['wood', 'Oak wainscot'], ['tile', 'White glazed tile'], ['paper', 'Nursery wallpaper'], ['vinyl', 'Vinyl with crash rail'], ['lead', 'Lead-lined (radiology)'], ['block', 'Painted block']];
+export const finOf = (st, neg) => (st >> (neg ? 2 : 5)) & 7, withFin = (st, neg, f) => (st & ~(7 << (neg ? 2 : 5))) | (f << (neg ? 2 : 5));
+for (const n of ['drywallPanel', 'partCream', 'partRail', 'partWhite', 'partTile', 'drywallWhite', 'wallTile', 'oldBrick', 'precastWhite', 'concrete', 'galvanized', 'column', 'castStone']) if (B[n] !== undefined && !DEF[B[n]].road) DEF[B[n]].fin = true; // sits beside a stair block; the rail falls toward local +x, so a flight's pieces join up
 const LAB = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 DEF.forEach(d => { if (!d.label) d.label = LAB(d.name); d.terr = !d.shape && !d.conn && (d.nat === 'soil' || d.nat === 'grass' || d.nat === 'rock'); });
 for (const n of ['asphalt', 'asphaltCracked', 'gravel']) DEF[B[n]].terr = true; /* graded roads step in half blocks */ DEF[B.asphalt].road = DEF[B.asphaltCracked].road = true;
@@ -789,7 +795,8 @@ const variants = { 'crack*': 12, 'grass*': 8, 'dead*': 6, 'asphalt*': 8, 'soilDa
 const LOG_END = [[0, 1], [2, 3], [4, 5]]; // faces that show the rings for a log lying along x, standing (y), lying along z
 export const logAxis = (id, x, y, z) => { const d = DEF[id]; if (!d.top || d.shape || (d.nat !== 'tree' && d.nat !== 'burn')) return 1; const s = getState(x, y, z) & 3; return s === 1 ? 0 : s === 2 ? 2 : 1; };
 function layerFor(id, face, x, y, z) {
-  const d = DEF[id]; const ax = d.nat === 'tree' && d.top && !d.shape ? logAxis(id, x, y, z) : 1; if (ax !== 1) face = LOG_END[ax].includes(face) ? 2 : 0;
+  const d = DEF[id];
+  if (d.fin && face !== 2 && face !== 3) { const neg = face & 1, f = finOf(getState(x, y, z), neg); if (f) { const lo = finOf(getState(x, y - 1, z), neg) !== f || !get(x, y - 1, z) || !DEF[get(x, y - 1, z)].fin; return L['fin_' + FINISHES[f][0] + (lo ? 'Lo' : 'Hi')]; } } const ax = d.nat === 'tree' && d.top && !d.shape ? logAxis(id, x, y, z) : 1; if (ax !== 1) face = LOG_END[ax].includes(face) ? 2 : 0;
   if (d.top && !d.shape && (d.nat === 'tree' || d.nat === 'burn') && (getState(x, y, z) & 8)) face = 0; // grown wood: bark all round, rings only where it was cut or snapped
   let n = face === 2 ? (d.top || d.all) : face === 3 ? (d.bottom || d.all) : (d.side || d.all);
   if (n && n.endsWith('*')) { if (id === B.asphalt && face === 2 && y === GY && crack[z * W + x] >= 0) return L['crack' + (crack[z * W + x] + 1)];

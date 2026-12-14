@@ -406,11 +406,11 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     part(121, 87, 158, 87, L, 'concrete'); part(121, 104, 158, 104, L, 'concrete'); part(124, 91, 155, 91, L, 'concrete'); part(124, 100, 155, 100, L, 'concrete'); part(124, 92, 124, 99, L, 'concrete'); part(155, 92, 155, 99, L, 'concrete');
     part(130, 92, 130, 99, L, 'concrete'); part(135, 92, 135, 99, L, 'concrete'); part(149, 92, 149, 99, L, 'concrete');
     door2(127, y, 91, 'z', 1, 'fire', 'open'); door2(152, y, 100, 'z', -1, 'fire', 'closed');
-    const rooms = [['MORGUE', 121, 134, 81, 86, 'n'], ['MORTUARY OFFICE', 136, 140, 81, 86, 'n'], ['MAINTENANCE WORKSHOP', 142, 158, 81, 86, 'n'], ['LINEN STORE', 121, 129, 105, 110, 's'], ['GENERAL STORE', 131, 141, 105, 110, 's'], ['EMERGENCY SHELTER', 143, 158, 105, 110, 's'], ['TOOL STORE', 159, 166, 81, 93, 'e'], ['MEDICAL WASTE', 159, 166, 98, 110, 'e']];
+    const b1Rooms = [['MORGUE', 121, 134, 81, 86, 'n'], ['MORTUARY OFFICE', 136, 140, 81, 86, 'n'], ['MAINTENANCE WORKSHOP', 142, 158, 81, 86, 'n'], ['LINEN STORE', 121, 129, 105, 110, 's'], ['GENERAL STORE', 131, 141, 105, 110, 's'], ['EMERGENCY SHELTER', 143, 158, 105, 110, 's'], ['TOOL STORE', 159, 166, 81, 93, 'e'], ['MEDICAL WASTE', 159, 166, 98, 110, 'e']];
     part(135, 81, 135, 86, L, 'concrete'); part(141, 81, 141, 86, L, 'concrete'); part(130, 105, 130, 110, L, 'concrete'); part(142, 105, 142, 110, L, 'concrete'); part(159, 81, 159, 110, L, 'concrete'); part(160, 94, 166, 94, L, 'concrete'); part(160, 97, 166, 97, L, 'concrete');
     for (let dy = 1; dy <= 2; dy++) for (const z of [95, 96]) set(159, lvY(L) + dy, z, 0);
-    for (const [n, a, b, zA, zB, s] of rooms) { const cx = Math.round((a + b) / 2); if (s === 'n') { door(cx, y, 87, 'z', -1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 87.96, 0, 1); } else if (s === 's') { door(cx, y, 104, 'z', 1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 103.96, 0, -1); } else { door(159, y, zA + 3, 'x', 1, 'steel', 'closed'); sign(n, 158.96, y + 2.3, zA + 3.5, -1, 0); }
-      for (let x = a + 2; x <= b - 2; x += 6) light('tube', x + .5, lvY(L) + 3, (zA + zB + 1) / 2, 0); }
+    for (const [n, a, b, zA, zB, s] of b1Rooms) { const cx = Math.round((a + b) / 2); if (s === 'n') { door(cx, y, 87, 'z', -1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 87.96, 0, 1); } else if (s === 's') { door(cx, y, 104, 'z', 1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 103.96, 0, -1); } else { door(159, y, zA + 3, 'x', 1, 'steel', 'closed'); sign(n, 158.96, y + 2.3, zA + 3.5, -1, 0); }
+      for (let x = a + 2; x <= b - 2; x += 6) light('tube', x + .5, lvY(L) + 3, (zA + zB + 1) / 2, 0); rooms.push({ x0: a, z0: zA, x1: b, z1: zB, L }); }
     for (let x = 122; x <= 133; x += 2) furn('morguefr', x, y, 81, 0, { v: pick([0, 0, 1, 2]) }); furn('autopsy', 126, y, 84, 0, { v: 1 }); deco('bodybag', 131.5, y, 84.5, .3); deco('bodybag', 132, y, 85.8, 1.4); wallProp('sanitizer', 121.04, y + 1.2, 85, 1, 0); set(128, lvY(L), 85, 'floorDrain');
     furn('desk', 138, y, 82, 0); furn('filing', 136, y, 81, 0); furn('workbench', 143, y, 81, 0); furn('workbench', 146, y, 81, 0); furn('workbench', 152, y, 81, 0); furn('shelfunit', 157, y, 81, 0); furn('shelfunit', 158, y, 82, -PI / 2); crates.push([150, y, 85]); set(150, y, 85, 'crate');
     for (let x = 121; x <= 128; x += 2) furn('supplyshelf', x, y, 110, PI); for (let x = 131; x <= 140; x += 2) furn('shelfunit', x, y, 110, PI); for (let x = 144; x <= 157; x += 3) furn('cot', x, y, 109, 0, { cond: 3 });
@@ -422,7 +422,7 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     // basement corridor gets no ceiling tiles, just exposed slab and the ducts
     for (let x = 121; x <= 158; x++) for (const z of [88, 103]) set(x, lvY(L) + 3, z, 'ductRun'); for (let x = 121; x <= 158; x++) for (const z of [88, 89, 90, 101, 102, 103]) if (get(x, lvY(L) + 3, z).startsWith('ceil')) set(x, lvY(L) + 3, z, 0);
     // laundry under the service wing (B1), through from the tower
-    const S = SERV; clearIn(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, L); sign('LAUNDRY', 129.5, y + 2.3, 111.96, 0, 1);
+    const S = SERV; clearIn(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, L); sign('LAUNDRY', 129.5, y + 2.3, 111.96, 0, 1); rooms.push({ x0: S.x0 + 1, z0: S.z0 + 1, x1: S.x1 - 1, z1: S.z1 - 1, L });
     for (let x = 131; x <= 157; x += 2) { furn('washer', x, y, 114, 0, { cond: pick([2, 3]) }); furn('dryer', x, y, 117, PI, { cond: pick([2, 3]) }); } for (let x = 132; x <= 156; x += 4) furn('linencart', x, y, 124, 0, { cond: 3 });
     for (let x = 133; x <= 156; x += 6) light('tube', x + .5, lvY(L) + 3, 120, 0); stairCore(152, 126, -1, 2, 'C'); }
   { const L = -2, y = y1(L); clearIn(T.x0 + 1, T.z0 + 1, T.x1 - 1, T.z1 - 1, L);
@@ -607,8 +607,6 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
 
   // ---------------------------------------------------------------- the template ----------------------------------------------------------------
   const st = [], wr = [];
-  for (const [k, v] of states) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); st.push([x, y, z, v]); }
-  for (const [k, v] of wear) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); wr.push([x, y, z, v]); }
   // ---- life pass: every room gets what people left in it before the collapse (desks, mugs, photos, charts, coats), then what the
   // months after did to it (dust, water, looting, someone camping, a fight, nature coming in). Room 214's ward (tower floor 2) is already
   // dressed by hand and is skipped. Everything here is ordinary decor, so Lucas can move or delete any of it in the studio.
@@ -690,6 +688,21 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       else if (area <= 60) { atWall('cabinet'); atWall('shelfunit'); atWall('vchair'); } };
     for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */
       if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; const k = kindOf(rm); furnish(rm, k); dress(rm, k); }
+    // interior wall finishes: every room and corridor paints the faces of its walls that look into it (Wd.FINISHES via block state),
+    // so a partition between two rooms can be tiled on one side and painted on the other. Takes no space: nothing in a room moves.
+    { const FN = { green: 1, wood: 2, tile: 3, paper: 4, vinyl: 5, lead: 6, block: 7 }, inB = (rm, W2) => rm.x0 >= W2.x0 && rm.x1 <= W2.x1 && rm.z0 >= W2.z0 && rm.z1 <= W2.z1;
+      const textOf = rm => { const y0 = lvY(rm.L); return signs.filter(g => g.y > y0 && g.y < y0 + 4 && g.x > rm.x0 - 1.6 && g.x < rm.x1 + 2.6 && g.z > rm.z0 - 1.6 && g.z < rm.z1 + 2.6).map(g => g.text).join(' '); };
+      const finFor = (rm, kind, t) => { const old = inB(rm, ORIG);
+        if (rm.L < 0) return /MORGUE|MORTUARY/.test(t) ? FN.tile : FN.block;
+        if (/CT SCANNER|X-RAY|MRI|RADIOLOGY|ULTRASOUND|FILM|CONTROL/.test(t)) return FN.lead;
+        if (/THEATRE|SCRUB|STERILE|LAB |LAB\b|DECONTAMINATION|ISOLATION|TRAUMA|KITCHEN|RECOVERY/.test(t)) return FN.tile;
+        if (/CHAPEL|DIRECTOR|BOARD|CONFERENCE|CHAPLAIN/.test(t)) return FN.wood;
+        if (/REHAB/.test(t)) return FN.vinyl; if (/NURSERY|DELIVERY|PLAYROOM|PAEDIATRIC/.test(t) || (rm.L === 3 && inB(rm, T))) return FN.paper;
+        if (kind === 'office') return old || rm.L === 4 ? FN.wood : FN.green; if (kind === 'store') return FN.block; if (kind === 'staff' || old) return FN.green; return FN.vinyl; };
+      const paintRm = (rm, f) => { for (let y = lvY(rm.L) + 1; y <= lvY(rm.L) + 3; y++) { const one = (x, z, neg) => { if (!inb(x, y, z)) return; const n = get(x, y, z); if (n === 'air' || !Wd.B[n] || !Wd.DEF[Wd.B[n]].fin) return; const k = at(x, y, z); states.set(k, Wd.withFin(states.get(k) || 0, neg, f)); };
+          for (let z = rm.z0; z <= rm.z1; z++) { one(rm.x0 - 1, z, false); one(rm.x1 + 1, z, true); } for (let x = rm.x0; x <= rm.x1; x++) { one(x, rm.z0 - 1, false); one(x, rm.z1 + 1, true); } } };
+      for (const rm of rooms) { const t = textOf(rm); paintRm(rm, finFor(rm, kindOf(rm), t)); }
+      for (const c of corridors) paintRm(c, c.L < 0 ? FN.block : inB(c, ORIG) ? FN.green : FN.vinyl); }
     // corridors: notices and posters from before, dirt, water, missing-person posters and the odd message after
     for (const c of corridors) { if (c.L === 1 && c.x0 >= T.x0 && c.x1 <= T.x1 && c.z0 >= T.z0 && c.z1 <= T.z1) continue; const y = y1(c.L), W = slots(c), len = c.alongX ? c.x1 - c.x0 : c.z1 - c.z0;
       for (let i = 0; i < len / 7; i++) { const s2 = W.pop(); if (!s2) break; const [x, z, nx, nz] = s2, k = R();
@@ -713,6 +726,9 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     for (const f of [...furniture]) if (f.cells.some(([x, y, z]) => y === f.y && get(x, y - 1, z) === 'air')) drop(f);
     for (const o of decor) if (o.type === 'light') for (let k = 0; k < 2 && get(Math.floor(o.x), o.y, Math.floor(o.z)) === 'air' && get(Math.floor(o.x), o.y + 1, Math.floor(o.z)) !== 'air'; k++) o.y += 1;
     for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type === 'light' || o.type === 'decal' || o.type === 'letters') continue; if (get(Math.floor(o.x), Math.floor(o.y + .05), Math.floor(o.z)) === 'collide') decor.splice(i, 1); } }
+  // block states and wear go into the template last (the finish pass below the life pass writes states)
+  for (const [k, v] of states) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); st.push([x, y, z, v]); }
+  for (const [k, v] of wear) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); wr.push([x, y, z, v]); }
   // furniture and door cells must hold their marker blocks (a later fill may have overwritten one)
   for (const f of furniture) for (const [x, y, z] of f.cells) grid[at(x, y, z)] = P('furn');
   return { format: 'dft', fv: 1, id: 'riverside_general_hospital', version: 1, name: 'Riverside General Hospital', category: 'landmark', tags: ['hospital', 'riverside', 'start'],

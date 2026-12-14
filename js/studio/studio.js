@@ -219,7 +219,7 @@ function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntr
 // Each library entry's pick() is run in "capture" mode: pickItem/spawnFurniture record what would go in the hand (with a copy of
 // that tool's settings: which prop, which decal, which light...) instead of doing it. The slot keeps those settings and its own
 // icon and name; selecting the slot puts the settings back, so every slot is its own piece.
-const TOOL_ST = { st_prop: ['stProp', 'stLetters', 'stRemains'], st_decal: ['stDecal'], st_light: ['stLight'], st_door: ['stDoor'], st_marker: ['stMarker'], st_car: ['stCar', 'stVehPart'], st_wear: ['stWear'] };
+const TOOL_ST = { st_prop: ['stProp', 'stLetters', 'stRemains'], st_decal: ['stDecal'], st_light: ['stLight'], st_door: ['stDoor'], st_marker: ['stMarker'], st_car: ['stCar', 'stVehPart'], st_wear: ['stWear'], st_finish: ['stFinish'] };
 const ALL_ST = [...new Set(Object.values(TOOL_ST).flat())];
 let multi = false, capture = null; const picked = new Map();
 function slotExtra(s) { const o = {}; for (const k of ['st', 'furn', 'ic', 'lb']) if (s[k] !== undefined) o[k] = s[k]; return Object.keys(o).length ? o : undefined; }
@@ -244,7 +244,7 @@ let lastSlot = null; function syncSlot() { const s = cur(); if (s === lastSlot) 
 // Wear brush: attack paints the chosen decay level (and kinds) onto the blocks you aim at, hold to keep painting; place resets
 // them to the block's own default. Decal sprayer: attack sticks the chosen decal on the floor, wall or ceiling you aim at;
 // place removes the nearest decal; reload / R turns it 45 degrees; [ and ] change the size.
-state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0, tint: 'auto', size: 1, beam: true }; state.stCond = -1; const newCond = () => state.stCond >= 0 ? state.stCond : (q => q < .35 ? 2 : q < .75 ? 3 : 4)(Math.random()); const LCOND = [[-1, 'Mixed'], [1, 'Clean'], [2, 'Worn'], [3, 'Damaged'], [4, 'Wrecked']], COND_NAME = ['Pristine', 'Clean (repaired)', 'Worn', 'Damaged', 'Wrecked']; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0, age: 1 };
+state.stWear = { lvl: 2, mask: 0, size: 1 }; state.stFinish = 1; state.stLight = { kind: 'panel', mode: 'flicker', rot: 0, tint: 'auto', size: 1, beam: true }; state.stCond = -1; const newCond = () => state.stCond >= 0 ? state.stCond : (q => q < .35 ? 2 : q < .75 ? 3 : 4)(Math.random()); const LCOND = [[-1, 'Mixed'], [1, 'Clean'], [2, 'Worn'], [3, 'Damaged'], [4, 'Wrecked']], COND_NAME = ['Pristine', 'Clean (repaired)', 'Worn', 'Damaged', 'Wrecked']; state.stDecal = { kind: 'blood', w: 1.2, h: 1.2, rot: 0, age: 1 };
 const wearVal = () => state.stWear.lvl + state.stWear.mask * 8;
 function brushCells(t) { const n = state.stWear.size, r = (n - 1) / 2, out = []; const ax = t.nx ? ['y', 'z'] : t.ny ? ['x', 'z'] : ['x', 'y'];
   for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const c = { x: t.x, y: t.y, z: t.z }; c[ax[0]] += a; c[ax[1]] += b; const id = Wd.get(c.x, c.y, c.z); if (id && !DEF[id].hidden && !DEF[id].plant) out.push(c); } return out; }
@@ -283,8 +283,12 @@ function removeLight() { aim(); const h = Wd.raycast(eyeV, dirV, 9); if (!h) ret
 hooks.toolAttack = (k, pressed, dt) => { if (!state.studio) return false; if (k === 'st_select') { BT.selAttack(pressed); return true; } if (k === 'st_light') { if (pressed) placeLight(); return true; }
   if (k === 'st_wear') { const held = pressed || state.mouseL || state.holdAtk; if (!held) { lastWearKey = ''; return true; } const t = state.target; if (!t) return true;
     const key = t.x + ',' + t.y + ',' + t.z + ',' + wearVal() + ',' + state.stWear.size; if (key !== lastWearKey || (wearCD -= dt) <= 0) { paintWear(wearVal()); lastWearKey = key; wearCD = .25; if (pressed) sfx.click(); } return true; }
-  if (k === 'st_decal') { if (pressed) placeDecal(); return true; } return false; };
-hooks.toolPlace = k => { if (!state.studio) return false; if (k === 'st_select') { aim(); BT.selPlace(); return true; } if (k === 'st_light') { removeLight(); return true; } if (k === 'st_wear') { aim(); if (paintWear(undefined)) toast('Wear reset to the block default'); return true; } if (k === 'st_decal') { removeDecal(); return true; } return false; };
+  if (k === 'st_decal') { if (pressed) placeDecal(); return true; } if (k === 'st_finish') { if (pressed) paintFinish(state.stFinish); return true; } return false; };
+// wall finish roller: paints the face you aim at, the whole wall height of that spot (every finishable block above and below it, up to 4 m)
+function paintFinish(f) { const t = state.target; if (!t || !(t.nx || t.nz)) { toast('Aim at the side of a wall'); return false; } const id = Wd.get(t.x, t.y, t.z); if (!id || !Wd.DEF[id].fin) { toast('This block takes no wall finish'); return false; }
+  const neg = t.nx < 0 || t.nz < 0, ok = y => { const b = Wd.get(t.x, y, t.z); return b && Wd.DEF[b].fin; }; let y0 = t.y, y1 = t.y; while (y0 > t.y - 3 && ok(y0 - 1)) y0--; while (y1 < t.y + 3 && ok(y1 + 1)) y1++;
+  for (let y = y0; y <= y1; y++) Wd.setState(t.x, y, t.z, Wd.withFin(Wd.getState(t.x, y, t.z), neg, f)); markDirty(t.x, t.z); sfx.click(); return true; }
+hooks.toolPlace = k => { if (!state.studio) return false; if (k === 'st_select') { aim(); BT.selPlace(); return true; } if (k === 'st_light') { removeLight(); return true; } if (k === 'st_wear') { aim(); if (paintWear(undefined)) toast('Wear reset to the block default'); return true; } if (k === 'st_decal') { removeDecal(); return true; } if (k === 'st_finish') { aim(); if (paintFinish(0)) toast('Wall finish removed'); return true; } return false; };
 hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_select') return BT.selRotate(); if (state.studio && cur()?.k === 'st_light') { state.stLight.rot = (state.stLight.rot + 90) % 180; toast('Light turned ' + state.stLight.rot + '°'); return true; } if (!state.studio || cur()?.k !== 'st_decal') return false; state.stDecal.rot = (state.stDecal.rot + 45) % 360; toast('Decal turned ' + state.stDecal.rot + '°'); return true; };
 const sizeStep = d => { const k = cur()?.k; if (k === 'st_decal') { const D = state.stDecal, f = d > 0 ? 1.25 : .8; D.w = Math.min(8, Math.max(.2, +(D.w * f).toFixed(2))); D.h = Math.min(8, Math.max(.2, +(D.h * f).toFixed(2))); toast(`Decal ${D.w} × ${D.h} m`); }
   else if (k === 'st_wear') { const S = [1, 3, 5]; state.stWear.size = S[Math.min(2, Math.max(0, S.indexOf(state.stWear.size) + (d > 0 ? 1 : -1)))]; toast(`Brush ${state.stWear.size} × ${state.stWear.size} blocks`); } };
@@ -297,6 +301,8 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
   g.innerHTML = `<div class="stTSec"><b>Wear brush</b><small>Paints decay onto blocks. Hold attack to paint, place to reset. Clean = repaired.</small></div>
     <div class="stRow2">${lvBtns}</div><div class="stRow2"><span class="stLbl">Kinds</span><button data-kd="0" class="${W0.mask ? '' : 'on'}">All</button>${kinds}</div>
     <div class="stRow2"><span class="stLbl">Brush</span>${[1, 3, 5].map(n => `<button data-bs="${n}" class="${W0.size === n ? 'on' : ''}">${n} × ${n}</button>`).join('')}<button class="btn" id="stTakeWear">Take the brush</button></div>
+    <div class="stTSec"><b>Wall finish roller</b><small>Paints the inside finish on the face of a wall or partition you aim at, floor to ceiling. Each side of a partition keeps its own. Attack paints, place strips it back.</small></div>
+    <div class="stRow2">${Wd.FINISHES.map((F, i) => F ? `<button data-fn="${i}" class="${state.stFinish === i ? 'on' : ''}">${F[1]}</button>` : '').join('')}</div>
     <div class="stTSec"><b>Decal sprayer</b><small>Sticks decals on floors, walls and ceilings. Attack places, place removes the nearest, ${isTouch ? '⟳ reload' : 'R'} turns it${isTouch ? '' : ', [ ] resize'}.</small></div>
     <div class="stRow2"><span class="stLbl">Size</span>${[[.5, '0.5 m'], [1.2, '1.2 m'], [2, '2 m'], [3, '3 m']].map(([v, t]) => `<button data-ds="${v}" class="${D.w === v ? 'on' : ''}">${t}</button>`).join('')}<span class="stLbl">Turn</span>${[0, 45, 90, 180].map(v => `<button data-dr="${v}" class="${D.rot === v ? 'on' : ''}">${v}°</button>`).join('')}</div>
     <div class="stGrid" id="stDecals"></div>
@@ -309,6 +315,7 @@ function drawToolsCat() { const g = $('stGrid'); g.className = 'stTools'; const 
     <div class="stRow2"><span class="stLbl">New lights and props</span>${LCOND.map(([c, n]) => `<button data-lc="${c}" class="${state.stCond === c ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="stRow2">${Object.entries(LIGHT_KINDS).map(([k, K]) => `<button data-lk="${k}" class="${state.stLight.kind === k ? 'on' : ''}">${K.name}</button>`).join('')}</div>`;
   g.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => { W0.lvl = +b.dataset.lv; giveTool('st_wear'); });
+  g.querySelectorAll('[data-fn]').forEach(b => b.onclick = () => { state.stFinish = +b.dataset.fn; giveTool('st_finish'); drawToolsCat(); });
   g.querySelectorAll('[data-kd]').forEach(b => b.onclick = () => { const v = +b.dataset.kd; W0.mask = v ? W0.mask ^ v : 0; drawToolsCat(); });
   g.querySelectorAll('[data-bs]').forEach(b => b.onclick = () => { W0.size = +b.dataset.bs; drawToolsCat(); });
   g.querySelectorAll('[data-ds]').forEach(b => b.onclick = () => { D.w = D.h = +b.dataset.ds; drawToolsCat(); });

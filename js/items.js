@@ -120,6 +120,7 @@ function wearModel(k, slot, base, s) { const b = Bld(), c1 = base, c2 = mul(base
 function itemModel(k, hint) { const b = Bld();
   switch (k) {
     case 'hatchet': b.box(0, 0, 5, 26, 3, 8, wood(PALE)); b.box(0, -1, 4, 8, 4, 9, LEATH); for (let x = 1; x < 8; x += 2) b.box(x, -1, 4, x + 1, 4, 9, mul(LEATH, .7)); b.box(20, -1, 0, 27, 4, 12, metal(DSTEEL, .5)); b.box(19, -1, -1, 28, 4, 1, EDGE); b.box(21, -1, 11, 26, 4, 13, DSTEEL); break;
+    case 'st_finish':
     case 'st_wear': { // studio wear brush: worn wooden handle, tin ferrule, grimy bristles
       b.box(0, 0, 3, 30, 3, 6, wood(PALE)); b.box(0, 0, 3, 3, 3, 6, RED); b.box(30, -1, 2, 38, 4, 7, metal(STEEL, .35)); for (let x = 31; x < 38; x += 3) b.box(x, -1, 2, x + 1, 4, 7, DSTEEL);
       for (let x = 38; x < 48; x++) for (let z = 2; z < 7; z++) if (x < 46 || h3(x, 0, z, 3) < .6) b.box(x, -1, z, x + 1, 4, z + 1, mix([70, 62, 50], [40, 46, 30], h3(x, 1, z, 4))); break; }
