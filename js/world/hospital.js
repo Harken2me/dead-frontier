@@ -668,8 +668,28 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       else if (fate < .88) { fDecal(pick(['trail', 'blood']), 1.2, 1.6, { age: 4 }); wDecal('blood', .8, .9, .8 + R(), { age: 4 }); wDecal('scratches', .8, 1, 1); floor('glass'); if (chance(.5)) floor('masks');
         if (chance(.5)) wDecal(pick(['gr_bitten', 'gr_dead']), 1.4, .8, 1.3); for (const f of furniture) if ((f.type === 'vchair' || f.type === 'ochair') && f.y === y && inRm(rm, f.x, f.z)) f.tilt = true; }
       else { fDecal('leaves', 1.6, 1.4); if (nat) { floor('leafpile'); if (chance(.6)) floor('weeds'); if (chance(.4)) wDecal('vines', 1.2, 1.8, .2); if (chance(.3)) floor('pigeons'); if (chance(.4)) floor('birdnest'); } else if (chance(.4)) floor('rats'); } };
+    // furnish: a room with less than one piece of furniture per 6 m2 gets the furniture its kind needs, along the walls (tall pieces only
+    // against solid wall, never under a window), desks with a chair in front, a meeting or staff table in the middle of bigger rooms
+    const furnish = (rm, kind) => { const y = y1(rm.L), area = (rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1);
+      const have = furniture.filter(f => f.y === y && inRm(rm, f.x, f.z)).reduce((n, f) => n + f.cells.length, 0); if (have * 6 >= area) return;
+      const WC = []; for (let z = rm.z0; z <= rm.z1; z++) { WC.push([rm.x0, z, 1, 0, rm.x0 - 1, z]); WC.push([rm.x1, z, -1, 0, rm.x1 + 1, z]); } for (let x = rm.x0; x <= rm.x1; x++) { WC.push([x, rm.z0, 0, 1, x, rm.z0 - 1]); WC.push([x, rm.z1, 0, -1, x, rm.z1 + 1]); }
+      for (let i = WC.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [WC[i], WC[j]] = [WC[j], WC[i]]; }
+      const atWall = (type, o = {}) => { const tall = Wd.TALL.has(type); for (const w of WC) { const [x, z, nx, nz, wx, wz] = w; if (doorNear.has(x + ',' + y + ',' + z) || !wallish(get(wx, y + 1, wz)) || (tall && !wallish(get(wx, y + 2, wz)))) continue;
+          if (doorNear.has((x + (nx ? 0 : 1)) + ',' + y + ',' + (z + (nz ? 0 : 1)))) continue; const f = furn(type, x, y, z, wallRy(nx, nz), o); if (f) { WC.splice(WC.indexOf(w), 1); return { f, x, z, nx, nz }; } } return null; };
+      const desk = (cond) => { const d = atWall('desk', { cond }); if (d) furn('ochair', d.x + d.nx, y, d.z + d.nz, wallRy(d.nx, d.nz) + PI, { tilt: chance(.15) }); return d; };
+      const midTable = (type, chair) => { const cx = Math.floor((rm.x0 + rm.x1) / 2), cz = Math.floor((rm.z0 + rm.z1) / 2); if (!furn(type, cx, y, cz, 0)) return; furn(type, cx + 1, y, cz, 0);
+        for (const [dx, dz, ry] of [[0, -1, 0], [1, -1, 0], [0, 1, PI], [1, 1, PI]]) if (chance(.85)) furn(chair, cx + dx, y, cz + dz, ry, { tilt: chance(.12) }); };
+      const n = k => Math.max(1, Math.round(area / k));
+      if (kind === 'office') { for (let i = 0; i < Math.min(4, n(16)); i++) desk(pick([2, 2, 3])); for (let i = 0; i < n(18); i++) atWall('filing', { cond: pick([2, 3]) }); atWall('bookshelf'); if (area > 24) atWall('shelfunit');
+        for (let i = 0; i < Math.min(3, n(20)); i++) atWall('vchair'); if (area > 36) midTable('table', 'vchair'); atWall('cabinet'); }
+      else if (kind === 'clinic') { if (!furniture.some(f => f.type === 'examtable' && f.y === y && inRm(rm, f.x, f.z))) atWall('examtable', { cond: 2 }); desk(2); atWall('medcart'); atWall('cabinet'); atWall('sink'); atWall('ivstand'); atWall('vchair');
+        if (area > 30) { atWall('supplyshelf'); atWall('crashcart'); } }
+      else if (kind === 'staff') { midTable('table', 'chair'); atWall('couch'); atWall('fridge'); atWall('cabinet'); atWall('sink'); for (let i = 0; i < 3; i++) atWall('mlocker', { cond: pick([2, 3]) }); }
+      else if (kind === 'store') { for (let i = 0; i < Math.min(8, n(5)); i++) atWall(pick(['shelfunit', 'supplyshelf', 'supplyshelf'])); if (chance(.5)) atWall('linencart'); for (let i = 0; i < n(20); i++) atWall('medcrate'); }
+      else if (kind === 'patient') { atWall('vchair'); atWall('bedcab'); }
+      else if (area <= 60) { atWall('cabinet'); atWall('shelfunit'); atWall('vchair'); } };
     for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */
-      if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; dress(rm, kindOf(rm)); }
+      if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; const k = kindOf(rm); furnish(rm, k); dress(rm, k); }
     // corridors: notices and posters from before, dirt, water, missing-person posters and the odd message after
     for (const c of corridors) { if (c.L === 1 && c.x0 >= T.x0 && c.x1 <= T.x1 && c.z0 >= T.z0 && c.z1 <= T.z1) continue; const y = y1(c.L), W = slots(c), len = c.alongX ? c.x1 - c.x0 : c.z1 - c.z0;
       for (let i = 0; i < len / 7; i++) { const s2 = W.pop(); if (!s2) break; const [x, z, nx, nz] = s2, k = R();
