@@ -93,5 +93,5 @@ const isDoor = o => o.axis !== undefined;
 function farmShow(n, on) { const a = farmCol.get(n); if (!a) return;
   for (const o of a) { if (isDoor(o)) { if (on) { if (o.state === 'gone') continue; if (o.state !== 'fallen') { doorMap.set(dKey(o.x, o.y, o.z), o); doorMap.set(dKey(o.x, o.y + 1, o.z), o); } doorVisual(o); } else if (o.g) { scene.remove(o.g); o.g.traverse(m => m.geometry && m.geometry.dispose()); o.g = null; } continue; }
     if (o === P.carry) continue; // being carried: its model goes with the player
-    if (on) { if (o.gone) continue; furnVisual(o); o.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, o)); } else if (o.g) { scene.remove(o.g); o.g.traverse(m => m.geometry && m.geometry.dispose()); o.g = null; } } }
+    if (on) { if (o.gone) continue; furnVisual(o); o.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, o)); } else if (o.g) { scene.remove(o.g); o.g.traverse(m => m.geometry && !m.geometry.userData.shared && m.geometry.dispose()); o.g = null; } } }
 export const farmInfo = () => ({ cols: farmCol.size, zones: crateZone.size, shown: [...farmCol.values()].flat().filter(o => o.g && o.g.parent).length });

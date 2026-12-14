@@ -9,7 +9,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import * as Wd from '../world.js';
 import { state } from './state.js';
-import { $, isTouch } from './util.js';
+import { $, isTouch, freeOnUpload } from './util.js';
 import { makeWaterMat } from './water.js';
 const { W, D, GY, CS } = Wd;
 
@@ -247,7 +247,7 @@ const inPlot = (cx, cz) => cx >= 0 && cz >= 0 && cx < NX && cz < NZ;
 const chunkRev = { n: 0 }; /* bumps whenever a chunk mesh is added or dropped (far terrain re-cuts its mask) */
 function dropChunk(k) { const c = chunks.get(k); if (!c) return; c.ms.forEach(m => { scene.remove(m); m.geometry.dispose(); }); chunks.delete(k); chunkRev.n++; }
 function rebuild(cx, cz, force = false) { if (!inPlot(cx, cz)) return; const k = cx + ',' + cz; if (!force && !chunks.has(k)) return; dropChunk(k);
-  const [go, gc, gw] = Wd.buildChunk(cx, cz); const mo = new THREE.Mesh(go, matO), mc = new THREE.Mesh(gc, matC);
+  const [go, gc, gw] = Wd.buildChunk(cx, cz); freeOnUpload(go); freeOnUpload(gc); freeOnUpload(gw); const mo = new THREE.Mesh(go, matO), mc = new THREE.Mesh(gc, matC);
   mo.castShadow = mo.receiveShadow = true; mc.receiveShadow = true; scene.add(mo, mc); const ms = [mo, mc];
   if (gw.attributes.position) { const mw = new THREE.Mesh(gw, matW); mw.receiveShadow = true; mw.renderOrder = 1; scene.add(mw); ms.push(mw); } else gw.dispose(); /* only chunks with water get a water mesh */
   chunks.set(k, { ms, cx, cz }); chunkRev.n++; }

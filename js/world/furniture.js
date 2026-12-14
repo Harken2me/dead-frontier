@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { furnModel, HOSP_VARIANTS, hospVariant, HOSP_PROPS } from '../props.js';
 import { state } from '../core/state.js';
-import { $, isTouch, rnd } from '../core/util.js';
+import { $, isTouch, rnd, freeOnUpload } from '../core/util.js';
 import { scene } from '../core/render.js';
 import { pxTex } from './scenery.js';
 import { TOOLN, haveAny, noiseAt, orList, startTask } from '../game/tasks.js';
@@ -34,7 +34,15 @@ function tagTex(o) { const w = 256, h = Math.round(256 * o.h / o.w); return pxTe
 const FURN = [];
 const furnMap = new Map();
 const furnAt = (x, y, z) => furnMap.get(x + ',' + y + ',' + z);
-function furnVisual(f) { if (f.g) { scene.remove(f.g); f.g.traverse(o => o.geometry && o.geometry.dispose()); } const m = furnModel(f.type, f.sd ?? f.idx * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null, f.v); const g = new THREE.Group(); g.add(m);
+// Shared models: every piece used to build its own voxel mesh from its seed, so a big template (the hospital: ~1,800 pieces) held
+// over 500 MB of geometry and crashed phones and tablets. Pieces now share one model per type/look/condition/paint and one of
+// FVAR seed variants; placed copies are clones (same geometry and materials). Shared geometry is never disposed per piece.
+const FCACHE = new Map(), FVAR = 5;
+export const disposeOwn = g => g.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); });
+function furnTpl(f) { const sv = (((f.sd ?? f.idx * 37 + 5) % FVAR) + FVAR) % FVAR, k = f.type + '|' + sv + '|' + (f.cond ?? 2) + '|' + (f.clean ? 1 : 0) + '|' + (f.paint ?? -1) + '|' + (f.v ?? '');
+  let t = FCACHE.get(k); if (!t) { t = furnModel(f.type, sv * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null, f.v); t.traverse(o => { if (o.geometry) { o.geometry.userData.shared = true; freeOnUpload(o.geometry); } }); FCACHE.set(k, t); }
+  return t.clone(); }
+function furnVisual(f) { if (f.g) { scene.remove(f.g); disposeOwn(f.g); } const m = furnTpl(f); const g = new THREE.Group(); g.add(m);
   if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; if (!f.tilt) addContact(g, f.x, f.y, f.z); }
 export const fKey = f => 'f:' + Wd.idOf(f, 'furn'); // a furniture container's key in CONT (Phase A4: by id, was by list position)
 function buildFurniture() { Wd.ensureIds(); Wd.furniture.forEach((f, i) => { f.idx = i; if (!f.lazy) furnVisual(f); /* B8 farm furniture: drawn when its column loads (foothills.js) */ f.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); }); }

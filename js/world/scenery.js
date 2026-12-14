@@ -4,7 +4,7 @@ import '../core/render.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { vehModel, carModel } from '../props.js';
-import { rnd } from '../core/util.js';
+import { rnd, freeOnUpload } from '../core/util.js';
 import { scene } from '../core/render.js';
 const { GY } = Wd;
 
@@ -41,7 +41,10 @@ const paintMat = (base, rust) => new THREE.MeshStandardMaterial({ roughness: .8,
 const tireM = new THREE.MeshStandardMaterial({ color: 0x1d1b1a, roughness: 1 }), glassM = new THREE.MeshStandardMaterial({ color: 0x14181c, roughness: .15, metalness: .5 });
 const siren = [];
 const VEHK = new Set(['van', 'ambulance', 'ambopen', 'suv', 'bus', 'reefer']);
-function makeCar(c) { const sd = c.sd ?? ((c.x * 31 + c.z * 17) | 0), g = VEHK.has(c.kind) ? vehModel(c.kind, sd) : carModel(c.kind, sd);
+// cars share one model per kind and one of 5 seed variants (a 10 cm voxel car is ~1.7 MB of geometry; a car park of them crashed tablets)
+const CARS = new Map(); const carTpl = (kind, sd) => { const sv = ((sd % 5) + 5) % 5, k = kind + '|' + sv; let t = CARS.get(k);
+  if (!t) { t = VEHK.has(kind) ? vehModel(kind, sv + 3) : carModel(kind, sv + 3); t.traverse(q => { if (q.geometry) { q.geometry.userData.shared = true; freeOnUpload(q.geometry); } }); CARS.set(k, t); } return t.clone(); };
+function makeCar(c) { const sd = c.sd ?? ((c.x * 31 + c.z * 17) | 0), g = carTpl(c.kind, sd);
   if (c.flip) { const f = new THREE.Group(); g.rotation.z = Math.PI; g.position.y = 2.35; f.add(g); f.position.set(c.x, c.y ?? GY + 1, c.z); f.rotation.y = c.ry; scene.add(f); c.g = f; return; }
   if (c.kind === 'police') { const y = g.userData.lightBarY + .07;
     const r = boxM(.5, .14, .3, new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1a1a, emissiveIntensity: 0 }), -.3, y, -.15, g), b = boxM(.5, .14, .3, new THREE.MeshStandardMaterial({ color: 0x000040, emissive: 0x2244ff, emissiveIntensity: 0 }), .3, y, -.15, g); siren.push([r, b]); }
