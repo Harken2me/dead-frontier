@@ -46,7 +46,7 @@ export function buildHospital(seed = 1952) {
     if (o.v !== undefined) f.v = o.v; if (o.id) f.id = o.id; furniture.push(f); return f; };
   const deco = (type, x, y, z, ry = 0, o = {}) => { const d = { type, x, y, z, ry, sd: sd(), cond: o.cond ?? 2, ...o }; decor.push(d); return d; };
   // a dead light: no power anywhere. Some fittings hang loose or lost their lens.
-  const light = (kind, x, y, z, ry = 0) => decor.push({ type: 'light', kind, mode: 'off', x, y, z, ry, sd: sd(), cond: chance(.35) ? 4 : 3 });
+  const light = (kind, x, y, z, ry = 0) => decor.push({ type: 'light', kind, mode: 'off', x, y, z, ry, sd: sd(), cond: chance(.06) ? 4 : chance(.24) ? 3 : 2 }); /* most fittings stay up: a corridor of panels swinging at head height read as clutter */
   const decal = (kind, x, y, z, w, h, ry = 0, o = {}) => decor.push({ type: 'decal', kind, w, h, x, y, z, ry, sd: sd(), ...o });
   // wall prop facing out of the wall along normal (nx, nz); (x, z) is the wall face point
   const wallRy = (nx, nz) => Math.atan2(nx, nz);
@@ -223,7 +223,7 @@ export function buildHospital(seed = 1952) {
     // fire exit at the east end
     for (let dy = 1; dy <= 2; dy++) { set(167, lvY(L) + dy, 95, 0); set(167, lvY(L) + dy, 96, 0); } door2(167, y1(L), 95, 'x', 1, 'fire', 'closed', { state2: chance(.4) ? 'open' : 'closed' });
     corridorKit(121, 88, 158, 90, L, o); corridorKit(121, 101, 158, 103, L, o); corridorKit(121, 91, 123, 100, L, { clutter: .2 }); corridorKit(156, 91, 158, 100, L, { clutter: .2 }); corridorKit(160, 95, 166, 96, L, { clutter: 0 });
-    wallProp('firealarm', 166.96, y1(L) + 1.2, 97.6, -1, 0); wallProp('extcab', 158.95, y1(L) + .9, 98.5, -1, 0);
+    wallProp('firealarm', 165.5, y1(L) + 1.2, 97, 0, -1); wallProp('extcab', 158.95, y1(L) + .9, 98.5, -1, 0);
     sign('EXIT >', 160.5, y1(L) + 2.3, 95.5, 0, 1);
     // the 3 m bays at the east ends of the room rows (x156-158) are lobbies off the cross corridor: the corner rooms open off them
     if (L !== 1) { door(157, y1(L), 87, 'z', -1, 'ward', 'open'); door(157, y1(L), 104, 'z', 1, 'ward', 'open'); } };
@@ -244,13 +244,13 @@ export function buildHospital(seed = 1952) {
       rooms[sNum[i]] = patientRoom(a, 105, 110, -1, L, sNum[i]); });
     // east corner rooms: 213 (north), 214 (the player), 215, 216 (south). 7 x 6, door on the cross corridor, bathroom by the door.
     const eastRoom = (zA, zB, num, o = {}) => { const zd = zA + 4; // door near the south end of the west wall
-      part(162, zA, 162, zA + 2, L, 'partCream'); part(160, zA + 3, 161, zA + 3, L, 'partCream'); door(162, y, zA + 1, 'x', -1, 'ward', o.bathDoor || 'open');
+      part(162, zA, 162, zA + 2, L, 'partCream'); part(160, zA + 3, 162, zA + 3, L, 'partCream'); door(162, y, zA + 1, 'x', -1, 'ward', o.bathDoor || 'open');
       furn('toilet', 160, y, zA, PI); furn('vanity', 161, y, zA, PI); wallProp('grabrail', 160.5, y + .8, zA + .04, 0, 1);
       const d = door(159, y, zd, 'x', 1, 'ward', o.door || 'closed', { num, locked: o.locked }); wallProp('roomplate', 158.96, y + 1.4, zd - .4, -1, 0, { text: String(num) });
       roomKit(160, zA, 166, zB, L, { miss: o.miss ?? .04 }); return { zA, zB, num, door: d }; };
     rooms[213] = eastRoom(81, 86, 213, { door: 'closed' }); rooms[214] = eastRoom(88, 93, 214, { door: 'closed', miss: .12 }); rooms[215] = eastRoom(98, 103, 215, { door: 'closed' }); rooms[216] = eastRoom(105, 110, 216, { door: 'open', bathDoor: 'open' });
     // corridor signs
-    sign('< 207-212', 140.5, y + 2.3, 87.96, 0, 1); sign('213-216 >', 156.04, y + 2.3, 93.5, -1, 0); sign('217-222 >', 140.5, y + 2.3, 103.96, 0, -1); sign('WARD A  2ND FLOOR', 123.04, y + 2.3, 95.5, 1, 0);
+    sign('< 207-212', 140.5, y + 2.3, 87.96, 0, 1); sign('213-216 >', 156, y + 2.3, 93.5, 1, 0); sign('217-222 >', 140.5, y + 2.3, 103.96, 0, -1); sign('WARD A  2ND FLOOR', 123.04, y + 2.3, 95.5, 1, 0);
     wallProp('dirsign', 128.5, y + 1.6, 90.96, 0, -1, {}); wallProp('bboard', 138, y + 1.4, 90.96, 0, -1);
 
     // nurses' station: a counter facing the north corridor, the med room and staff room behind it
@@ -287,7 +287,7 @@ export function buildHospital(seed = 1952) {
       deco('gloveboxes', r.x0 + .6, y, 83, .5); deco('masks', r.x0 + 2.2, y, 82.4, 1.2); }
     // 212 a survivor slept here after everyone left: bedroll, a camp stove, tins, days counted on the wall
     { const r = P2[212]; furn('hospbed', r.bedX, y, 81, -PI / 2, { v: 2 }); deco('bedroll', r.x0 + 1.2, y, 82.5, .3); deco('campstove', r.x0 + 1, y, 84.5, 0); deco('canpile', r.x0 + 1.6, y, 84.2, .7); deco('candles', r.bedX + 1.5, y + .8, 81.5, 0);
-      decal('tally', r.x0 + .04, y + 1.4, 83, 1.2, .8, PI / 2); deco('firetin', r.x0 + 3.4, y, 84.6, 0); deco('evacbag', r.x0 + .6, y, 81.6, 1.6); }
+      decal('tally', r.x0 + .04, y + 1.4, 82.2, 1.2, .8, PI / 2); deco('firetin', r.x0 + 3.4, y, 84.6, 0); deco('evacbag', r.x0 + .6, y, 81.6, 1.6); }
     // 213 curtains drawn, the bed still made, very still: a body under a sheet
     { const r = P2[213]; furn('hospbed', 165, y, 83, PI, { v: 0, cond: 2 }); furn('bedcab', 165, y, 81, PI); deco('curtain', 163.6, y, 84.2, 0); deco('curtain', 165.4, y, 84.2, 0); deco('sheetbody', 166, y + .76, 83.5, PI, { v: 0 }); deco('dflowers', 165.5, y + .8, 81.5, 0); }
     // 215 the first infected: still in its restraints, the door shut with a chair under the handle and a warning sprayed on it
@@ -318,7 +318,7 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       note(165.6, y + .79, 89.3, 'A letter, unsigned', "I don't know if you can hear any of this. The nurses said talking helps, so I talk. Now I write, because there are no nurses any more.\n\nThey moved everyone who could walk. They said you couldn't be moved. I said then I'm not moving either.\n\nI've been coming every morning. I change the water in the flowers and I wash your face and I tell you what the sky looks like. Today it's grey over the river.\n\nIf you wake up and I'm not here, it's because I went for food and something kept me. Don't come looking. Get out of the city. Find the radio.\n\nYou were always the stubborn one. So wake up.", 'letter', .3);
       deco('candles', 166.4, y + 1.02, 88.6, 0, { cond: 2 }); deco('balloons', 166.2, y, 92.3, 0, { v: 0 }); /* one get-well balloon still up, the others sagging */ deco('bottles', 166.5, y + 1.02, 93.2, 0); deco('sheet', 162.4, y + .45, 91.6, .4);
       // a few ceiling tiles hang open over the room; the rest is clean. Wet ring over the door where the roof leaks.
-      for (const [x, z] of [[161, 92], [164, 88]]) set(x, lvY(L) + 3, z, 'ceilGrid'); deco('hangtile', 161.5, lvY(L) + 2.9, 92.5, .3); decal('ceilring', 162.5, lvY(L) + 2.98, 93, 1.2, 1.2, 0, { ceil: true });
+      for (const [x, z] of [[161, 92], [164, 88]]) set(x, lvY(L) + 3, z, 'ceilGrid'); decal('ceilring', 162.5, lvY(L) + 2.98, 93, 1.2, 1.2, 0, { ceil: true });
       decal('dustprints', 162, y + .01, 92.4, 1.6, 1.2, .2, { floor: true }); // the visitor's footprints between the door and the chair, nothing else disturbed
       for (const o of decor) if (o.type === 'light' && o.x >= 160 && o.x <= 167 && o.z >= zA && o.z <= zB + 1 && o.y > y && o.y <= y + 4) o.cond = 2; // the room's own light still in its grid: no panel dangling into the wake-up view
       markers.push({ id: 'player_spawn', kind: 'player_spawn', x: 165.7, y: y + .8, z: 90.5, ry: PI / 2 - .2 }); // facing the door, the flowers on the cabinet at the right edge
@@ -813,6 +813,34 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     for (const f of [...furniture]) if (f.cells.some(([x, y, z]) => y === f.y && get(x, y - 1, z) === 'air')) drop(f);
     for (const o of decor) if (o.type === 'light') for (let k = 0; k < 2 && get(Math.floor(o.x), o.y, Math.floor(o.z)) === 'air' && get(Math.floor(o.x), o.y + 1, Math.floor(o.z)) !== 'air'; k++) o.y += 1;
     for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type === 'light' || o.type === 'decal' || o.type === 'letters') continue; if (get(Math.floor(o.x), Math.floor(o.y + .05), Math.floor(o.z)) === 'collide') decor.splice(i, 1); } }
+  // the opening ward (where the player wakes): fittings stay up, so the first corridor the player sees is not a row of swinging panels
+  for (const o of decor) if (o.type === 'light' && o.x >= 138 && o.x <= 168 && o.z >= 80 && o.z <= 112 && o.y >= lvY(1) && o.y < lvY(2)) o.cond = Math.min(o.cond, 2);
+  // wall props onto the real wall face. Everything here is placed against the cell face (.04 / .96), which is right for brick and
+  // block walls; a partition is a thin board in the middle of its cell (.4375-.5625), so signs, boards, clocks and decals hung on
+  // one floated half a metre out into the room. Signs put one cell short (in the corridor, a metre off the wall) are pulled in too.
+  { const WALLP = new Set(['deptsign', 'firealarm', 'extcab', 'grabrail', 'roomplate', 'dirsign', 'bboard', 'whiteboard', 'sharps', 'walltv', 'headwall', 'vitals', 'callcord', 'examlight', 'hazsign', 'wallbars', 'poster', 'letters', 'notice', 'sanitizer', 'bmspanel', 'stainedglass', 'hymnboard', 'prayerboard', 'photowall', 'fountain', 'nowserving', 'hclock', 'apronrack', 'qtape', 'wallcoat', 'xray', 'xrayon', 'instrack', 'tvmount', 'mirror', 'paspeaker', 'switchplate', 'towelpaper', 'soap', 'aed', 'maghold', 'nameslot', 'blinds']);
+    const kindOf = n => { if (n === 'air' || n === 'furn') return 0; const id = Wd.B[n]; if (id === undefined) return 2; const D = Wd.DEF[id]; if (D.conn === 'part') return 1; if (D.conn === 'win') return 3; if (!D.solid || D.shape || D.conn) return 0; return 2; };
+    // a sign in open air (over a corridor, under the drop ceiling) hangs from the ceiling on two rods
+    const hangUp = o => { const top = o.y + .5, x = Math.floor(o.x), z = Math.floor(o.z); for (let y = Math.floor(top); y <= Math.floor(top) + 2; y++) { const n = get(x, y, z); let under = -1;
+      if (/^ceil/.test(n)) under = y + .875; else if (kindOf(n) === 2) under = y; if (under < 0) continue; const len = under - top; if (len > .02 && len < 1.5) o.hang = Math.round(len * 100) / 100; return; } };
+    const isPn = n => kindOf(n) === 1 || n === 'doorC' || n === 'doorO';
+    for (const o of decor) { const wallish = o.type === 'decal' ? !o.floor && !o.ceil : WALLP.has(o.type); if (!wallish) continue;
+      const nx = Math.round(Math.sin(o.ry || 0)), nz = Math.round(Math.cos(o.ry || 0)); if (Math.abs(nx) + Math.abs(nz) !== 1 || Math.abs(Math.sin(o.ry || 0) - nx) > .02 || Math.abs(Math.cos(o.ry || 0) - nz) > .02) continue;
+      const cy = Math.floor(o.y + (o.type === 'decal' ? 0 : .15)), p = nx ? o.x : o.z, sgn = nx || nz;
+      // walk back (against the normal) cell by cell until a wall cell
+      const c0 = Math.floor(p), cellAt = cc => nx ? get(cc, cy, Math.floor(o.z)) : get(Math.floor(o.x), cy, cc); let hit = 0, cell = 0;
+      { const k0 = kindOf(cellAt(c0)); if (k0 === 2) continue; if (k0 === 1) { hit = 1; cell = c0; } } // just inside the wall cell's face (decals at .96)
+      for (let k = 1; k <= 2 && !hit; k++) { const n = cellAt(c0 - sgn * k); hit = kindOf(n); cell = c0 - sgn * k; if (!hit && n !== 'air') break; }
+      if (hit === 1) { const fx = nx ? cell : Math.floor(o.x), fz = nx ? Math.floor(o.z) : cell, runX = isPn(get(fx - 1, cy, fz)) || isPn(get(fx + 1, cy, fz)), runZ = isPn(get(fx, cy, fz - 1)) || isPn(get(fx, cy, fz + 1));
+        if (nx ? runX && !runZ : runZ && !runX) continue; } // the end of a run, not its face: leave it
+      if (!hit) { if (o.type === 'deptsign') hangUp(o); continue; } const face = sgn > 0 ? cell + 1 : cell, gap = (p - face) * sgn; // gap from the cell face, as placed
+      let want = gap; if (hit === 1 && cell === c0 && gap < -.05) want = .036; else if (gap > .35 && gap < 1.15) want = .036; else if (gap < -.05 || gap > .35) { if (o.type === 'deptsign' && gap > 1) hangUp(o); continue; } // put in the middle of the cell or a metre short: pull it onto the wall
+      if (hit === 3 && o.type === 'decal') hit = 4; // drawings and notes taped to the glass
+      if (hit === 3) { const base = ylo => { let yb = ylo; while (yb > 0 && kindOf(nx ? get(cell, yb, Math.floor(o.z)) : get(Math.floor(o.x), yb, cell)) === 3) yb--; return nx ? get(cell, yb, Math.floor(o.z)) : get(Math.floor(o.x), yb, cell); };
+        const fillB = base(cy), tall = o.type === 'headwall' || o.type === 'vitals' || o.type === 'walltv' ? 1 : 0; if (kindOf(fillB) !== 2) continue; // a bed-head or monitor on a window: brick that bay up, as a real bed wall is
+        for (let dy = -1; dy <= tall + 1; dy++) { const yy = cy + dy, n = nx ? get(cell, yy, Math.floor(o.z)) : get(Math.floor(o.x), yy, cell); if (kindOf(n) === 3) { if (nx) set(cell, yy, Math.floor(o.z), fillB); else set(Math.floor(o.x), yy, cell, fillB); } } hit = 2; }
+      const surf = hit === 1 ? face - sgn * .4375 : hit === 4 ? face - sgn * .47 : face, np = surf + sgn * Math.max(.012, want);
+      if (nx) o.x = np; else o.z = np; } }
   // partition axis: part() writes no state, so a run along z read as an x run and grew a fin every metre. Bit 0 = runs along z.
   { const isP = n => n !== 'air' && Wd.B[n] !== undefined && Wd.DEF[Wd.B[n]].conn === 'part';
     for (let y = 0; y < SY; y++) for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) { const n = get(x, y, z); if (!isP(n)) continue;
