@@ -104,7 +104,7 @@ export function buildHospital(seed = 1952) {
           else if (skin === 'glass') n = corner ? 'column' : dy === 3 ? 'spandrel' : 'curtainGlass';
           else if (skin === 'metal') n = dy === 1 || corner ? 'concrete' : (along % 9 === 4 && dy === 2 ? winKinds() : 'galvanized');
           if (shut && L >= 0) n = 'air';
-          set(x, y, z, n, n === 'curtainGlass' || n === 'spandrel' ? (nx === 0 ? 0 : 1) : 0); }
+          set(x, y, z, n, n === 'curtainGlass' || n === 'spandrel' || n.startsWith('winJoin') ? (nx === 0 ? 0 : 1) : 0); } // panes run along the wall: state 1 on the east/west faces
         // slab edge band
         if (L >= 0 && !(L === 0)) set(x, y0, z, skin === 'brick' ? 'oldBrick' : skin === 'metal' ? 'concrete' : skin === 'glass' ? 'column' : 'precastWhite');
         if (L === 0 && skin !== 'glass') set(x, y0, z, skin === 'brick' ? 'castStone' : 'concrete'); });
@@ -176,12 +176,13 @@ export function buildHospital(seed = 1952) {
   // ---------------------------------------------------------------- shared room fittings ----------------------------------------------------------------
   const y1 = L => lvY(L) + 1; // walking level of floor L
   // a room's walls get a sign beside the door, a dead light in the middle of the ceiling and a smoke detector
-  const roomKit = (x0, z0, x1, z1, L, o = {}) => { const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2, top = lvY(L) + 3;
+  const rooms = [], corridors = []; // every dressed room and corridor, for the life pass at the end
+  const roomKit = (x0, z0, x1, z1, L, o = {}) => { const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2, top = lvY(L) + 3; rooms.push({ x0, z0, x1, z1, L });
     if (o.ceil !== false) ceiling(x0, z0, x1, z1, L, o.miss ?? .05);
     if (o.light !== false) light(o.lamp || 'panel', Math.round(cx * 2) / 2, top, Math.round(cz * 2) / 2, 0);
     if (o.det !== false && chance(.7)) deco('smokedet', cx + .8, top - .06, cz - .4, 0); };
   // corridor dressing: dead tube lights every 6 m, wall handrails, a few gurneys and wheelchairs pushed against the walls, floor dirt
-  const corridorKit = (x0, z0, x1, z1, L, o = {}) => { const top = lvY(L) + 3, alongX = x1 - x0 >= z1 - z0;
+  const corridorKit = (x0, z0, x1, z1, L, o = {}) => { const top = lvY(L) + 3, alongX = x1 - x0 >= z1 - z0; corridors.push({ x0, z0, x1, z1, L, alongX });
     ceiling(x0, z0, x1, z1, L, o.miss ?? .07);
     if (alongX) { for (let x = x0 + 2; x < x1; x += 6) light('panel', x + .5, top, (z0 + z1 + 1) / 2, 0); } else { for (let z = z0 + 2; z < z1; z += 6) light('panel', (x0 + x1 + 1) / 2, top, z + .5, PI / 2); }
     const n = Math.floor((alongX ? x1 - x0 : z1 - z0) / 9); for (let i = 0; i < n; i++) { if (!chance(o.clutter ?? .5)) continue;
@@ -223,7 +224,9 @@ export function buildHospital(seed = 1952) {
     for (let dy = 1; dy <= 2; dy++) { set(167, lvY(L) + dy, 95, 0); set(167, lvY(L) + dy, 96, 0); } door2(167, y1(L), 95, 'x', 1, 'fire', 'closed', { state2: chance(.4) ? 'open' : 'closed' });
     corridorKit(121, 88, 158, 90, L, o); corridorKit(121, 101, 158, 103, L, o); corridorKit(121, 91, 123, 100, L, { clutter: .2 }); corridorKit(156, 91, 158, 100, L, { clutter: .2 }); corridorKit(160, 95, 166, 96, L, { clutter: 0 });
     wallProp('firealarm', 166.96, y1(L) + 1.2, 97.6, -1, 0); wallProp('extcab', 158.95, y1(L) + .9, 98.5, -1, 0);
-    sign('EXIT >', 160.5, y1(L) + 2.3, 95.5, 0, 1); };
+    sign('EXIT >', 160.5, y1(L) + 2.3, 95.5, 0, 1);
+    // the 3 m bays at the east ends of the room rows (x156-158) are lobbies off the cross corridor: the corner rooms open off them
+    if (L !== 1) { door(157, y1(L), 87, 'z', -1, 'ward', 'open'); door(157, y1(L), 104, 'z', 1, 'ward', 'open'); } };
   // rows of rooms along x: cuts the row into rooms of the given widths with partitions between, returns [x0, x1] per room
   const rowCuts = (x0, widths, zA, zB, L, n = 'partCream') => { const out = []; let x = x0; widths.forEach((w, i) => { out.push([x, x + w - 1]); x += w; if (i < widths.length - 1) { part(x, zA, x, zB, L, n); x++; } }); return out; };
   // both tower stairs and the two lifts run the full height; stair A also climbs to the roof, both go down to basement 2
@@ -313,7 +316,7 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       // on the cabinet: the flowers (fresh enough that someone came within the week), cards, the letter; on the table more cards
       deco('vase', 165.3, y + .78, 89.4, 0, { cond: 1 }); deco('cards', 165.7, y + .78, 89.6, .4, { cond: 1 }); deco('cards', 165.1, y + .78, 89.7, 1.7, { cond: 1 }); deco('dflowers', 166.6, y + 1.02, 92.8, 0, { cond: 2 });
       note(165.6, y + .79, 89.3, 'A letter, unsigned', "I don't know if you can hear any of this. The nurses said talking helps, so I talk. Now I write, because there are no nurses any more.\n\nThey moved everyone who could walk. They said you couldn't be moved. I said then I'm not moving either.\n\nI've been coming every morning. I change the water in the flowers and I wash your face and I tell you what the sky looks like. Today it's grey over the river.\n\nIf you wake up and I'm not here, it's because I went for food and something kept me. Don't come looking. Get out of the city. Find the radio.\n\nYou were always the stubborn one. So wake up.", 'letter', .3);
-      deco('candles', 166.4, y + 1.02, 88.6, 0, { cond: 2 }); deco('bottles', 166.5, y + 1.02, 93.2, 0); deco('sheet', 162.4, y + .45, 91.6, .4);
+      deco('candles', 166.4, y + 1.02, 88.6, 0, { cond: 2 }); deco('balloons', 166.2, y, 92.3, 0, { v: 0 }); /* one get-well balloon still up, the others sagging */ deco('bottles', 166.5, y + 1.02, 93.2, 0); deco('sheet', 162.4, y + .45, 91.6, .4);
       // a few ceiling tiles hang open over the room; the rest is clean. Wet ring over the door where the roof leaks.
       for (const [x, z] of [[161, 92], [164, 88]]) set(x, lvY(L) + 3, z, 'ceilGrid'); deco('hangtile', 161.5, lvY(L) + 2.9, 92.5, .3); decal('ceilring', 162.5, lvY(L) + 2.98, 93, 1.2, 1.2, 0, { ceil: true });
       decal('dustprints', 162, y + .01, 92.4, 1.6, 1.2, .2, { floor: true }); // the visitor's footprints between the door and the chair, nothing else disturbed
@@ -343,6 +346,8 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     // the east rooms on the ground floor are a staff entrance and security
     door(159, y, 84, 'x', 1, 'steel', 'closed'); sign('SECURITY', 158.96, y + 2.3, 84.5, -1, 0); furn('desk', 163, y, 82, PI); wallProp('cctvmon', 166.96, y + 1.4, 83, -1, 0); deco('deadscreen', 166.9, y + 1.4, 84.5, -PI / 2);
     door(159, y, 101, 'x', 1, 'ward', 'open'); sign('CHAPLAIN', 158.96, y + 2.3, 101.5, -1, 0); furn('vchair', 163, y, 100, 0); furn('vchair', 164, y, 100, 0); deco('candles', 165.5, y, 99.4, 0);
+    door(159, y, 90, 'x', 1, 'ward', 'closed'); sign('STAFF ROOM', 158.96, y + 2.3, 90.5, -1, 0); furn('desk', 163, y, 92, 0); furn('ochair', 162, y, 91, 0); deco('papers', 164, y, 89.4, 0.7); roomKit(160, 88, 166, 93, L);
+    door(159, y, 107, 'x', 1, 'steel', 'closed'); sign('STORE', 158.96, y + 2.3, 107.5, -1, 0); furn('medshelf', 161, y, 110, PI, { cond: 3 }); furn('medshelf', 163, y, 110, PI, { cond: 3 }); deco('papers', 164, y, 107, 2.1); roomKit(160, 105, 166, 110, L);
     sign('< MAIN ENTRANCE', 122.04, y + 2.3, 89.5, 1, 0); sign('LIFTS', 132.5, y + 2.3, 90.96, 0, -1); }
 
   // ---- floor 3 (L2): intensive care in the tower. Glass-fronted rooms, the central monitoring desk, the doors to theatres. ----
@@ -365,8 +370,21 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     rowCuts(121, [5, 5, 5, 5, 5, 5, 3], 105, 110, L).forEach(([a, b], i) => { if (i === 6) return; const r = patientRoom(a, 105, 110, -1, L, 420 + i); furnishPatient(r, { bedV: pick([0, 2]) }); if (chance(.6)) deco('cards', r.bedX + 1.4, y + .8, 110.4, R() * 3); if (chance(.5)) deco('dflowers', r.bedX + 1.6, y + .8, 110.6, 0); });
     sign('< PAEDIATRICS', 140.5, y + 2.3, 87.96, 0, 1); sign('MATERNITY >', 140.5, y + 2.3, 103.96, 0, -1); sign('REHABILITATION', 158.96, y + 2.3, 91, -1, 0);
     // rehab gym: the east corner rooms opened into one room on the north side
-    fill(160, y, 87, 166, y + 2, 87, 0); door2(159, y, 83, 'x', 1, 'swing', 'open'); furn('cot', 161, y, 82, 0); furn('cot', 161, y, 85, 0); furn('wheelchair', 165, y, 90, 0, { v: 2 }); roomKit(160, 81, 166, 93, L);
+    fill(160, y, 87, 166, y + 2, 87, 0); door2(159, y, 83, 'x', 1, 'swing', 'open'); furn('wheelchair', 161, y, 89, 0, { v: 2 }); roomKit(160, 81, 166, 93, L);
+    deco('parallelbars', 163.5, y, 84.5, 0, { v: 0 }); deco('treadmill', 165.3, y, 89.5, 0); deco('practicestairs', 162.5, y, 92.4, 0);
+    // rehab gym dressing: wall bars, mats, a plinth, dumbbells, a bike, the mirror wall and the name painted up
+    wallProp('wallbars', 160.04, y, 89.2, 1, 0); wallProp('wallbars', 160.04, y, 90.4, 1, 0, { v: 1 }); /* the north and east walls are windows */ deco('plinth', 161, y, 86.6, PI / 2, { v: 1 }); deco('gymmat', 164.4, y, 87, 0); deco('gymmat', 163.8, y, 82.3, 0, { v: 1 });
+    deco('weightrack', 160.4, y, 92.5, PI / 2); deco('exbike', 164, y, 90.6, PI); decal('mirror', 160.04, y + 1.4, 87, 2.4, 1.6, PI / 2); wallProp('poster', 165.5, y + 1.4, 93.96, 0, -1, { v: 0 });
+    deco('letters', 162.8, y + 2.5, 93.96, PI, { text: 'REHABILITATION', lh: .26, style: 'painted' });
     for (const [zA, n] of [[98, 'NURSERY'], [105, 'DELIVERY']]) { door(159, y, zA + 4, 'x', 1, 'swing', 'closed'); sign(n, 158.96, y + 2.3, zA + 4.5, -1, 0); roomKit(160, zA, 166, zA + 5, L); }
+    // nursery: incubators and bassinets left in rows, one warmer; delivery: the bed, a warmer for the baby
+    deco('incubator', 161.3, y, 99.1, 0); deco('incubator', 163.1, y, 99.1, 0, { v: 1 }); deco('babywarmer', 165.5, y, 99.6, -PI / 2, { v: 0 });
+    for (const x of [161, 162.1, 163.2, 164.3]) deco('bassinet', x, y, 101.3, PI, { v: 0 }); deco('changetable', 162.2, y, 103.55, PI); deco('rocker', 165.2, y, 102.7, -2.3, { v: 0 });
+    obs(159, 99, 159, 101, L); /* the viewing window from the corridor */ deco('letters', 163.2, y + 2.2, 103.96, PI, { text: 'NURSERY', lh: .3, style: 'painted' });
+    wallProp('notice', 160.8, y + 1.5, 103.96, 0, -1, { text: 'BABIES TAKEN TO|ST MARYS 9/12', cond: 3 }); decal('drawing', 164.6, y + 1.6, 103.96, .7, .7, PI);
+    // delivery: the bed under a surgical lamp, fetal monitor at the head, warmer and instrument stand, IV stand
+    deco('birthbed', 163.5, y, 107.4, 0, { v: 0 }); light('surgical', 163.8, lvY(L) + 3, 107.4, 0); decor[decor.length - 1].cond = 2; /* hangs whole, not dangling into the bed */ deco('fetalmon', 162.2, y, 105.6, 0, { v: 0 }); /* birth bed below keeps its leg rests up */ deco('babywarmer', 165.4, y, 109.6, PI, { v: 0 }); deco('mayostand', 165.3, y, 105.8, 0);
+    furn('ivstand', 161, y, 108, 0); wallProp('whiteboard', 160.04, y + 1.5, 106.5, 1, 0); decal('blood', 164.6, y + .01, 108.6, 1.1, .8, 1.2, { floor: true, age: 3 }); deco('letters', 163.5, y + 2.45, 105.04, 0, { text: 'LABOUR AND DELIVERY', lh: .2, style: 'painted' });
     obs(160, 97, 165, 97, L); }
 
   // ---- floor 5 (L4): administration and the restricted research rooms ----
@@ -374,7 +392,8 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     rowCuts(121, [5, 5, 5, 5, 5, 5, 3], 81, 86, L, 'partWhite').forEach(([a, b], i) => { if (i === 6) return; door(a + 3, y, 87, 'z', -1, 'ward', pick(['open', 'closed', 'closed'])); sign(['DIRECTOR', 'ADMIN 1', 'ADMIN 2', 'ADMIN 3', 'CONFERENCE', 'IT'][i], a + 2.5, y + 2.3, 87.96, 0, 1);
       furn('desk', a + 2, y, 82, 0, { cond: pick([2, 3]) }); furn('ochair', a + 2, y, 83, 0); furn('filing', a, y, 81, 0); if (i === 0) furn('bookshelf', a + 4, y, 81, 0); deco('papers', a + 1.5, y, 84, R() * 3); roomKit(a, 81, b, 86, L, { lamp: 'downlight' }); });
     rowCuts(121, [5, 5, 5, 5, 5, 5, 3], 105, 110, L, 'partWhite').forEach(([a, b], i) => { if (i === 6) return; const lab = i < 4; door(a + 3, y, 104, 'z', 1, lab ? 'steel' : 'ward', 'closed', { locked: lab && i > 1 }); sign(lab ? 'LAB ' + (i + 1) : ['RECORDS', 'OBSERVATION'][i - 4], a + 2.5, y + 2.3, 103.96, 0, -1);
-      if (lab) { furn('workbench', a + 1, y, 110, 0); deco('hazsign', a + 3.6, y + 1.5, 104.96, PI, { v: 2 }); } else furn('filing', a + 1, y, 110, 0); roomKit(a, 105, b, 110, L); });
+      if (lab) { deco('labbench', a + 1.6, y, 110.55, PI, { v: i % 2 }); deco('hazsign', a + 3.6, y + 1.5, 104.96, PI, { v: 2 }); deco('fumehood', a + 4.6, y, 107.6, -PI / 2, { v: i % 2 }); deco('microscope', a + 1, y + .94, 110.1, 0, { v: i === 3 ? 1 : 0 }); deco('centrifuge', a + 2.1, y + .94, 110.2, 0, { v: i % 2 });
+        deco('labstool', a + 1, y, 109.2, 0); deco('labstool', a + 2.2, y, 109.3, 0, { v: i === 2 ? 1 : 0 }); deco('biobin', a + .5, y, 106, 0); wallProp('poster', a + .04, y + 1.5, 108, 1, 0, { v: 1 }); if (i === 1) deco('instrspill', a + 2, y, 108, 1); } else furn('filing', a + 1, y, 110, 0); roomKit(a, 105, b, 110, L); });
     sign('RESTRICTED', 140.5, y + 2.3, 103.96, 0, -1); sign('ADMINISTRATION', 140.5, y + 2.3, 87.96, 0, 1);
     // the research wing was emptied on purpose: drawers out, files gone, one folder left behind in the records room
     note(143.5, y + .9, 108.5, 'Transfer authorisation (partly shredded)', 'ARK / RGH TRANSFER - PRIORITY 2\nPatient ID: 0214-████\nCondition: stable, non-responsive.\nAuthorised for transfer to [shredded]\nNote: subject shows NO reaction to\n[the rest of the page is shredded]', 'pchart');
@@ -387,20 +406,23 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     part(121, 87, 158, 87, L, 'concrete'); part(121, 104, 158, 104, L, 'concrete'); part(124, 91, 155, 91, L, 'concrete'); part(124, 100, 155, 100, L, 'concrete'); part(124, 92, 124, 99, L, 'concrete'); part(155, 92, 155, 99, L, 'concrete');
     part(130, 92, 130, 99, L, 'concrete'); part(135, 92, 135, 99, L, 'concrete'); part(149, 92, 149, 99, L, 'concrete');
     door2(127, y, 91, 'z', 1, 'fire', 'open'); door2(152, y, 100, 'z', -1, 'fire', 'closed');
-    const rooms = [['MORGUE', 121, 134, 81, 86, 'n'], ['MORTUARY OFFICE', 136, 140, 81, 86, 'n'], ['MAINTENANCE WORKSHOP', 142, 158, 81, 86, 'n'], ['LINEN STORE', 121, 129, 105, 110, 's'], ['GENERAL STORE', 131, 141, 105, 110, 's'], ['EMERGENCY SHELTER', 143, 158, 105, 110, 's'], ['TOOL STORE', 159, 166, 81, 93, 'e'], ['MEDICAL WASTE', 159, 166, 98, 110, 'e']];
+    const b1Rooms = [['MORGUE', 121, 134, 81, 86, 'n'], ['MORTUARY OFFICE', 136, 140, 81, 86, 'n'], ['MAINTENANCE WORKSHOP', 142, 158, 81, 86, 'n'], ['LINEN STORE', 121, 129, 105, 110, 's'], ['GENERAL STORE', 131, 141, 105, 110, 's'], ['EMERGENCY SHELTER', 143, 158, 105, 110, 's'], ['TOOL STORE', 159, 166, 81, 93, 'e'], ['MEDICAL WASTE', 159, 166, 98, 110, 'e']];
     part(135, 81, 135, 86, L, 'concrete'); part(141, 81, 141, 86, L, 'concrete'); part(130, 105, 130, 110, L, 'concrete'); part(142, 105, 142, 110, L, 'concrete'); part(159, 81, 159, 110, L, 'concrete'); part(160, 94, 166, 94, L, 'concrete'); part(160, 97, 166, 97, L, 'concrete');
     for (let dy = 1; dy <= 2; dy++) for (const z of [95, 96]) set(159, lvY(L) + dy, z, 0);
-    for (const [n, a, b, zA, zB, s] of rooms) { const cx = Math.round((a + b) / 2); if (s === 'n') { door(cx, y, 87, 'z', -1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 87.96, 0, 1); } else if (s === 's') { door(cx, y, 104, 'z', 1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 103.96, 0, -1); } else { door(159, y, zA + 3, 'x', 1, 'steel', 'closed'); sign(n, 158.96, y + 2.3, zA + 3.5, -1, 0); }
-      for (let x = a + 2; x <= b - 2; x += 6) light('tube', x + .5, lvY(L) + 3, (zA + zB + 1) / 2, 0); }
+    for (const [n, a, b, zA, zB, s] of b1Rooms) { const cx = Math.round((a + b) / 2); if (s === 'n') { door(cx, y, 87, 'z', -1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 87.96, 0, 1); } else if (s === 's') { door(cx, y, 104, 'z', 1, 'steel', 'closed'); sign(n, cx + .5, y + 2.3, 103.96, 0, -1); } else { door(159, y, zA + 3, 'x', 1, 'steel', 'closed'); sign(n, 158.96, y + 2.3, zA + 3.5, -1, 0); }
+      for (let x = a + 2; x <= b - 2; x += 6) light('tube', x + .5, lvY(L) + 3, (zA + zB + 1) / 2, 0); rooms.push({ x0: a, z0: zA, x1: b, z1: zB, L }); }
     for (let x = 122; x <= 133; x += 2) furn('morguefr', x, y, 81, 0, { v: pick([0, 0, 1, 2]) }); furn('autopsy', 126, y, 84, 0, { v: 1 }); deco('bodybag', 131.5, y, 84.5, .3); deco('bodybag', 132, y, 85.8, 1.4); wallProp('sanitizer', 121.04, y + 1.2, 85, 1, 0); set(128, lvY(L), 85, 'floorDrain');
     furn('desk', 138, y, 82, 0); furn('filing', 136, y, 81, 0); furn('workbench', 143, y, 81, 0); furn('workbench', 146, y, 81, 0); furn('workbench', 152, y, 81, 0); furn('shelfunit', 157, y, 81, 0); furn('shelfunit', 158, y, 82, -PI / 2); crates.push([150, y, 85]); set(150, y, 85, 'crate');
     for (let x = 121; x <= 128; x += 2) furn('supplyshelf', x, y, 110, PI); for (let x = 131; x <= 140; x += 2) furn('shelfunit', x, y, 110, PI); for (let x = 144; x <= 157; x += 3) furn('cot', x, y, 109, 0, { cond: 3 });
     deco('candles', 150.5, y, 107, 0); deco('canpile', 156, y, 106, 1); decal('tally', 158.9, y + 1.3, 107, 1, .8, -PI / 2); deco('wastebag', 162, y, 101, 0); deco('wastebag', 163.5, y, 102.5, 1.1); deco('biobin', 165, y, 99, 0, { v: 2 });
+    // the middle of the core (between the lifts and the east stairs) is the old records archive
+    door(141, y, 91, 'z', 1, 'steel', 'closed'); sign('RECORDS ARCHIVE', 141.5, y + 2.3, 90.96, 0, -1); for (let x = 137; x <= 147; x += 2) { furn('filing', x, y, 93, PI); furn('shelfunit', x, y, 98, 0); }
+    deco('papers', 139.5, y, 95.5, .4); deco('papers', 144, y, 96.2, 2.3); light('tube', 141.5, lvY(L) + 3, 95.5, 0); roomKit(136, 92, 148, 99, L);
     corridorKit(121, 88, 158, 90, L, { miss: 1, clutter: .3 }); corridorKit(121, 101, 158, 103, L, { miss: 1, clutter: .3 });
     // basement corridor gets no ceiling tiles, just exposed slab and the ducts
     for (let x = 121; x <= 158; x++) for (const z of [88, 103]) set(x, lvY(L) + 3, z, 'ductRun'); for (let x = 121; x <= 158; x++) for (const z of [88, 89, 90, 101, 102, 103]) if (get(x, lvY(L) + 3, z).startsWith('ceil')) set(x, lvY(L) + 3, z, 0);
     // laundry under the service wing (B1), through from the tower
-    const S = SERV; clearIn(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, L); sign('LAUNDRY', 129.5, y + 2.3, 111.96, 0, 1);
+    const S = SERV; clearIn(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, L); sign('LAUNDRY', 129.5, y + 2.3, 111.96, 0, 1); rooms.push({ x0: S.x0 + 1, z0: S.z0 + 1, x1: S.x1 - 1, z1: S.z1 - 1, L });
     for (let x = 131; x <= 157; x += 2) { furn('washer', x, y, 114, 0, { cond: pick([2, 3]) }); furn('dryer', x, y, 117, PI, { cond: pick([2, 3]) }); } for (let x = 132; x <= 156; x += 4) furn('linencart', x, y, 124, 0, { cond: 3 });
     for (let x = 133; x <= 156; x += 6) light('tube', x + .5, lvY(L) + 3, 120, 0); stairCore(152, 126, -1, 2, 'C'); }
   { const L = -2, y = y1(L); clearIn(T.x0 + 1, T.z0 + 1, T.x1 - 1, T.z1 - 1, L);
@@ -410,7 +432,9 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     for (const [x, z, t] of [[124, 83, 'generator'], [131, 83, 'generator'], [138, 83, 'boiler'], [146, 84, 'pumpset'], [150, 84, 'pumpset'], [128, 107, 'transformer'], [136, 107, 'bmspanel'], [145, 107, 'boiler']]) deco(t, x + .5, y, z + .5, 0, { cond: 3 });
     for (let x = 121; x <= 166; x++) { set(x, lvY(L) + 3, 88, 'pipeCopper' in Wd.B ? 'pipeCopper' : 'ductRun'); set(x, lvY(L) + 3, 103, 'ductLagged'); }
     sign('PLANT ROOM', 123.04, y + 2.3, 89.5, 1, 0); sign('BATTERY ROOM', 158.96, y + 2.3, 84.5, -1, 0); sign('UTILITY TUNNEL >', 166.96, y + 2.3, 94.5, -1, 0);
-    for (let x = 123; x <= 165; x += 7) for (const z of [84, 96, 107]) light('tube', x + .5, lvY(L) + 3, z, 0);
+    for (let x = 123; x <= 165; x += 7) for (const z of [84, 96, 107]) if (!(z === 96 && x >= 150 && x <= 154)) light('tube', x + .5, lvY(L) + 3, z, 0); /* not in the stairwell */
+    // the middle of the core is the switch room (main breakers, all thrown)
+    door(141, y, 91, 'z', 1, 'steel', 'closed'); sign('SWITCH ROOM', 141.5, y + 2.3, 90.96, 0, -1); for (let x = 137; x <= 147; x += 3) deco('bmspanel', x + .5, y, 99.7, PI, { cond: 3 }); deco('papers', 140, y, 94, 1.1);
     // water has crept in: wet floor, standing water at the low east end
     for (let i = 0; i < 14; i++) decal('wet', 121 + R() * 45, y + .01, 81 + R() * 29, 1.5 + R() * 3, 1.5 + R() * 3, R() * 6, { floor: true });
     // utility tunnel: 3 m wide, east from the tower to the edge of the site, flooded at the far end
@@ -428,36 +452,62 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     wallProp('psign', 143.04, y + .8, 92, 1, 0, { text: 'HELIPAD - AUTHORISED STAFF ONLY' });
     for (const W2 of [ORIG, SURG, SERV, ER]) { const yy = lvY(W2 === ORIG || W2 === SURG ? 3 : W2 === SERV ? 2 : 1) + 1; deco('roof', W2.x0 + 6, yy, W2.z0 + 6, 0); if (W2.x1 - W2.x0 > 30) deco('roof', W2.x1 - 7, yy, W2.z1 - 7, 1.57); } }
 
-  // ---- fire escape down the east face of the tower: landings at every floor outside the exit doors, flights in two lanes ----
-  for (let L = 4; L >= 0; L--) { const y0 = lvY(L); fill(168, y0, 94, 170, y0, 97, 'grateSlab', 4); // top half: walk level = floor level
-    for (let z = 94; z <= 97; z++) set(171, y0 + 1, z, 'rustRail', 1); for (const z of [93, 98]) set(171, y0 + 1, z, 'rustRail', 1);
-    if (L === 0) continue; set(170, y0, 98, 'grateStair', 0); set(170, y0 - 1, 99, 'grateStair', 0); fill(168, y0 - 2, 100, 170, y0 - 2, 101, 'grateSlab', 4); set(168, y0 - 2, 99, 'grateStair', 2); set(168, y0 - 3, 98, 'grateStair', 2);
-    for (const z of [100, 101]) set(171, y0 - 1, z, 'rustRail', 1); }
+  // ---- fire escape down the east face of the tower: landings at every floor outside the exit doors ----
+  // Each floor: a 3 x 8 m grating landing outside the exit doors (z95-96), pipe railing round the outside. Between floors one straight
+  // flight in the outer lane (x170), climbing toward +z from z92 to z95, through a hole in the landing above; the same lane every floor,
+  // so you walk back along the landing to the head of the next flight. The ground landing sits on the pavement.
+  for (let L = 4; L >= 0; L--) { const y0 = lvY(L);
+    fill(168, y0, 91, 170, y0, 98, 'grateSlab', 4); // top half: walk level = floor level
+    // rails sit on the cell edge that touches the landing: the side run on the west edge of x171, the ends on the south edge of z90 / north edge of z99, so they meet at the corners
+    for (let z = 91; z <= 98; z++) set(171, y0 + 1, z, 'rustRail', 1); for (let x = 168; x <= 170; x++) { set(x, y0 + 1, 90, 'rustRail', 2); set(x, y0 + 1, 99, 'rustRail', 0); }
+    if (L === 0) continue;
+    for (let z = 93; z <= 95; z++) set(170, y0, z, 0); // the hole the flight goes down through
+    for (let i = 0; i < 4; i++) { const y = y0 - i, z = 95 - i; set(170, y, z, 'grateStair', 2); if (i) set(171, y, z, 'rustRailStair', 1); } // flight with its sloped outer handrail (the top step is under the landing rail)
+    for (let z = 93; z <= 95; z++) set(169, y0 + 1, z, 'rustRail', 3); } // guard rail along the hole; you reach the flight head from z96 in the outer lane
 
   // ---------------------------------------------------------------- the old brick wing (1950s) ----------------------------------------------------------------
   { const O = ORIG;
     // ground floor: admissions, records, the chapel, outpatient rooms either side of a central corridor running north-south
     for (const L of [0, 2]) { const y = y1(L); clearIn(O.x0 + 1, O.z0 + 1, O.x1 - 1, O.z1 - 1, L); part(78, 57, 78, 102, L, 'partCream'); part(82, 57, 82, 102, L, 'partCream');
-      const cutsW = [], cutsE = []; let z = 57; for (const w of [7, 7, 7, 7, 7, 8]) { cutsW.push([z, z + w - 1]); z += w; if (z < 102) { part(65, z, 77, z, L, 'partCream'); } z++; }
+      const cutsW = [], cutsE = []; let z = 57; for (const w of [7, 7, 7, 6, 6, 8]) { cutsW.push([z, z + w - 1]); z += w; if (z < 102) { part(65, z, 77, z, L, 'partCream'); } z++; }
       z = 57; for (const w of (L === 0 ? [15, 7, 7, 7, 8] : [7, 7, 7, 7, 7, 8])) { cutsE.push([z, z + w - 1]); z += w; if (z < 102) part(83, z, 94, z, L, 'partCream'); z++; }
       const namesW = L === 0 ? ['ADMISSIONS', 'INTERVIEW 1', 'INTERVIEW 2', 'RECORDS', 'X-RAY (OLD)', 'STAIRS'] : ['FINANCE', 'HUMAN RESOURCES', 'MEDICAL STAFF', 'BOARD ROOM', 'ARCHIVE', 'STAIRS'];
       const namesE = L === 0 ? ['CHAPEL', 'CLINIC 1', 'CLINIC 2', 'CLINIC 3', 'WAITING'] : ['OFFICE 1', 'OFFICE 2', 'OFFICE 3', 'OFFICE 4', 'OFFICE 5', 'STORE'];
-      cutsW.forEach(([a, b], i) => { if (namesW[i] === 'STAIRS') return; door(78, y, a + 3, 'x', -1, 'wood', pick(['closed', 'open']), {}); sign(namesW[i], 78.96, y + 2.3, a + 3.5, 1, 0); roomKit(65, a, 77, b, L, { lamp: 'pendant' });
+      cutsW.forEach(([a, b], i) => { if (namesW[i] === 'STAIRS') { door(78, y, a + 3, 'x', -1, 'fire', 'open'); sign('STAIRS W', 78.96, y + 2.3, a + 3.5, 1, 0); return; } door(78, y, a + 3, 'x', -1, 'wood', pick(['closed', 'open']), {}); sign(namesW[i], 78.96, y + 2.3, a + 3.5, 1, 0); roomKit(65, a, 77, b, L, { lamp: 'pendant' });
         if (L === 2 || i < 3) { furn('desk', 70, y, a + 2, PI / 2); furn('ochair', 71, y, a + 2, -PI / 2); furn('filing', 65, y, a, 0); if (chance(.6)) deco('papers', 69, y, a + 4, R() * 3); } else { for (let k = 0; k < 4; k++) furn('filing', 65 + k * 2, y, b, PI); } });
       cutsE.forEach(([a, b], i) => { door(82, y, a + 3, 'x', 1, 'wood', pick(['closed', 'open']), {}); sign(namesE[i], 81.04, y + 2.3, a + 3.5, -1, 0); roomKit(83, a, 94, b, L, { lamp: 'pendant' });
-        if (L === 0 && i === 0) { for (let r = 0; r < 4; r++) furn('waitrow', 86, y, a + 3 + r * 2, 0, { cond: 2 }); for (let r = 0; r < 4; r++) furn('waitrow', 90, y, a + 3 + r * 2, 0, { cond: 2 }); deco('candles', 93, y, a + 1.5, 0); deco('memorial', 92.5, y, a + 7, -PI / 2); deco('dflowers', 93.4, y, a + 10, 0); }
+        if (L === 0 && i === 0) { /* the chapel (x83-94, z57-71): congregation faces east to the altar under the windows. Used for services until the end, then a shelter,
+             then where people laid out their dead beneath a wall of photos. Dressed here; the life pass skips it (rm.chapel). */
+          rooms[rooms.length - 1].chapel = 1; const fl = lvY(L), AZ = 64.3;
+          for (let x = 83; x <= 94; x++) for (let zz = a; zz <= b; zz++) set(x, fl, zz, (x >= 91 && zz >= 59 && zz <= 69) || (x <= 90 && zz >= 63 && zz <= 65) ? 'carpet' : 'planks');
+          [84.4, 85.8, 87.2, 88.6, 90].forEach((x, row) => { for (const zc of [59.55, 62.05, 66.55, 69.05]) { const off = row === 3 && zc > 69; deco('pew', x + (off ? .15 : 0), y, zc, PI / 2 + (off ? .35 : 0), { v: off || chance(.25) ? 1 : 0 }); } });
+          deco('altar', 93.4, y, AZ, -PI / 2, { v: 0 }); deco('standcross', 94.45, y, AZ, -PI / 2); deco('candles', 93.3, y + 1, AZ - .55, 0); deco('candles', 93.5, y + 1, AZ + .6, 0); deco('dflowers', 93.4, y + 1, AZ + .25, 0);
+          deco('candlestand', 93.6, y, 62.6, 0); deco('candlestand', 93.6, y, 66.6, 0, { v: 1 }); deco('altarrail', 91.6, y, 62.2, -PI / 2); deco('altarrail', 91.6, y, 66.4, -PI / 2, { v: 1 });
+          deco('lectern', 92.4, y, 60.2, -PI / 2); deco('organ', 93.3, y, 57.65, 0); deco('chbanner', 94.4, y, 58.5, -PI / 2); deco('chbanner', 94.4, y, 70.3, -PI / 2, { v: 1 });
+          deco('flowerstand', 94.5, y, 61.1, 0); deco('flowerstand', 94.5, y, 67.7, 0, { v: 1 }); deco('bookstand', 92.1, y, 69.6, -PI / 2); deco('votive', 91, y, 71.4, PI, { v: 1 }); deco('memorial', 93.6, y, 70.9, -PI / 2);
+          for (const zz of [a + 3, a + 11]) wallProp('stainedglass', 94.96, y + .9, zz, -1, 0, { v: zz > a + 5 ? 1 : 0 });
+          deco('hymnshelf', 83.4, y, 58, PI / 2); deco('offerbox', 83.5, y, 61.6, PI / 2, { v: 1 }); wallProp('hymnboard', 93, y + 1.4, 71.96, 0, -1);
+          wallProp('prayerboard', 83.04, y + 1, a + 6.5, 1, 0); deco('letters', 83.04, y + 2.35, a + 9, PI / 2, { text: 'CHAPEL', lh: .3, style: 'bronze' }); wallProp('notice', 83.04, y + 1.4, a + 8.6, 1, 0, { text: 'PRAY FOR US', cond: 3 });
+          // after: the dead laid out under a memorial wall, candles at their heads; survivors sleeping in the north aisle
+          wallProp('photowall', 86.5, y + .95, 71.96, 0, -1); for (const x of [84.4, 86.3, 88.2]) { deco('sheetbody', x, y, 71.1, PI / 2, { v: x > 86 && x < 87 ? 1 : 0 }); deco('candles', x + 1, y, 71.7, 0); }
+          deco('dflowers', 85.3, y, 70.55, .4); deco('photoframe', 87.3, y, 70.6, 2.8); deco('candles', 90.2, y, 70.9, 0);
+          deco('bedroll', 85.4, y, 57.55, PI / 2); deco('bedroll', 87.6, y, 57.6, PI / 2 + .2); deco('evacbag', 84.2, y, 57.5, .5); deco('canpile', 89.3, y, 57.5, 0); deco('candles', 86.5, y, 57.4, 0);
+          deco('papers', 86.6, y, 64.1, 1.1); deco('papers', 89.4, y, 60.9, 2.6); deco('pigeons', 92.6, y, 58.9, 0); deco('leafpile', 94.4, y, 68.9, 0);
+          // graffiti: anger, doubt and what faith was left
+          decal('gr_nogod', 83.02, y + 1.75, 69.3, 1.9, 1.05, PI / 2); decal('gr_still', 83.02, y + .75, 69.9, .9, .5, PI / 2); decal('gr_risen', 83.02, y + 1.6, 58.3, 1.4, .8, PI / 2);
+          decal('gr_prayed', 84.5, y + 1.95, 71.98, 1.6, .9, PI); decal('gr_where', 89.3, y + 1.7, 71.98, 1.6, .9, PI); decal('gr_john', 91, y + 2.35, 71.98, 1.1, .45, PI); decal('gr_amen', 88.5, y + .7, 71.98, .7, .4, PI);
+          decal('gr_repent', 81.98, y + 1.5, 58.3, 1.3, 1.05, -PI / 2); decal('gr_heaven', 81.98, y + 1.6, 62.6, 1.4, .8, -PI / 2); decal('gr_notyou', 81.98, y + .7, 63.4, .9, .5, -PI / 2); }
         else if (L === 0 && i < 4) { furn('examtable', 90, y, a + 2, 0); furn('desk', 84, y, a + 1, 0); } else if (L === 0) { for (let r = 0; r < 3; r++) furn('waitrow', 87, y, a + 1 + r * 2, 0); } else { furn('desk', 89, y, a + 2, PI / 2); furn('ochair', 88, y, a + 2, PI / 2); } });
       corridorKit(79, 57, 81, 102, L, { clutter: L === 0 ? .6 : .3 }); }
-    stairCore(65, 95, 0, 3, 'W');
     // floor 2 of the old wing: one long Nightingale ward, closed for years, reopened as the overflow ward when the beds ran out.
     // Rows of cots and camp beds, plastic sheeting for walls, triage tags, the evacuation never got this far.
-    { const L = 1, y = y1(L); clearIn(O.x0 + 1, O.z0 + 1, O.x1 - 1, O.z1 - 1, L); part(65, 94, 70, 94, L, 'partCream'); part(70, 95, 70, 102, L, 'partCream'); door(70, y, 98, 'x', 1, 'fire', 'open');
+    { const L = 1, y = y1(L); clearIn(O.x0 + 1, O.z0 + 1, O.x1 - 1, O.z1 - 1, L); part(65, 94, 70, 94, L, 'partCream'); part(70, 95, 70, 102, L, 'partCream'); door(70, y, 96, 'x', 1, 'fire', 'open'); /* off the stair landing (z95-96), not under the next flight */
       for (let z = 58; z <= 91; z += 3) { furn(z % 2 ? 'cot' : 'hospbed', 66, y, z, 0, { cond: pick([2, 3, 3]), v: 2 }); furn(chance(.7) ? 'cot' : 'gurney', 92, y, z, PI, { cond: pick([2, 3, 3]) }); if (chance(.4)) deco('ttags', 67.5, y + .5, z + .5, R()); if (chance(.3)) deco('ivbag', 92.8, y + .5, z + .6, R() * 3); }
       for (let z = 60; z <= 90; z += 9) { deco('sheeting', 75, y, z, PI / 2); deco('sheeting', 85, y, z + 4, PI / 2); } for (let z = 58; z < 102; z += 6) light('pendant', 80, lvY(L) + 3, z + .5, 0);
       sign('WARD 2 (OVERFLOW)', 80, y + 2.4, 102.96, 0, -1); for (let i = 0; i < 6; i++) decal(pick(['papers', 'dirt', 'blood']), 70 + R() * 20, y + .01, 58 + R() * 40, 1.4, 1.4, R() * 6, { floor: true, age: 3 });
       deco('foldtable', 80, y, 62, 0); note(80.2, y + .8, 62.2, 'Overflow ward sign-in sheet', 'Bed 1 - M. Tate - bite R hand - 14:20\nBed 2 - (no name, approx 60) - fever - 14:45\nBed 3 - Pastor D. Hale - "observation" - 15:05\n...\nBed 31 - child, Lily - with mother - 22:10\n\n(The last line is in different ink.) Moved everyone that could walk to the tower. God help the rest of us.', 'pchart'); }
     // the old wing's own entrance on the west side, from the memorial garden; ivy has taken the shady west and north walls
-    for (let dy = 1; dy <= 2; dy++) for (const z of [79, 80]) set(O.x0, lvY(0) + dy, z, 0); door2(O.x0, y1(0), 79, 'x', 1, 'wood', 'closed');
+    for (let dy = 1; dy <= 2; dy++) for (const z of [76, 77]) set(O.x0, lvY(0) + dy, z, 0); door2(O.x0, y1(0), 76, 'x', 1, 'wood', 'closed'); /* side door into records, clear of the bay walls */
     for (let z = O.z0; z <= O.z1; z++) for (let y = G + 1; y <= lvY(3); y++) if (get(O.x0 - 1, y, z) === 'air' && R() < (y < G + 7 ? .55 : .28) * (Math.sin(z * .31) > -.2 ? 1 : .2)) set(O.x0 - 1, y, z, y < G + 3 ? 'ivyClimb' : 'ivy', 3);
     for (let x = O.x0; x <= O.x1; x++) for (let y = G + 1; y <= lvY(3); y++) if (get(x, y, O.z0 - 1) === 'air' && R() < .35 * (Math.sin(x * .4) > 0 ? 1 : .15)) set(x, y, O.z0 - 1, 'ivy', 2);
     // lettering cut into the stone over the door
@@ -478,22 +528,30 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     // stairs up to the balcony and the gift shop / security booths along the back
     for (let i = 0; i < 4; i++) set(121 - i, lvY(0) + 1 + i, 61, 'terrazzoStair', 3); fill(117, lvY(1), 61, 118, lvY(1), 61, 0);
     part(101, 62, 106, 62, 0, 'partWhite'); part(106, 63, 106, 66, 0, 'partWhite'); door(104, y, 62, 'z', 1, 'slide', 'fallen'); sign('GIFT SHOP', 103.5, y + 2.3, 61.96, 0, -1); furn('shelfunit', 101, y, 66, PI); furn('shelfunit', 103, y, 66, PI); deco('dflowers', 105, y, 64, 0); deco('cards', 102, y + 1, 65.6, 0);
+    deco('flowercooler', 101.4, y, 63.8, PI / 2, { v: 0 }); deco('giftshelf', 105.5, y, 65.4, -PI / 2, { v: 0 }); deco('cardrack', 103.2, y, 63.7, 0, { v: R() < .5 ? 0 : 1 }); deco('balloons', 104.6, y, 63.2, 0, { v: 1 });
+    deco('infokiosk', 111.5, y, 55.6, 0, { v: 0 }); deco('secarch', 108.5, y, 51, 0, { v: 1 }); deco('bagtable', 108.5, y, 53.4, PI / 2, { v: 1 });
     part(115, 62, 122, 62, 0, 'partWhite'); part(115, 63, 115, 66, 0, 'partWhite'); door(119, y, 62, 'z', 1, 'ward', 'open'); sign('SECURITY', 118.5, y + 2.3, 61.96, 0, -1); furn('desk', 117, y, 64, 0); deco('cctvmon', 121, y + 1.2, 66.9, PI);
     for (let x = 102; x <= 122; x += 5) for (const z of [52, 58]) light('downlight', x + .5, lvY(2), z, 0);
     deco('sandbags', 110, y, 50.5, 0); deco('sandbags', 113.5, y, 50.5, 0); deco('foldtable', 111.5, y, 52, 0); note(111.6, y + .8, 52.1, 'Checkpoint log', 'ALL VISITORS: temperature check, show both arms.\n\nNO bites. NO scratches. NO exceptions.\n\n09:40 turned away 3\n10:15 turned away 7, one fought, security took him round the back\n11:00 crowd at the doors, called for the Guard\n(nothing after 11:00)', 'pchart'); }
+
+  stairCore(65, 95, 0, 3, 'W'); // after every old-wing floor is fitted out, or a later clearIn would wipe a flight
 
   // ---------------------------------------------------------------- emergency department ----------------------------------------------------------------
   { const E = ER, L = 0, y = y1(L); clearIn(E.x0 + 1, E.z0 + 1, E.x1 - 1, E.z1 - 1, L);
     part(125, 62, 170, 62, L, 'partWhite'); part(125, 66, 170, 66, L, 'partWhite'); // corridor 63-65 along the department
     // north: waiting, triage, treatment bays behind curtains; south: trauma, observation, isolation, decontamination, staff
-    const n = rowCuts(125, [14, 4, 4, 8, 8, 8], 49, 61, L, 'partWhite'), s = rowCuts(125, [7, 7, 6, 6, 6, 6, 6], 67, 78, L, 'partWhite');
+    const n = rowCuts(125, [14, 4, 4, 7, 7, 5], 49, 61, L, 'partWhite'), s = rowCuts(125, [7, 7, 6, 6, 5, 5, 4], 67, 78, L, 'partWhite'); // bays + walls = the 46 m inside
     const nN = ['WAITING', 'TRIAGE 1', 'TRIAGE 2', 'BAYS 1-4', 'BAYS 5-8', 'AMBULANCE BAY'], sN = ['TRAUMA 1', 'TRAUMA 2', 'OBSERVATION', 'OBSERVATION', 'ISOLATION', 'DECONTAMINATION', 'STAFF'];
     n.forEach(([a, b], i) => { const wide = b - a > 6; if (wide) door2(a + 2, y, 62, 'z', -1, 'swing', pick(['open', 'closed', 'hanging'])); else door(a + 1, y, 62, 'z', -1, 'ward', 'open'); sign(nN[i], a + 2.5, y + 2.3, 62.96, 0, 1); roomKit(a, 49, b, 61, L);
-      if (i === 0) for (let r = 0; r < 4; r++) furn('waitrow', a + 2 + r * 3, y, 52, PI / 2); else if (i < 3) furn('examtable', a + 1, y, 55, PI / 2); else if (i < 5) for (let k = 0; k < 4; k++) { furn('gurney', a + 1 + (k % 2) * 4, y, 50 + Math.floor(k / 2) * 6, PI / 2, { v: pick([0, 1, 2]) }); deco('curtain', a + 3.5, y, 51 + Math.floor(k / 2) * 6, PI / 2); } });
+      if (i === 0) { for (let r = 0; r < 4; r++) { furn('waitrow', a + 2 + r * 3, y, 52, PI / 2); furn('waitrow', a + 2 + r * 3, y, 56, PI / 2, { cond: pick([2, 3]) }); } furn('recdesk', a + 11, y, 59, 0); furn('vending', a, y, 49, 0, { cond: 3 }); furn('vending', a + 1, y, 49, 0, { cond: 3 }); deco('wchairtip', a + 7, y, 59.5, 1.2); deco('papers', a + 9, y, 54, .6);
+        // ER waiting: the name on the wall, a dead TV, the queue display over registration, missing-person posters, a row of wheelchairs
+        deco('letters', a + 6.5, y + 2.45, 61.96, PI, { text: '+EMERGENCY WAITING', lh: .24, style: 'red' }); wallProp('walltv', a + .04, y + 2.1, 55, 1, 0); wallProp('nowserving', a + 11.5, y + 2.1, 61.96, 0, -1);
+        wallProp('deptsign', a + 11.5, y + 1.6, 61.96, 0, -1, { text: 'REGISTRATION' }); wallProp('poster', a + .04, y + 1.5, 52, 1, 0, { v: 2 }); for (const zz of [57.4, 58.2, 59]) decal('missing', a + .04, y + 1.3 + (zz % 1) * .3, zz, .45, .6, PI / 2);
+        for (const zz of [50, 51]) furn('wheelchair', a + 13, y, zz, -PI / 2, { cond: 3 }); wallProp('hclock', a + 3, y + 2.2, 61.96, 0, -1); } else if (i < 3) furn('examtable', a + 1, y, 55, PI / 2); else if (i < 5) for (let k = 0; k < 4; k++) { furn('gurney', a + 1 + (k % 2) * 4, y, 50 + Math.floor(k / 2) * 6, PI / 2, { v: pick([0, 1, 2]) }); deco('curtain', a + 3.5, y, 51 + Math.floor(k / 2) * 6, PI / 2); } });
     s.forEach(([a, b], i) => { door(a + 2, y, 66, 'z', 1, i < 2 ? 'swing' : 'ward', pick(['open', 'closed'])); sign(sN[i], a + 2.5, y + 2.3, 65.04, 0, -1); roomKit(a, 67, b, 78, L, { lamp: i < 2 ? 'surgical' : 'panel' });
       if (i < 2) { furn('optable', a + 2, y, 72, PI / 2, { v: 1 }); furn('crashcart', a, y, 70, 0, { v: 1 }); decal('blood', a + 3, y + .01, 74, 2, 2, R() * 6, { floor: true, age: 3 }); } else if (i < 5) furn('hospbed', a + 2, y, 75, PI / 2, { v: pick([2, 3]) }); else if (i === 5) deco('isocart', a + 2, y, 70, 0); });
     corridorKit(125, 63, 170, 65, L, { clutter: .9 }); for (let k = 0; k < 6; k++) furn('gurney', 128 + k * 7, y, 63, 0, { v: pick([0, 1, 2]), cond: 3 });
-    for (let dy = 1; dy <= 2; dy++) for (const x of [158, 159]) set(x, lvY(L) + dy, E.z0, 0); door2(158, y, E.z0, 'z', 1, 'swing', 'open', { state2: 'hanging' });
+    for (let dy = 1; dy <= 2; dy++) for (const x of [166, 167]) set(x, lvY(L) + dy, E.z0, 0); door2(166, y, E.z0, 'z', 1, 'swing', 'open', { state2: 'hanging' }); /* ambulance doors into the ambulance bay */
     // ambulance canopy over the bay, lettering on its fascia
     fill(148, lvY(1), 36, 171, lvY(1), 47, 'concrete'); for (const [x, z] of [[148, 36], [171, 36], [148, 42], [171, 42]]) fill(x, y, z, x, lvY(1) - 1, z, 'column');
     deco('letters', 159.5, lvY(1) - .2, 35.94, PI, { text: '+EMERGENCY', lh: .8, style: 'red' }); for (let x = 151; x <= 168; x += 6) light('flood', x + .5, lvY(1) - 1, 47.5, 0);
@@ -517,10 +575,11 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
 
   // ---------------------------------------------------------------- cafeteria, service wing, corridors ----------------------------------------------------------------
   { const C = CAF, y = y1(0); clearIn(C.x0 + 1, C.z0 + 1, C.x1 - 1, C.z1 - 1, 0); for (let x = 98; x <= 117; x += 4) for (const z of [102, 106]) { furn('table', x, y, z, 0, { cond: pick([2, 3]) }); furn('chair', x - 1, y, z, PI / 2, { tilt: chance(.15) }); furn('chair', x + 1, y, z, -PI / 2); }
-    for (let x = 98; x <= 117; x++) set(x, y, 110, x % 5 === 0 ? 'counter' : 'counter'); furn('vending', 118, y, 101, -PI / 2, { cond: 3 }); furn('vending', 118, y, 103, -PI / 2, { cond: 4 }); for (let i = 0; i < 5; i++) deco(pick(['mealtray', 'dishes', 'cans', 'rotfood']), 98 + R() * 20, y + .8, 102 + R() * 5, R() * 6); sign('CAFETERIA', 108, y + 2.4, 99.96, 0, -1);
+    for (let x = 98; x <= 117; x++) if (x < 107 || x > 112) set(x, y, 110, 'counter'); deco('servingline', 109.5, y, 110.5, 0, { v: 0 }); deco('trayrack', 111.8, y, 109.7, PI, { v: 1 }); furn('vending', 118, y, 101, -PI / 2, { cond: 3 }); furn('vending', 118, y, 103, -PI / 2, { cond: 4 }); for (let i = 0; i < 5; i++) deco(pick(['mealtray', 'dishes', 'cans', 'rotfood']), 98 + R() * 20, y + .8, 102 + R() * 5, R() * 6); sign('CAFETERIA', 108, y + 2.4, 99.96, 0, -1);
     for (let x = C.x0 + 2; x < C.x1; x += 5) light('pendant', x + .5, lvY(1), 105, 0); }
   { const S = SERV, y = y1(0); clearIn(S.x0 + 1, S.z0 + 1, S.x1 - 1, S.z1 - 1, 0); part(129, 124, 151, 124, 0, 'concrete'); part(144, 113, 144, 123, 0, 'concrete'); stairCore(152, 126, 0, 1, 'C');
-    sign('KITCHEN', 136, y + 2.3, 112.96, 0, 1); for (let x = 130; x <= 142; x += 3) { furn('stove', x, y, 116, 0, { cond: 3 }); furn('cabinet', x + 1, y, 116, 0); } for (let x = 130; x <= 142; x += 2) furn('fridge', x, y, 113, 0, { cond: 3 }); furn('workbench', 136, y, 120, 0);
+    sign('KITCHEN', 136, y + 2.3, 112.96, 0, 1); for (let x = 130; x <= 142; x += 3) { if ((x - 130) % 6 === 0) deco('crange', x + .5, y, 116.5, 0, { v: x === 136 ? 0 : 1 }); else furn('cabinet', x, y, 116, 0); furn('cabinet', x + 1, y, 116, 0); }
+    deco('walkin', 143.4, y, 118, -PI / 2, { v: 1 }); deco('dishmachine', 132, y, 122.6, PI, { v: 1 }); for (let x = 130; x <= 142; x += 2) furn('fridge', x, y, 113, 0, { cond: 3 }); furn('workbench', 136, y, 120, 0);
     sign('STORES', 147, y + 2.3, 112.96, 0, 1); for (let x = 146; x <= 157; x += 2) furn('shelfunit', x, y, 114, 0); for (let i = 0; i < 4; i++) { const x = 147 + i * 2; crates.push([x, y, 120]); set(x, y, 120, 'crate'); }
     // loading dock: three wide openings in the south wall, an unfinished delivery on the apron
     for (const x0 of [131, 138, 145]) { fill(x0, y, S.z1, x0 + 3, y + 2, S.z1, 0); fill(x0, lvY(0) + 4 - 1, S.z1, x0 + 3, lvY(0) + 3, S.z1, 'galvanized'); }
@@ -567,10 +626,203 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
 
   // ---------------------------------------------------------------- the template ----------------------------------------------------------------
   const st = [], wr = [];
+  // ---- fill pass (final look-through): the big rooms that still read as empty get the equipment and the aftermath they would really hold ----
+  { 
+    // ER south rooms: trauma, observation, isolation, decontamination, staff (z67-78; doors on z66 at a+2)
+    { const y = y1(0), S = [[125, 131], [133, 139], [141, 146], [148, 153], [155, 159], [161, 165], [167, 170]];
+      for (const [a, b] of S.slice(0, 2)) { deco('ventilator', b - .5, y, 71, -PI / 2, { v: 1 }); deco('pumptower', a + .6, y, 74.6, 0); deco('suctionstand', a + 4.6, y, 75.8, 0); deco('kickbucket', a + 3.5, y, 76.4, 0);
+        deco('mayostand', a + 4.4, y, 71.4, 0); deco('backtable', a + 3, y, 77.4, PI, { v: 1 }); deco('icuboom', a + 3.5, lvY(0) + 3, 72.5, 0, { v: 1 }); wallProp('vitals', a + .04, y + 1.5, 72.2, 1, 0, { cond: 3 }); wallProp('headwall', a + .04, y + 1.05, 73.4, 1, 0);
+        furn('supplyshelf', b, y, 77, -PI / 2, { cond: 3 }); furn('medcart', b, y, 68, -PI / 2, { cond: 3 }); wallProp('sharps', b + .96, y + 1.3, 74, -1, 0); deco('instrspill', a + 2.6, y, 75.2, R() * 3); deco('gowns', a + 4.8, y, 69.4, R() * 3); deco('ivbag', a + 1.2, y, 71.2, 1); deco('ttags', a + 2.4, y + .9, 72.6, .3);
+        decal('blood', a + 1.6, y + .01, 70.5, 1.4, 1.4, R() * 6, { floor: true, age: 3 }); }
+      for (const [a, b] of S.slice(2, 4)) { for (const z of [69, 72]) { furn('hospbed', a, y, z, PI / 2, { v: pick([2, 3]), cond: 3 }); furn('bedcab', a, y, z + 2, 0); wallProp('headwall', a - .96 + 1, y + 1, z + .5, 1, 0); }
+        furn('hospbed', b, y, 70, PI / 2, { v: 3, cond: 3 }); furn('ivstand', b, y, 72, 0); deco('curtain', a + 1.6, y, 71.5, PI / 2, { v: 1 }); deco('curtain', b - 1.4, y, 73.5, PI / 2, { v: 2 }); deco('sheetbody', b + .5, y + .76, 70.9, 0, { v: 1 });
+        deco('bedpan', a + 1.4, y, 76.5, 0); deco('pumptower', b - .2, y, 76.2, 0); wallProp('whiteboard', b + .96, y + 1.5, 75.6, -1, 0); deco('restraints', a + .5, y + .78, 69.9, 0, { v: 1 }); }
+      { const [a, b] = S[4]; deco('ventilator', b - .3, y, 73, -PI / 2); deco('pumptower', a + .4, y, 73.4, 0); deco('isocart', a + 2.5, y, 67.8, 0, { v: 1 }); wallProp('hazsign', a + .04, y + 1.6, 70, 1, 0, { v: 8 }); deco('sheeting', a + 2.5, y, 67.2, 0); deco('restraints', a + 2.5, y + .78, 75.6, PI); deco('wastebag', b - .2, y, 68.5, 0); deco('masks', a + 1.5, y, 70.5, R() * 3); }
+      { const [a, b] = S[5]; furn('shower', a, y, 77, 0); furn('shower', a + 2, y, 77, 0); deco('showercurtain', a + 1, y, 76.4, 0, { v: 1 }); deco('scrubsink', b + .7, y, 71, -PI / 2); deco('wastebag', a + .5, y, 71, 0); deco('gowns', a + 2.6, y, 73, R() * 3);
+        deco('masks', a + 1.4, y, 69.8, R() * 3); deco('gloves', a + 3, y, 70.4, R() * 3); deco('biobin', b - .1, y, 76.6, 0, { v: 2 }); wallProp('hazsign', b + .96, y + 1.6, 74, -1, 0, { v: 0 }); decal('wet', a + 1.5, y + .01, 75, 2.6, 2, 0, { floor: true }); }
+      { const [a, b] = S[6]; for (const z of [71, 72, 73, 74]) furn('mlocker', b, y, z, -PI / 2, { cond: pick([2, 3]) }); furn('table', a + 1, y, 76, 0); furn('vchair', a, y, 76, PI / 2); furn('vchair', a + 2, y, 76, -PI / 2, { tilt: true }); deco('mug', a + 1.3, y + .8125, 76.3, 0); deco('snacks', a + .8, y + .8125, 75.8, 1);
+        wallProp('bboard', a + .04, y + 1.4, 72.5, 1, 0); deco('evacbag', a + .5, y, 70, .7); wallProp('wallcoat', b + .96, y + 1.5, 69.5, -1, 0); } }
+    // radiology wing ground floor, back bays (z125-142; bay 97-103 keeps the stair core at z135 up)
+    { const y = y1(0);
+      for (let k = 0; k < 3; k++) { furn('desk', 97, y, 126 + k * 3, PI / 2); furn('ochair', 98, y, 126 + k * 3, -PI / 2); deco('crt', 97.4, y + .8125, 126.5 + k * 3, PI / 2); wallProp('xray', 96.04 + 1, y + 1.5, 126.5 + k * 3, 1, 0, { cond: 3 }); }
+      furn('filing', 103, y, 126, -PI / 2); furn('filing', 103, y, 127, -PI / 2); deco('papers', 100.5, y, 130, 1); furn('wheelchair', 102, y, 133, PI); deco('archive', 102.6, y, 130.2, 0);
+      furn('desk', 110, y, 139, -PI / 2); furn('ochair', 109, y, 139, PI / 2); deco('crt', 110.6, y + .8125, 139.5, -PI / 2); deco('apronrack', 106, y, 141.4, PI); deco('pscreen', 108, y, 135.5, 0); wallProp('xrayon', 108.5, y + 2.25, 125.04, 0, 1);
+      furn('gurney', 106, y, 133, PI / 2, { v: 1, cond: 3 }); deco('dropiv', 107.5, y, 136, 1);
+      deco('mri', 116, y, 133.5, PI, { v: 1 }); deco('ctconsole', 116, y, 141.2, PI); wallProp('hazsign', 113.04, y + 1.6, 127, 1, 0, { v: 5 }); note(118.6, y + .02, 128, 'Note taped to the MRI door', 'MAGNET QUENCHED 9/14\nno power no helium\nIT IS SAFE NOW. stop asking', 'notice');
+      furn('wheelchair', 118, y, 139, PI, { cond: 3 }); decal('wet', 115, y + .01, 128, 2, 1.5, 0, { floor: true });
+      for (let z = 128; z <= 140; z += 3) { furn('shelfunit', 121, y, z, PI / 2); furn('shelfunit', 127, y, z, -PI / 2); } for (let z = 128; z <= 140; z += 2) furn('filing', 124, y, z, 0); deco('archive', 123, y, 126.5, 0); deco('papers', 125.5, y, 134, 2); deco('archive', 125.6, y, 138, 1.4); }
+    // ward B (sealed): the beds the evacuation never got to, both walls of every bay
+    { const y = y1(1); for (const a of [97, 105, 113, 121]) { const z0 = a === 97 ? 126 : 127;
+        for (let k = 0; k < 3; k++) { const x = a + 1 + k * 2; furn('hospbed', x, y, z0, -PI / 2, { v: pick([2, 3]), cond: 3 }); furn('bedcab', x + 1, y, z0, 0, { tilt: chance(.3) }); if (chance(.6)) furn('ivstand', x + 1, y, z0 + 2, 0); }
+        deco('hungsheet', a + 3.5, y, 131.5, 0); deco(pick(['sheetbody', 'bodybag']), a + 2.5, y + .76, 127.8, 0, { v: 1 }); deco('restraints', a + 4.5, y + .78, 127.6, 0, { v: 1 }); decal('blood', a + 3, y + .01, 134, 2.4, 2, R() * 6, { floor: true, age: 2 });
+        decal('scratches', a + .04, y + 1.1, 133, 1.2, .9, PI / 2); deco('gowns', a + 5, y, 136, R() * 3); deco('ttags', a + 2, y, 137, R() * 3); deco('dropiv', a + 4, y, 131, R() * 3); }
+      furn('barricade', 104, y, 121, 0, { cond: 3 }); }
+    // theatres (L2): the full theatre kit, drapes and instruments where they fell, storage at the back
+    { const L = 2, y = y1(L); for (const a of [97, 105, 113, 121]) { const back = a === 97 ? 133 : 141;
+        deco('backtable', a + 5.4, y, 129.4, 0, { v: pick([0, 1]) }); deco('kickbucket', a + 1.2, y, 134.4, 0); deco('suctionstand', a + 1, y, 128.6, 0); deco('pumptower', a + 5.6, y, 135, 0); deco('icuboom', a + 1.6, lvY(L) + 3, 132.5, 0, { v: pick([0, 1]) });
+        wallProp('xray', a + .04, y + 1.4, 130, 1, 0); wallProp('instrack', a + 6.96, y + 1.1, 136.5, -1, 0); deco('gowns', a + 2.4, y, 135.6, R() * 3); deco('instrspill', a + 3.6, y, 129.2, R() * 3); decal('blood', a + 3.5, y + .01, 133.5, 2.2, 1.8, R() * 6, { floor: true, age: 3 });
+        if (a !== 97) { for (let x = a; x <= a + 6; x += 2) furn('supplyshelf', x, y, back, PI, { cond: 3 }); deco('cylrack', a + 3.5, y, 139.3, 0, { v: 1 }); furn('gurney', a + 1, y, 138, PI / 2, { v: 2, cond: 3 }); deco('wowcart', a + 5.5, y, 138.5, 0); deco('biobin', a + .4, y, 136.2, 0, { v: 1 }); } } }
+    // old wing ground floor waiting room (x83-94, z97-102)
+    { const y = y1(0); for (const z of [98, 100]) furn('waitrow', 91, y, z, 0, { cond: pick([2, 3]) }); furn('recdesk', 92, y, 102, 0); furn('ochair', 93, y, 101, PI); furn('coffeetable', 85, y, 98, 0); deco('papers', 85.5, y + .45, 98.5, .4);
+      furn('vending', 94, y, 97, -PI / 2, { cond: 4 }); furn('wheelchair', 84, y, 102, 0, { cond: 3 }); wallProp('poster', 88, y + 1.5, 97.04, 0, 1, { v: 1 }); wallProp('hclock', 90.5, y + 2.2, 97.04, 0, 1); wallProp('notice', 86, y + 1.5, 97.04, 0, 1, { text: 'CLINICS CLOSED|GO TO THE TOWER', cond: 3 });
+      deco('bedroll', 89, y, 101.3, .2); deco('canpile', 87.5, y, 101.6, 0); deco('pbag', 84.6, y, 99.6, 1); }
+    // overflow ward (old wing L1): two more rows head to head down the middle, families camped between the beds
+    { const L = 1, y = y1(L); for (let z = 60; z <= 88; z += 4) { if (z === 60 || z === 64) continue; furn('cot', 78, y, z, PI / 2, { cond: pick([2, 3]) }); furn('cot', 82, y, z, -PI / 2, { cond: pick([2, 3]) });
+        if (chance(.5)) furn('ivstand', 80, y, z, 0); const k = R(); if (k < .3) deco('sheetbody', 78.5, y + .45, z + .9, 0, { v: pick([0, 1]) }); else if (k < .55) deco('bedroll', 76.8, y, z + .8, PI / 2); else if (k < .8) deco(pick(['pbag', 'evacbag', 'jugs', 'cases']), 76.6, y, z + .6, R() * 3);
+        if (chance(.35)) deco('candles', 80.4, y, z + 1.6, 0); }
+      furn('medcart', 80, y, 66, 0, { cond: 3 }); furn('linencart', 72, y, 99, 0, { cond: 3 }); furn('wheelchair', 88, y, 99, PI); for (const z of [95, 96, 97]) deco('bodybag', 88.5, y, z + .4, PI / 2, { v: pick([0, 2]) });
+      decal('tally', 71.02, y + 1.3, 99, 1.2, .8, PI / 2); deco('hungsheet', 80, y, 76, PI / 2); deco('firetin', 80, y, 93, 0); deco('canpile', 81.5, y, 93.6, 0); deco('leak', 74, y + 2, 70, 0); }
+    // B2 plant, east end: battery strings, the day tank, expansion vessels, and the survivors' last try at the generators
+    { const y = y1(-2); for (let x = 159; x <= 165; x += 1.5) deco('bmspanel', x, y, 81.7, 0, { cond: 3 }); deco('fueltank', 158.5, y, 104.5, 0); deco('exptank', 162, y, 107.6, 0); deco('exptank', 164, y, 107.6, 0); deco('pumpset', 160, y, 99, 0, { v: 1 });
+      deco('breaker', 165.6, y, 100.5, -PI / 2, { v: 1 }); deco('cylrack', 157, y, 92, 0); furn('workbench', 158, y, 87, 0); furn('shelfunit', 165, y, 86, -PI / 2); deco('jugs', 160.8, y, 88.6, 0); light('worklight', 158.8, y + 1, 87.4, 0); deco('canpile', 161.5, y, 89.5, 0);
+      note(159.2, y + 1, 87.6, 'Notebook on the workbench', 'Gen 1 seized. Gen 2 runs 40 min on what we siphoned.\nDay tank DRY.\nWater in B2 up to the ankle now.\nGoing topside for diesel. If were not back, the pumps are yours.'); }
+    // mechanical floor over the service wing: air handlers, chilled water pumps, the roof leaking onto them
+    { const y = y1(1); for (const x of [133, 141]) deco('ahu', x, y, 117.5, 0, { v: x === 141 ? 1 : 0 }); deco('ahu', 133, y, 129.5, PI); deco('pumpset', 140, y, 128.5, 0); deco('pumpset', 143, y, 128.5, 0, { v: 1 }); deco('exptank', 147, y, 129.4, 0);
+      deco('breaker', 148.6, y, 115, -PI / 2); deco('bmspanel', 146, y, 113.6, 0); furn('workbench', 137, y, 133, PI); deco('leak', 145, y + 2, 121, 0); deco('pigeons', 136, y, 124, 0); deco('birdnest', 130, y + 2.7, 113.6, 0); decal('wet', 144, y + .01, 122, 3, 2.5, 0, { floor: true }); }
+    // loading dock hall (L0 z125-134): the last deliveries stacked where they were dropped, a sandbag line across the dock doors
+    { const y = y1(0); for (let x = 130; x <= 148; x += 3) { furn('medcrate', x, y, 126, 0, { cond: 3 }); if (chance(.6)) furn('cardbox', x + 1, y, 126, 0); }
+      for (const x of [131, 138, 145]) deco('sandbags', x + 2, y, 133.4, 0); furn('linencart', 150, y, 130, 0, { cond: 3 }); furn('gurney', 142, y, 130, 0, { cond: 3 }); deco('cases', 135, y, 129.5, .3); deco('tarp', 147, y, 129.5, 0, { v: 1 }); deco('jugs', 140, y, 128.8, 0);
+      deco('barricade', 152, y, 120, PI / 2); for (let x = 146; x <= 157; x += 2) furn('shelfunit', x, y, 118, PI, { cond: 3 }); }
+    // second scan: the gaps left after the first fill
+    { let y = y1(0); furn('supplyshelf', 113, y, 141, PI / 2); furn('supplyshelf', 113, y, 139, PI / 2); for (const z of [126, 127, 128]) furn('mlocker', 119, y, z, -PI / 2, { cond: 3 }); furn('vchair', 114, y, 128, PI / 2); deco('gowns', 114.6, y, 129.6, 1); deco('pscreen', 117.6, y, 137.5, 0);
+      furn('table', 140, y, 121, 0); furn('table', 141, y, 121, 0); deco('rotfood', 140.6, y + .8125, 121.4, 0); deco('cans', 141.4, y + .8125, 121.6, 1); for (let L = 0; L <= 4; L++) { const yy = y1(L); if (L === 0) furn('waitrow', 137, yy, 97, 0, { cond: 3 }); else furn(L === 1 ? 'gurney' : 'wheelchair', 139, yy, 97, 0, { cond: 3 }); deco(pick(['papers', 'dropiv', 'clipspill', 'masks']), 141, yy, 98, R() * 3); }
+      y = y1(1); for (let z = 58; z <= 90; z += 4) { if (chance(.75)) furn('cot', 72, y, z, PI / 2, { cond: 3 }); if (chance(.75)) furn('cot', 87, y, z + 1, -PI / 2, { cond: 3 }); if (chance(.4)) deco(pick(['pbag', 'evacbag', 'slippers', 'bedroll', 'cases']), 69.5, y, z + .5, R() * 3); if (chance(.4)) deco(pick(['pbag', 'jugs', 'canpile', 'candles']), 89.6, y, z + .8, R() * 3); }
+      deco('ahu', 149, y, 121.5, PI / 2, { v: 1 }); deco('pumpset', 145, y, 117.2, 0); deco('tarp', 137.5, y, 121.5, 0, { v: 2 }); furn('cardbox', 150, y, 127, 0); furn('shelfunit', 152, y, 116, 0);
+      y = y1(-2); deco('exptank', 142, y, 86.4, 0); deco('breaker', 141.5, y, 104.6, 0); deco('breaker', 149.5, y, 104.6, 0, { v: 1 }); furn('workbench', 153, y, 105, 0); deco('breaker', 145.5, y, 92.6, 0); furn('medcrate', 161, y, 93, 0, { cond: 3 }); furn('medcrate', 161, y, 95, 0, { cond: 3 }); deco('tarp', 162, y, 100.5, 0, { v: 0 }); deco('pumpset', 155, y, 85, 0, { v: 1 });
+      y = y1(-1); furn('workbench', 160, y, 89, PI / 2); furn('shelfunit', 162, y, 88, 0); deco('cases', 163.5, y, 90.5, .3); }
+    // laundry (B1): folding tables down the middle, linen where it was dropped
+    { const y = y1(-1); for (let x = 132; x <= 152; x += 5) { furn('table', x, y, 128, 0); furn('table', x + 1, y, 128, 0); deco(pick(['sheet', 'gowns']), x + .9, y + .8125, 128.4, R() * 3); deco('wastebag', x + .5, y, 130.5, R()); }
+      for (let x = 134; x <= 150; x += 8) furn('linencart', x, y, 132, 0, { cond: 3 }); deco('gowns', 140, y, 121, 1); deco('leak', 146, y + 2, 125, 0); }
+  }
+  // ---- life pass: every room gets what people left in it before the collapse (desks, mugs, photos, charts, coats), then what the
+  // months after did to it (dust, water, looting, someone camping, a fight, nature coming in). Room 214's ward (tower floor 2) is already
+  // dressed by hand and is skipped. Everything here is ordinary decor, so Lucas can move or delete any of it in the studio.
+  { const SH = { desk: .8125, table: .8125, bedcab: .9375, otable: .9375, filing: 1.375, cabinet: 1, workbench: 1 };
+    const wallish = n => n !== 'air' && n !== 'furn' && n !== 'collide' && !n.startsWith('door') && !/win|Win|glass|Glass|spandrel|obs|curtain|rail|Rail|grate|plant|ivy|Stair|stair|ladder/.test(n);
+    const signs = decor.filter(d => d.type === 'deptsign' && d.text);
+    const used = new Set(); for (const d of decor) used.add([Math.floor(d.x), Math.floor(d.y + .05), Math.floor(d.z)].join());
+    const doorNear = new Set(); for (const d of doors) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) doorNear.add([d.x + a, d.y, d.z + b].join());
+    const inRm = (rm, x, z) => x > rm.x0 && x < rm.x1 + 1 && z > rm.z0 && z < rm.z1 + 1;
+    const kindOf = rm => { const y0 = lvY(rm.L), t = signs.filter(g => g.y > y0 && g.y < y0 + 4 && g.x > rm.x0 - 1.6 && g.x < rm.x1 + 2.6 && g.z > rm.z0 - 1.6 && g.z < rm.z1 + 2.6).map(g => g.text).join(' ');
+      const fs = furniture.filter(f => f.y === y1(rm.L) && inRm(rm, f.x, f.z)).map(f => f.type);
+      if (/MEDICAL STAFF|OFFICE|ADMIN|DIRECTOR|FINANCE|HUMAN|BOARD|CONFERENCE|\bIT\b|RECORDS|ADMISSIONS|INTERVIEW|SECURITY|COMMAND|CONSULT|CHAPLAIN/.test(t)) return 'office';
+      if (/STAFF/.test(t)) return 'staff'; if (/STORE|LINEN|SUPPLY|STERILE|FILM|TOOL|WASTE|PHARMACY|ARCHIVE|SAMPLE|SERVER|SHELTER|SWITCH|BATTERY|PLANT/.test(t)) return 'store';
+      if (fs.some(f => f === 'hospbed' || f === 'cot')) return 'patient';
+      if (/EXAM|CLINIC|TRIAGE|BAY|TRAUMA|OBSERVATION|ISOLATION|X-RAY|ULTRASOUND|THEATRE|SCRUB|RECOVERY|LAB|CT |MRI|RADIOLOGY|CONTROL|DELIVERY|NURSERY|MORGUE|REHAB/.test(t)) return 'clinic';
+      return fs.includes('desk') ? 'office' : 'other'; };
+    const free = rm => { const y = y1(rm.L), c = []; for (let z = rm.z0; z <= rm.z1; z++) for (let x = rm.x0; x <= rm.x1; x++) { const k = x + ',' + y + ',' + z; if (get(x, y, z) === 'air' && get(x, y - 1, z) !== 'air' && !used.has(k) && !doorNear.has(k)) c.push([x, z]); } return c; };
+    const slots = rm => { const y = y1(rm.L) + 1, w = [], ok = (x, z) => !doorNear.has(x + ',' + y1(rm.L) + ',' + z), wl = (x, z) => wallish(get(x, y, z)) && wallish(get(x, y + 1, z)); /* solid at 1 and 2 m: a sill under glass is not a wall */
+      for (let z = rm.z0; z <= rm.z1; z++) { if (ok(rm.x0, z) && wl(rm.x0 - 1, z)) w.push([rm.x0, z + .5, 1, 0]); if (ok(rm.x1, z) && wl(rm.x1 + 1, z)) w.push([rm.x1 + 1, z + .5, -1, 0]); }
+      for (let x = rm.x0; x <= rm.x1; x++) { if (ok(x, rm.z0) && wl(x, rm.z0 - 1)) w.push([x + .5, rm.z0, 0, 1]); if (ok(x, rm.z1) && wl(x, rm.z1 + 1)) w.push([x + .5, rm.z1 + 1, 0, -1]); }
+      for (let i = w.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; } return w; };
+    const outer = rm => { const y = y1(rm.L) + 1; for (let z = rm.z0; z <= rm.z1; z++) for (const x of [rm.x0 - 1, rm.x1 + 1]) if (/win|Win|glass|Glass|spandrel|boarded/.test(get(x, y, z))) return true;
+      for (let x = rm.x0; x <= rm.x1; x++) for (const z of [rm.z0 - 1, rm.z1 + 1]) if (/win|Win|glass|Glass|spandrel|boarded/.test(get(x, y, z))) return true; return false; };
+    const GR = ['gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help'], NOTES = ['THIS ROOM IS TAKEN', 'DAY 41', 'WATER BOIL FIRST', 'NO MEDS LEFT', 'KNOCK TWICE', 'MOM WE WENT TO|THE HIGH SCHOOL', 'DONT GO TO B2', 'GONE TO THE ROOF', 'BITTEN = OUT'];
+    const dress = (rm, kind) => { const y = y1(rm.L), W = slots(rm), area = (rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1), big = area > 40 ? 2 : 1;
+      const tops = furniture.filter(f => SH[f.type] && !f.tilt && f.y === y && inRm(rm, f.x, f.z));
+      const floor = (type, o = {}) => { const c = free(rm); if (!c.length) return null; const [x, z] = pick(c); used.add(x + ',' + y + ',' + z); return deco(type, x + .2 + R() * .6, y, z + .2 + R() * .6, R() * 6.28, o); };
+      const onTop = (f, type, o = {}) => deco(type, f.x + (R() - .5) * .5, f.y + SH[f.type], f.z + (R() - .5) * .36, R() * 6.28, o);
+      const wall = (fn) => { const s2 = W.pop(); if (s2) fn(...s2); };
+      const wDecal = (kind2, w, h, yo, o = {}) => wall((x, z, nx, nz) => decal(kind2, x + nx * .02, y + yo, z + nz * .02, w, h, wallRy(nx, nz), o));
+      const wProp = (type, yo, o = {}) => wall((x, z, nx, nz) => wallProp(type, x, y + yo, z, nx, nz, o));
+      const fDecal = (kind2, w, h, o = {}) => decal(kind2, rm.x0 + .5 + R() * (rm.x1 - rm.x0), y + .01, rm.z0 + .5 + R() * (rm.z1 - rm.z0), w, h, R() * 6.28, { floor: true, ...o });
+      const fewOf = (f, list, n) => { const l = [...list]; for (let i = 0; i < n && l.length; i++) onTop(f, l.splice(Math.floor(R() * l.length), 1)[0]); };
+      // before: the room as it was used
+      if (kind === 'office') { for (const f of tops) fewOf(f, f.type === 'filing' ? ['binders', 'evbox', 'dflowers', 'papers'] : ['mug', 'papers', 'deskset', 'deskphone', 'photoframe', 'keyboard', 'binders', 'tissuebox', 'snacks', 'desklamp', 'glasses', 'pchart'], f.type === 'filing' ? 1 : 3);
+        floor('wastebin'); if (chance(.3)) floor('cplanter'); if (chance(.35)) floor('coatrack'); else if (chance(.4)) wProp('wallcoat', 1.1); if (chance(.2)) floor('pbag');
+        if (chance(.6)) wDecal('calendar', .5, .7, 1.2); if (chance(.4)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); if (chance(.35)) wProp('bboard', 1.1); if (chance(.4)) wProp('hclock', 2.2); if (chance(.25)) wDecal('photos', .6, .45, 1.3); }
+      else if (kind === 'patient') { for (const f of tops) fewOf(f, ['cards', 'dflowers', 'mealtray', 'tissuebox', 'glasses', 'cellphone', 'mug', 'books', 'photoframe', 'vase'], 2);
+        if (chance(.6)) floor('slippers'); if (chance(.4)) floor('pbag'); if (chance(.4)) floor('wastebin'); if (rm.L === 3 && rm.z1 < 90) floor('teddy');
+        if (chance(.35)) wDecal('drawing', .6, .6, 1.4); if (chance(.3)) wProp('whiteboard', 1.4); }
+      else if (kind === 'clinic') { for (const f of tops) fewOf(f, ['gloveboxes', 'pchart', 'stethoscope', 'papers', 'tissuebox', 'basin', 'mug', 'bpcuff'].filter(t => t !== 'bpcuff'), 2);
+        floor('wastebin'); if (chance(.4)) floor('biobin'); if (chance(.3)) wProp('wallcoat', 1.1); if (chance(.5)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); if (chance(.4)) wProp('sharps', 1.2); if (chance(.4)) wProp('sanitizer', 1.2); if (chance(.3)) wProp('hclock', 2.2); }
+      else if (kind === 'staff') { for (const f of tops) fewOf(f, ['mug', 'mug', 'coffee', 'microwave', 'snacks', 'papers', 'cards', 'cellphone'], 3);
+        floor('wastebin'); floor('coatrack'); if (chance(.5)) floor('pbag'); wProp('bboard', 1.1); wDecal('calendar', .5, .7, 1.2); if (chance(.5)) wDecal('photos', .6, .45, 1.3); }
+      else if (kind === 'store') { for (let i = 0; i < big; i++) floor(pick(['cases', 'archive', 'evbox'])); if (chance(.5)) floor('mopbucket'); if (chance(.3)) wDecal('board', .9, .6, 1.2); }
+      else { if (chance(.4)) floor('wastebin'); if (chance(.3)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); }
+      // after: dust and water for everyone, then what happened in this room
+      fDecal(pick(['dirt', 'dirt', 'dustprints', 'scuff']), 1.5 + R() * 2, 1.5 + R() * 2); if (chance(.5)) wDecal('cobweb', .8, .8, 2.45); if (chance(.35)) wDecal(pick(['water', 'stain', 'peel']), 1 + R(), 1.2 + R(), .9);
+      if (rm.L < 0 || chance(.15)) wDecal('mold', 1.2 + R(), 1 + R(), .4 + R()); if (chance(.22)) floor('ctiles');
+      const fate = R(), nat = outer(rm);
+      if (fate < .38) { if (chance(.5)) floor(pick(['masks', 'gloves', 'papers'])); }
+      else if (fate < .7) { floor('drawerspill'); if (big > 1 || chance(.4)) floor('drawerspill'); fDecal('papers', 1.5, 1.2); if (chance(.5)) floor('glass'); if (kind === 'clinic' || kind === 'store') floor('pillspill');
+        for (const f of furniture) if ((f.type === 'vchair' || f.type === 'ochair') && f.y === y && inRm(rm, f.x, f.z) && chance(.6)) f.tilt = true;
+        if (chance(.25)) { floor('spraycan'); wDecal(pick(GR), 1.4, .8, 1.2); } if (chance(.3)) floor('clipspill'); }
+      else if (fate < .8) { floor(chance(.5) ? 'bedroll' : 'sleeparea'); floor('canpile'); floor('candles'); if (chance(.6)) floor('evacbag'); if (chance(.5)) floor('jugs'); if (chance(.4)) floor('campstove');
+        if (chance(.5)) { const t = floor('firetin'); if (t) wDecal('soot', 1, 1.4, .6); } wDecal('tally', .6, .5, 1.3); wProp('notice', 1.4, { text: pick(NOTES), cond: 3 }); }
+      else if (fate < .88) { fDecal(pick(['trail', 'blood']), 1.2, 1.6, { age: 4 }); wDecal('blood', .8, .9, .8 + R(), { age: 4 }); wDecal('scratches', .8, 1, 1); floor('glass'); if (chance(.5)) floor('masks');
+        if (chance(.5)) wDecal(pick(['gr_bitten', 'gr_dead']), 1.4, .8, 1.3); for (const f of furniture) if ((f.type === 'vchair' || f.type === 'ochair') && f.y === y && inRm(rm, f.x, f.z)) f.tilt = true; }
+      else { fDecal('leaves', 1.6, 1.4); if (nat) { floor('leafpile'); if (chance(.6)) floor('weeds'); if (chance(.4)) wDecal('vines', 1.2, 1.8, .2); if (chance(.3)) floor('pigeons'); if (chance(.4)) floor('birdnest'); } else if (chance(.4)) floor('rats'); } };
+    // furnish: a room with less than one piece of furniture per 6 m2 gets the furniture its kind needs, along the walls (tall pieces only
+    // against solid wall, never under a window), desks with a chair in front, a meeting or staff table in the middle of bigger rooms
+    const furnish = (rm, kind) => { const y = y1(rm.L), area = (rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1);
+      const have = furniture.filter(f => f.y === y && inRm(rm, f.x, f.z)).reduce((n, f) => n + f.cells.length, 0); if (have * 6 >= area) return;
+      const WC = []; for (let z = rm.z0; z <= rm.z1; z++) { WC.push([rm.x0, z, 1, 0, rm.x0 - 1, z]); WC.push([rm.x1, z, -1, 0, rm.x1 + 1, z]); } for (let x = rm.x0; x <= rm.x1; x++) { WC.push([x, rm.z0, 0, 1, x, rm.z0 - 1]); WC.push([x, rm.z1, 0, -1, x, rm.z1 + 1]); }
+      for (let i = WC.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [WC[i], WC[j]] = [WC[j], WC[i]]; }
+      const atWall = (type, o = {}) => { const tall = Wd.TALL.has(type); for (const w of WC) { const [x, z, nx, nz, wx, wz] = w; if (doorNear.has(x + ',' + y + ',' + z) || !wallish(get(wx, y + 1, wz)) || (tall && !wallish(get(wx, y + 2, wz)))) continue;
+          if (doorNear.has((x + (nx ? 0 : 1)) + ',' + y + ',' + (z + (nz ? 0 : 1)))) continue; const f = furn(type, x, y, z, wallRy(nx, nz), o); if (f) { WC.splice(WC.indexOf(w), 1); return { f, x, z, nx, nz }; } } return null; };
+      const desk = (cond) => { const d = atWall('desk', { cond }); if (d) furn('ochair', d.x + d.nx, y, d.z + d.nz, wallRy(d.nx, d.nz) + PI, { tilt: chance(.15) }); return d; };
+      const midTable = (type, chair) => { const cx = Math.floor((rm.x0 + rm.x1) / 2), cz = Math.floor((rm.z0 + rm.z1) / 2); if (!furn(type, cx, y, cz, 0)) return; furn(type, cx + 1, y, cz, 0);
+        for (const [dx, dz, ry] of [[0, -1, 0], [1, -1, 0], [0, 1, PI], [1, 1, PI]]) if (chance(.85)) furn(chair, cx + dx, y, cz + dz, ry, { tilt: chance(.12) }); };
+      const n = k => Math.max(1, Math.round(area / k));
+      if (kind === 'office') { for (let i = 0; i < Math.min(4, n(16)); i++) desk(pick([2, 2, 3])); for (let i = 0; i < n(18); i++) atWall('filing', { cond: pick([2, 3]) }); atWall('bookshelf'); if (area > 24) atWall('shelfunit');
+        for (let i = 0; i < Math.min(3, n(20)); i++) atWall('vchair'); if (area > 36) midTable('table', 'vchair'); atWall('cabinet'); }
+      else if (kind === 'clinic') { if (!furniture.some(f => f.type === 'examtable' && f.y === y && inRm(rm, f.x, f.z))) atWall('examtable', { cond: 2 }); desk(2); atWall('medcart'); atWall('cabinet'); atWall('sink'); atWall('ivstand'); atWall('vchair');
+        if (area > 30) { atWall('supplyshelf'); atWall('crashcart'); } }
+      else if (kind === 'staff') { midTable('table', 'chair'); atWall('couch'); atWall('fridge'); atWall('cabinet'); atWall('sink'); for (let i = 0; i < 3; i++) atWall('mlocker', { cond: pick([2, 3]) }); }
+      else if (kind === 'store') { for (let i = 0; i < Math.min(8, n(5)); i++) atWall(pick(['shelfunit', 'supplyshelf', 'supplyshelf'])); if (chance(.5)) atWall('linencart'); for (let i = 0; i < n(20); i++) atWall('medcrate'); }
+      else if (kind === 'patient') { atWall('vchair'); atWall('bedcab'); }
+      else if (area <= 60) { atWall('cabinet'); atWall('shelfunit'); atWall('vchair'); } };
+    for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */ if (rm.chapel) continue;
+      if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; const k = kindOf(rm); furnish(rm, k); dress(rm, k); }
+    // interior wall finishes: every room and corridor paints the faces of its walls that look into it (Wd.FINISHES via block state),
+    // so a partition between two rooms can be tiled on one side and painted on the other. Takes no space: nothing in a room moves.
+    { const FN = { green: 1, wood: 2, tile: 3, paper: 4, vinyl: 5, lead: 6, block: 7 }, inB = (rm, W2) => rm.x0 >= W2.x0 && rm.x1 <= W2.x1 && rm.z0 >= W2.z0 && rm.z1 <= W2.z1;
+      const textOf = rm => { const y0 = lvY(rm.L); return signs.filter(g => g.y > y0 && g.y < y0 + 4 && g.x > rm.x0 - 1.6 && g.x < rm.x1 + 2.6 && g.z > rm.z0 - 1.6 && g.z < rm.z1 + 2.6).map(g => g.text).join(' '); };
+      const finFor = (rm, kind, t) => { if (rm.chapel) return FN.wood; const old = inB(rm, ORIG);
+        if (rm.L < 0) return /MORGUE|MORTUARY/.test(t) ? FN.tile : FN.block;
+        if (/CT SCANNER|X-RAY|MRI|RADIOLOGY|ULTRASOUND|FILM|CONTROL/.test(t)) return FN.lead;
+        if (/THEATRE|SCRUB|STERILE|LAB |LAB\b|DECONTAMINATION|ISOLATION|TRAUMA|KITCHEN|RECOVERY/.test(t)) return FN.tile;
+        if (rm.chapel || /CHAPEL|DIRECTOR|BOARD|CONFERENCE|CHAPLAIN/.test(t)) return FN.wood;
+        if (/REHAB/.test(t)) return FN.vinyl; if (/NURSERY|DELIVERY|PLAYROOM|PAEDIATRIC/.test(t) || (rm.L === 3 && inB(rm, T))) return FN.paper;
+        if (kind === 'office') return old || rm.L === 4 ? FN.wood : FN.green; if (kind === 'store') return FN.block; if (kind === 'staff' || old) return FN.green; return FN.vinyl; };
+      const paintRm = (rm, f) => { for (let y = lvY(rm.L) + 1; y <= lvY(rm.L) + 3; y++) { const one = (x, z, neg) => { if (!inb(x, y, z)) return; const n = get(x, y, z); if (n === 'air' || !Wd.B[n] || !Wd.DEF[Wd.B[n]].fin) return; const k = at(x, y, z); states.set(k, Wd.withFin(states.get(k) || 0, neg, f)); };
+          for (let z = rm.z0; z <= rm.z1; z++) { one(rm.x0 - 1, z, false); one(rm.x1 + 1, z, true); } for (let x = rm.x0; x <= rm.x1; x++) { one(x, rm.z0 - 1, false); one(x, rm.z1 + 1, true); } } };
+      for (const rm of rooms) { const t = textOf(rm); paintRm(rm, finFor(rm, kindOf(rm), t)); }
+      for (const c of corridors) paintRm(c, c.L < 0 ? FN.block : inB(c, ORIG) ? FN.green : FN.vinyl); }
+    // corridors: notices and posters from before, dirt, water, missing-person posters and the odd message after
+    for (const c of corridors) { if (c.L === 1 && c.x0 >= T.x0 && c.x1 <= T.x1 && c.z0 >= T.z0 && c.z1 <= T.z1) continue; const y = y1(c.L), W = slots(c), len = c.alongX ? c.x1 - c.x0 : c.z1 - c.z0;
+      for (let i = 0; i < len / 7; i++) { const s2 = W.pop(); if (!s2) break; const [x, z, nx, nz] = s2, k = R();
+        if (k < .3) wallProp(pick(['poster', 'bboard', 'sanitizer']), x, y + 1.3, z, nx, nz, { v: pick([0, 1, 2]) }); else if (k < .55) decal('missing', x + nx * .02, y + 1.3 + R() * .3, z + nz * .02, .45, .6, wallRy(nx, nz));
+        else if (k < .75) decal(pick(['water', 'stain', 'peel', 'mold']), x + nx * .02, y + .6 + R(), z + nz * .02, 1 + R(), 1 + R(), wallRy(nx, nz)); else if (k < .85) decal(pick(GR), x + nx * .02, y + 1.2, z + nz * .02, 1.4, .8, wallRy(nx, nz));
+        else if (k < .92) wallProp('notice', x, y + 1.4, z, nx, nz, { text: pick(NOTES), cond: 3 }); }
+      for (let i = 0; i < len / 9; i++) decal(pick(['dirt', 'dustprints', 'wheeltrack', 'papers']), c.x0 + .5 + R() * (c.x1 - c.x0), y + .01, c.z0 + .5 + R() * (c.z1 - c.z0), 1.4 + R() * 2, 1 + R(), c.alongX ? 0 : PI / 2, { floor: true }); } }
+  // ---- final clean-up (found by the audit in test/rgh.js) ----
+  // nothing parked in a doorway: furniture on the cell either side of a door slides along the wall, or is dropped;
+  // furniture with nothing under it (a stair hole cut later) is dropped; ceiling lights in rooms without ceiling tiles go up to the slab;
+  // floor props that ended up inside a car or a solid prop's collision cells are dropped
+  { const fAt = new Map(); furniture.forEach(f => f.cells.forEach(c => fAt.set(c.join(), f)));
+    const front = new Set(); for (const d of doors) { const [ax, az] = d.axis === 'x' ? [1, 0] : [0, 1]; for (const sg of [1, -1]) for (const dy of [0, 1]) front.add([d.x + ax * sg, d.y + dy, d.z + az * sg].join()); }
+    for (const k of front) { const [x, y, z] = k.split(',').map(Number); const b = get(x, y, z); if (b !== 'air' && b !== 'furn' && b !== 'doorO' && b !== 'doorC' && b !== 'collide' && !/Stair|Slab|stair|slab|ramp/.test(b)) set(x, y, z, 0); }
+    const drop = f => { f.cells.forEach(c => { if (get(...c) === 'furn') set(...c, 0); fAt.delete(c.join()); }); furniture.splice(furniture.indexOf(f), 1); };
+    const move = (f, dx, dz) => { const nc = f.cells.map(([x, y, z]) => [x + dx, y, z + dz]);
+      if (nc.some(([x, y, z]) => !inb(x, y, z) || (get(x, y, z) !== 'air' && fAt.get([x, y, z].join()) !== f) || front.has([x, y, z].join()) || get(x, y - 1, z) === 'air')) return false;
+      f.cells.forEach(c => { set(...c, 0); fAt.delete(c.join()); }); f.cells = nc; nc.forEach(c => { set(...c, 'furn'); fAt.set(c.join(), f); }); f.x += dx; f.z += dz; return true; };
+    for (const d of doors) { const along = d.axis === 'x' ? [[0, 1], [0, -1], [0, 2], [0, -2], [0, 3], [0, -3]] : [[1, 0], [-1, 0], [2, 0], [-2, 0], [3, 0], [-3, 0]]; const [ax, az] = d.axis === 'x' ? [1, 0] : [0, 1];
+      for (const sg of [1, -1]) { const f = fAt.get([d.x + ax * sg, d.y, d.z + az * sg].join()); if (!f || f.id === 'player_bed') continue; if (!along.some(([dx, dz]) => move(f, dx, dz))) drop(f); } }
+    for (const f of [...furniture]) if (f.cells.some(([x, y, z]) => y === f.y && get(x, y - 1, z) === 'air')) drop(f);
+    for (const o of decor) if (o.type === 'light') for (let k = 0; k < 2 && get(Math.floor(o.x), o.y, Math.floor(o.z)) === 'air' && get(Math.floor(o.x), o.y + 1, Math.floor(o.z)) !== 'air'; k++) o.y += 1;
+    for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type === 'light' || o.type === 'decal' || o.type === 'letters') continue; if (get(Math.floor(o.x), Math.floor(o.y + .05), Math.floor(o.z)) === 'collide') decor.splice(i, 1); } }
+  // partition axis: part() writes no state, so a run along z read as an x run and grew a fin every metre. Bit 0 = runs along z.
+  { const isP = n => n !== 'air' && Wd.B[n] !== undefined && Wd.DEF[Wd.B[n]].conn === 'part';
+    for (let y = 0; y < SY; y++) for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) { const n = get(x, y, z); if (!isP(n)) continue;
+      const ns = isP(get(x, y, z - 1)) || isP(get(x, y, z + 1)), we = isP(get(x - 1, y, z)) || isP(get(x + 1, y, z)); if (ns && !we) { const k = at(x, y, z); states.set(k, (states.get(k) || 0) | 1); } } }
+  // block states and wear go into the template last (the finish pass below the life pass writes states)
   for (const [k, v] of states) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); st.push([x, y, z, v]); }
   for (const [k, v] of wear) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); wr.push([x, y, z, v]); }
   // furniture and door cells must hold their marker blocks (a later fill may have overwritten one)
   for (const f of furniture) for (const [x, y, z] of f.cells) grid[at(x, y, z)] = P('furn');
+  buildHospital.rooms = rooms; buildHospital.corridors = corridors; /* debug: read by audit scripts */
   return { format: 'dft', fv: 1, id: 'riverside_general_hospital', version: 1, name: 'Riverside General Hospital', category: 'landmark', tags: ['hospital', 'riverside', 'start'],
     size: [SX, SY, SZ], ground: G, palette, blocks: encodeBlocks(grid), groundLayers: [], doors, furniture, decor, signs: [], cars, items: [], letters, crates, wear: wr, states: st, markers,
     connections: [{ id: 'main_entrance', kind: 'entrance', x: 111.5, y: G + 1, z: 47, dir: 'n' }, { id: 'road_west', kind: 'road', x: 0, y: G + 1, z: 6, dir: 'w' }, { id: 'road_east', kind: 'road', x: SX - 1, y: G + 1, z: 6, dir: 'e' }, { id: 'utility_tunnel', kind: 'path', x: SX - 1, y: lvY(-2) + 1, z: 95.5, dir: 'e' }],

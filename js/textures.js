@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { natureLayers } from './world/naturetex.js';
 import { farmLayers } from './world/farmtex.js';
 import { hospLayers } from './world/hosptex.js';
+import { finishLayers } from './world/fintex.js';
 const S = 64;
 let seed = 99; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
 const cl = v => v < 0 ? 0 : v > 255 ? 255 : v;
@@ -288,6 +289,7 @@ export async function buildTextures(load) {
   natureLayers(add, top => T.grassSide(top), n => layers[names[n]]);
   farmLayers(add); // Phase B8 farm buildings
   hospLayers(add); // Riverside General Hospital facades
+  finishLayers(add); // interior wall finishes (world.js FINISHES)
   const data = new Uint8Array(S * S * 4 * layers.length); layers.forEach((l, i) => data.set(l, i * S * S * 4));
   const tex = new THREE.DataArrayTexture(data, S, S, layers.length);
   tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4; tex.needsUpdate = true;

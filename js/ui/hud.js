@@ -25,7 +25,7 @@ function drawBars() { const w = slots.reduce((a, s) => a + (s ? itemWeight(s.k) 
   for (const [k, v, max] of [['hp', P.hp, 100], ['food', P.food, 100], ['water', P.water, 100], ['sleep', P.sleep, 100]]) { $('b_' + k).textContent = `${Math.ceil(v)} / ${max}`; $('m_' + k).style.width = v + '%'; }
   $('b_wt').textContent = `${w.toFixed(1)} / ${CARRY().toFixed(1)} kg`; $('m_wt').style.width = Math.min(100, w / CARRY() * 100) + '%'; const g = GUNS[cur()?.k]; if (g) { $('am').textContent = magOf(cur().k); $('ar').textContent = '/ ' + (P.am[g.am] || 0); $('amode').textContent = g.mode; } }
 const magOf = k => { if (P.mags[k] === undefined) P.mags[k] = Math.ceil(GUNS[k].mag / 2); return P.mags[k]; };
-function toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; $('toasts').appendChild(el); setTimeout(() => el.remove(), 2600); if ($('toasts').children.length > 5) $('toasts').firstChild.remove(); }
+function toast(t) { if (state.muteToast) return; const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; $('toasts').appendChild(el); setTimeout(() => el.remove(), 2600); if ($('toasts').children.length > 5) $('toasts').firstChild.remove(); }
 const cs = $('cstrip'), PXD = 2.4;
 (() => { let h = ''; for (let a = -360; a <= 720; a += 15) { const n = ((a % 360) + 360) % 360, L = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }[n];
   h += L ? `<span class="tk" style="left:${(a + 360) * PXD}px">${L}</span>` : `<i class="mk" style="left:${(a + 360) * PXD}px"></i>`; } cs.innerHTML = h + '<i class="q" id="cq"></i>'; })();

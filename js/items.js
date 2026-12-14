@@ -120,6 +120,7 @@ function wearModel(k, slot, base, s) { const b = Bld(), c1 = base, c2 = mul(base
 function itemModel(k, hint) { const b = Bld();
   switch (k) {
     case 'hatchet': b.box(0, 0, 5, 26, 3, 8, wood(PALE)); b.box(0, -1, 4, 8, 4, 9, LEATH); for (let x = 1; x < 8; x += 2) b.box(x, -1, 4, x + 1, 4, 9, mul(LEATH, .7)); b.box(20, -1, 0, 27, 4, 12, metal(DSTEEL, .5)); b.box(19, -1, -1, 28, 4, 1, EDGE); b.box(21, -1, 11, 26, 4, 13, DSTEEL); break;
+    case 'st_finish':
     case 'st_wear': { // studio wear brush: worn wooden handle, tin ferrule, grimy bristles
       b.box(0, 0, 3, 30, 3, 6, wood(PALE)); b.box(0, 0, 3, 3, 3, 6, RED); b.box(30, -1, 2, 38, 4, 7, metal(STEEL, .35)); for (let x = 31; x < 38; x += 3) b.box(x, -1, 2, x + 1, 4, 7, DSTEEL);
       for (let x = 38; x < 48; x++) for (let z = 2; z < 7; z++) if (x < 46 || h3(x, 0, z, 3) < .6) b.box(x, -1, z, x + 1, 4, z + 1, mix([70, 62, 50], [40, 46, 30], h3(x, 1, z, 4))); break; }
@@ -132,7 +133,7 @@ function itemModel(k, hint) { const b = Bld();
     case 'st_door': { // studio door placer: a little door on a hinge pin with a brass knob
       b.box(0, 0, 0, 16, 30, 3, wood([150, 112, 74])); b.box(2, 3, -1, 14, 13, 0, mul([150, 112, 74], .85)); b.box(2, 16, -1, 14, 27, 0, mul([150, 112, 74], .85)); b.box(12, 14, -2, 14, 16, 0, BRASS);
       for (const y of [3, 25]) b.box(-1, y, 0, 1, y + 3, 3, DSTEEL); break; }
-    case 'st_prop': { // studio prop placer: a builder's suction lifter (two cups on a bar)
+    case 'st_furn': case 'st_prop': { // studio prop placer: a builder's suction lifter (two cups on a bar)
       b.box(0, 6, 4, 30, 9, 7, metal(STEEL, .2)); for (const x of [0, 22]) { b.box(x, 0, 0, x + 8, 3, 11, BLK); b.box(x + 2, 3, 3, x + 6, 6, 8, DSTEEL); } b.box(10, 9, 4, 20, 14, 7, [222, 150, 52]); break; }
     case 'st_marker': { // studio marker placer: a survey stake with a coloured flag
       b.box(0, 0, 0, 2, 40, 2, wood([196, 162, 96])); for (let y = 0; y < 3; y++) b.box(-1 + y * .5, y, -1 + y * .5, 3 - y * .5, y + 1, 3 - y * .5, STEEL); b.box(2, 28, 0, 16, 38, 1, (x, y) => (x + y) % 6 < 3 ? [220, 70, 50] : [240, 200, 60]); b.box(2, 38, 0, 4, 40, 2, BLK); break; }

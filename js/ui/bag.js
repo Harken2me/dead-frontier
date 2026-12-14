@@ -68,7 +68,8 @@ const slotEls = [];
 function bagSlotEl(i) { if (slotEls[i]) return slotEls[i]; const el = document.createElement('div'); el.className = 'is'; el.dataset.i = i; el.innerHTML = '<img alt=""><span class="n"></span><span class="k"></span><i class="c"></i>';
   if (i < BELT) el.querySelector('.k').textContent = i + 1; dragable(el, () => i); slotEls[i] = el; return el; }
 function paintSlot(i) { const el = bagSlotEl(i), s = slots[i], img = el.querySelector('img'), k = s ? s.k : null;
-  if (el._k !== k) { el._k = k; img.src = k != null ? iconURL(k) : ''; img.style.display = k != null ? '' : 'none'; el.querySelector('.c').style.background = k != null ? CATS[catOf(k)][1] : 'none'; el.title = k != null ? itemLabel(k) : ''; }
+  const ik = k == null ? null : k + (s.ic ? '|' + s.lb : ''); /* studio slots carry their own piece icon and name */
+  if (el._k !== ik) { el._k = ik; img.src = k != null ? s.ic || iconURL(k) : ''; img.style.display = k != null ? '' : 'none'; el.querySelector('.c').style.background = k != null ? CATS[catOf(k)][1] : 'none'; el.title = k != null ? s.lb || itemLabel(k) : ''; }
   el.querySelector('.n').textContent = s && (s.n > 1 || stackable(k)) ? s.n : '';
   el.classList.toggle('hand', i === state.sel && i < BELT); el.classList.toggle('on', i === state.invSel); el.classList.toggle('dim', !!s && !inFilter(k, invFilter)); el.classList.toggle('tgt', invMove >= 0 && i !== invMove); }
 function drawBag() { const bg = $('beltG'), gg = $('bagG'); if (!bg.children.length) { for (let i = 0; i < BELT; i++) bg.appendChild(bagSlotEl(i)); for (let i = BELT; i < slots.length; i++) gg.appendChild(bagSlotEl(i)); }
