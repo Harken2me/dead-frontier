@@ -102,8 +102,8 @@ const icon = k => { if (!iconCache.has(k)) iconCache.set(k, iconFor(k)); return 
 const hbEls = [];
 function drawHotbar() { const hb = $('hotbar');
   for (let i = 0; i < 9; i++) { let el = hbEls[i]; if (!el) { el = hbEls[i] = document.createElement('div'); el.innerHTML = (isTouch ? '' : `<em>${i + 1}</em>`) + '<img alt="" style="width:72%;height:72%"><span></span>'; el.onpointerdown = e => { e.stopPropagation(); state.sel = i; drawHotbar(); }; hb.appendChild(el); }
-    const s = slots[i], img = el.querySelector('img'), sp = el.querySelector('span'), k = s ? s.k : null; el.className = 'slot' + (i === state.sel ? ' sel' : ''); el.title = s ? itemLabel(k) : '';
-    if (el._k !== k) { el._k = k; img.src = k != null ? iconURL(k) : ''; img.style.visibility = k != null ? '' : 'hidden'; }
+    const s = slots[i], img = el.querySelector('img'), sp = el.querySelector('span'), k = s ? s.k : null; el.className = 'slot' + (i === state.sel ? ' sel' : ''); el.title = s ? s.lb || itemLabel(k) : ''; const ik = k == null ? null : k + (s.ic ? '|' + s.lb : ''); // studio slots carry their own piece icon
+    if (el._k !== ik) { el._k = ik; img.src = k != null ? s.ic || iconURL(k) : ''; img.style.visibility = k != null ? '' : 'hidden'; }
     sp.textContent = s && (s.n > 1 || !ITEMS[k]?.tool) ? s.n : ''; }
   const fl = countOf('flashlight') > 0; $('tLight').style.display = fl ? '' : 'none'; if (!fl && flash.intensity) { flash.intensity = 0; $('tLight').classList.remove('lit'); }
   if (state.aimK !== (cur()?.k ?? null)) { state.aimK = cur()?.k ?? null; if (state.aimLock && !isGun(state.aimK) && SET.autoAimOff) setAimLock(false); } $('ammo').style.display = isGun(cur()?.k) ? 'flex' : 'none'; drawBars(); drawAtkIcon(); updateVM(); if (bagOpen()) drawBag(); }

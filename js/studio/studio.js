@@ -12,7 +12,7 @@ import { renderIcon } from '../items.js';
 import { furnModel } from '../props.js';
 import { slots, give } from '../game/inventory.js';
 import { drawHotbar } from '../ui/icons.js';
-import { iconURL } from '../ui/bag.js';
+import { iconURL, openInv } from '../ui/bag.js';
 import { ITEMS, isBlock, itemLabel } from '../data/items.js';
 import { P } from '../game/player.js';
 import { furnVisual, furnMap } from '../world/furniture.js';
@@ -111,7 +111,7 @@ $('studioClose').onclick = () => $('studioOv').classList.remove('show');
 let lastSave = 0, saving = false;
 export async function saveProject(quiet) { if (!STUDIO || saving || state.playtest) return false; saving = true; let ok = false;
   try { const tpl = TW.capture([0, 0, 0, Wd.W - 1, Wd.H - 1, Wd.D - 1], { id: 'proj_' + slug(STUDIO.name), name: STUDIO.name, category: 'studio_project', spawns: false }); tpl.ground = Wd.GY;
-    const data = { tpl, player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch }, set: { clock: state.clock, freeze: !!state.timeFrozen, fly: !!state.fly, noclip: !!state.noclip, speed: state.flySpeed, enemies: !!state.enemies }, slots: slots.map(s => s ? [R.itemToName(s.k), s.n] : null), t: Date.now() };
+    const data = { tpl, player: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch }, set: { clock: state.clock, freeze: !!state.timeFrozen, fly: !!state.fly, noclip: !!state.noclip, speed: state.flySpeed, enemies: !!state.enemies }, slots: slots.map(s => s ? [R.itemToName(s.k), s.n, slotExtra(s)] : null), t: Date.now() };
     await putData(STUDIO.id, data); const L = listProjects(), p = L.find(q => q.id === STUDIO.id); if (p) { p.t = data.t; p.bytes = JSON.stringify(tpl).length; saveList(L); }
     lastSave = performance.now(); ok = true; } catch (e) { console.warn('studio save', e); }
   saving = false; if (!quiet) toast(ok ? 'Project saved' : 'Could not save the project'); return ok; }
@@ -128,7 +128,7 @@ export async function studioBoot() { state.studio = true; state.enemies = false;
   if (d && d.tpl) { const r = TW.stamp(d.tpl, 0, 0, 0, { air: 'clear' }); if (r.warnings.length) toast(r.warnings.length + ' unknown pieces were skipped'); }
   else if (STUDIO.gen === 'rgh') await stampHospital();
   for (let i = 0; i < slots.length; i++) slots[i] = null;
-  if (d && d.slots) d.slots.forEach((s, i) => { if (s) { const k = R.itemFromName(s[0]); if (k !== null) slots[i] = { k, n: s[1] }; } });
+  if (d && d.slots) d.slots.forEach((s, i) => { if (s) { const k = R.itemFromName(s[0]); if (k !== null) slots[i] = { k, n: s[1], ...(s[2] || {}) }; } });
   else { const starter = ['brick', 'concrete', 'plaster', 'wallpaper', 'tile', 'glass', 'planks', 'window', 'doorC']; starter.forEach((n, i) => { if (B[n] !== undefined && n !== 'doorC') slots[i] = { k: B[n], n: 64 }; }); }
   if (d && d.player) { P.pos.set(d.player.x, d.player.y, d.player.z); P.yaw = d.player.yaw; P.pitch = d.player.pitch; }
   if (d && d.set) { state.clock = d.set.clock ?? state.clock; state.timeFrozen = d.set.freeze ?? true; state.fly = !!d.set.fly; state.noclip = !!d.set.noclip; state.flySpeed = d.set.speed || 1; state.enemies = !!d.set.enemies; }
@@ -143,7 +143,7 @@ export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip 
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
-export function studioTick(dt) { if (!state.studio) return; updatePreview(); updatePropPreview(); updateCarPreview(); BT.buildTick(); BT.trackMaterial(); MK.syncMarkers();
+export function studioTick(dt) { if (!state.studio) return; syncSlot(); updatePreview(); updatePropPreview(); updateCarPreview(); BT.buildTick(); BT.trackMaterial(); MK.syncMarkers();
   if (state.playtest) { if (P.hp <= 1) { stopPlaytest('You died in the playtest. Back in the studio'); } else { const res = 1; P.food = Math.max(0, P.food - dt * .085); P.water = Math.max(0, P.water - dt * .12); } } else { P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0; }
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
@@ -173,15 +173,15 @@ function libEntries() { const q = query.trim().toLowerCase(), m = s => !q || s.t
   if (cat === 'blocks') return DEF.map((d, id) => ({ id, d })).filter(({ id, d }) => !HIDE_BLOCKS.has(d.name) && m(d.label + ' ' + d.name)).map(({ id, d }) => ({ k: id, label: d.label, icon: () => iconURL(id), pick: () => pickItem(id, 64) }));
   if (cat === 'furniture') return R.furnitureTypes().filter(t => m(Wd.FNAME[t][0] + ' ' + t)).map(t => ({ k: t, label: Wd.FNAME[t][0], icon: () => furnIcon(t), pick: () => spawnFurniture(t) }));
   return Object.keys(ITEMS).filter(k => m(ITEMS[k].label + ' ' + k)).map(k => ({ k, label: ITEMS[k].label, icon: () => iconURL(k), pick: () => pickItem(k, ITEMS[k].tool ? 1 : 10) })); }
-function pickItem(k, n) { let i = state.sel; if (slots[i] && slots[i].k !== k) { const e = slots.findIndex((s, j) => j < 9 && !s); if (e >= 0) i = e; } slots[i] = { k, n }; state.sel = i; drawHotbar(); sfx.pickup(); toast(itemLabel(k) + ' in hand'); closeOv('stOv'); }
+function pickItem(k, n) { if (capture) { const st = {}; for (const key of TOOL_ST[k] || []) if (state[key]) st[key] = structuredClone(state[key]); capture.push({ k, n, ...(Object.keys(st).length ? { st } : {}) }); return; } let i = state.sel; if (slots[i] && slots[i].k !== k) { const e = slots.findIndex((s, j) => j < 9 && !s); if (e >= 0) i = e; } slots[i] = { k, n }; state.sel = i; drawHotbar(); sfx.pickup(); toast(itemLabel(k) + ' in hand'); closeOv('stOv'); }
 const LOCKED_NEW = new Set(['drugcab']); // pieces that arrive locked (crowbar to open in play; the inspector can unlock them)
-function spawnFurniture(t) { if (P.carry) { toast('Set down what you are carrying first'); return; }
+function spawnFurniture(t) { if (capture) { capture.push({ k: 'st_furn', n: 1, furn: t }); return; } if (P.carry) { toast('Set down what you are carrying first'); return; }
   const f = { type: t, cells: [], ry: 0, x: P.pos.x, y: P.pos.y, z: P.pos.z, name: Wd.FNAME[t][0], box: !!Wd.FNAME[t][1], cond: 1, tilt: false, locked: LOCKED_NEW.has(t), idx: Wd.furniture.length };
   Wd.furniture.push(f); Wd.idOf(f, 'furn'); furnVisual(f); P.carry = f; closeOv('stOv'); toast(isTouch ? 'USE to set it down · ↻ to turn it' : 'E to set it down · R to turn it'); }
 export function openTools(t) { tab = t || tab; drawTools(); openOv('stOv'); }
 function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => { b.classList.toggle('on', b.dataset.t === tab); b.onclick = () => { tab = b.dataset.t; drawTools(); }; });
   const body = $('stBody'); body.innerHTML = '';
-  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['props', 'All props'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). Furniture goes straight into your hands to set down. The Hospital tab has every hospital piece: blocks, doors, furniture, props, notes, lights and decals.</p>`;
+  if (tab === 'library') { body.innerHTML = `<div class="stLibTop"><input id="stQ" placeholder="Search blocks, furniture, items" value="${esc(query)}" autocomplete="off"><div class="stCats">${[['hospital', 'Hospital'], ['blocks', 'Blocks'], ['furniture', 'Furniture'], ['props', 'All props'], ['vehicles', 'Vehicles'], ['items', 'Items'], ['tools', 'Wear, decals, lights']].map(([k, n]) => `<button data-c="${k}" class="${cat === k ? 'on' : ''}">${n}</button>`).join('')}</div></div><div class="stGrid" id="stGrid"></div><p class="spHint">Tap a block or item to put it in your hand (unlimited). To fill your hotbar and bag in one go, use Select several (tap pieces, then Add) or the Add all button on a section. Furniture goes straight into your hands to set down. The Hospital tab has every hospital piece: blocks, doors, furniture, props, notes, lights and decals.</p>`;
     body.querySelectorAll('.stCats button').forEach(b => b.onclick = () => { cat = b.dataset.c; drawTools(); });
     const q = $('stQ'); q.oninput = () => { query = q.value; fillGrid(); }; if (!isTouch && cat !== 'tools') setTimeout(() => q.focus(), 30); if (cat === 'tools') { drawToolsCat(); body.querySelector('.spHint').remove(); } else fillGrid(); }
   else if (tab === 'build') drawBuild(body);
@@ -206,10 +206,39 @@ function drawTools() { document.querySelectorAll('#stTabs button').forEach(b => 
       <p class="spHint">The project saves on this device every minute and when you leave. Export a file to back it up or open it on another device. Cutting out templates (a room, a floor, a building) comes with the selection tools.</p>`;
     $('stSaveNow').onclick = async () => { await saveProject(); drawTools(); }; $('stExport').onclick = async () => { await saveProject(true); exportProject(STUDIO.id); };
     $('stLeave').onclick = async () => { if (playtesting()) stopPlaytest(); await saveProject(true); leaveStudio(true); }; } }
-function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntries(); if (!E.length) { g.innerHTML = '<div class="dEmpty">Nothing matches that search.</div>'; return; }
-  for (const e of E) { if (e.head) { const h = document.createElement('div'); h.className = 'stHead'; h.innerHTML = `<b>${esc(e.head)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}`; if (e.opts) { const r = document.createElement('div'); r.className = 'stRow2'; r.innerHTML = e.opts(); h.appendChild(r); e.wire && e.wire(r); } g.appendChild(h); continue; }
-    const el = document.createElement('button'); el.className = 'stCell'; el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`; el.onclick = e.pick; g.appendChild(el);
+function fillGrid() { const g = $('stGrid'); g.innerHTML = ''; const E = libEntries(); drawMultiBar(); if (!E.length) { g.innerHTML = '<div class="dEmpty">Nothing matches that search.</div>'; return; }
+  for (let i = 0; i < E.length; i++) { const e = E[i]; if (e.head) { const h = document.createElement('div'); h.className = 'stHead'; h.innerHTML = `<b>${esc(e.head)}</b>${e.note ? `<small>${esc(e.note)}</small>` : ''}`; if (e.opts) { const r = document.createElement('div'); r.className = 'stRow2'; r.innerHTML = e.opts(); h.appendChild(r); e.wire && e.wire(r); }
+      const sect = []; for (let j = i + 1; j < E.length && !E[j].head; j++) sect.push(E[j]);
+      if (sect.length > 1) { const b = document.createElement('button'); b.className = 'stAddAll'; b.textContent = 'Add all ' + sect.length; b.title = 'Put every piece in this section into your hotbar and bag'; b.onclick = ev => { ev.stopPropagation(); addToInv(sect); }; h.appendChild(b); }
+      g.appendChild(h); continue; }
+    const el = document.createElement('button'); el.className = 'stCell' + (picked.has(e) ? ' pk' : ''); el.title = e.label; el.innerHTML = `<img alt=""><span>${esc(e.label)}</span>`;
+    el.onclick = () => { if (!multi) return e.pick(); if (picked.has(e)) picked.delete(e); else picked.set(e, true); el.classList.toggle('pk', picked.has(e)); drawMultiBar(); }; g.appendChild(el);
     const img = el.querySelector('img'); requestAnimationFrame(() => { const u = e.icon(); if (u) img.src = u; }); } }
+
+// ---------- catalog: pick several pieces at once (or a whole section) and drop them into the hotbar and bag ----------
+// Each library entry's pick() is run in "capture" mode: pickItem/spawnFurniture record what would go in the hand (with a copy of
+// that tool's settings: which prop, which decal, which light...) instead of doing it. The slot keeps those settings and its own
+// icon and name; selecting the slot puts the settings back, so every slot is its own piece.
+const TOOL_ST = { st_prop: ['stProp', 'stLetters', 'stRemains'], st_decal: ['stDecal'], st_light: ['stLight'], st_door: ['stDoor'], st_marker: ['stMarker'], st_car: ['stCar', 'stVehPart'], st_wear: ['stWear'] };
+const ALL_ST = [...new Set(Object.values(TOOL_ST).flat())];
+let multi = false, capture = null; const picked = new Map();
+function slotExtra(s) { const o = {}; for (const k of ['st', 'furn', 'ic', 'lb']) if (s[k] !== undefined) o[k] = s[k]; return Object.keys(o).length ? o : undefined; }
+function slotOf(e) { const keep = {}; for (const key of ALL_ST) if (state[key]) keep[key] = structuredClone(state[key]);
+  capture = []; state.muteToast = true; try { e.pick(); } catch (_) { } state.muteToast = false; const c = capture; capture = null;
+  for (const key in keep) Object.assign(state[key], keep[key]); const s = c.length ? c[c.length - 1] : null; if (!s) return null;
+  s.lb = e.label; let ic = ''; try { ic = e.icon() || ''; } catch (_) { } if (ic) s.ic = ic; if (s.n > 1 && isBlock(s.k)) s.n = 64; return s; }
+function addToInv(list) { let added = 0, skipped = 0, full = false; for (const e of list) { const s = slotOf(e); if (!s) { skipped++; continue; }
+    if (slots.some(q => q && q.k === s.k && q.lb === s.lb)) continue; const i = slots.findIndex((q, j) => j < 27 && !q); if (i < 0) { full = true; break; } slots[i] = s; added++; }
+  drawHotbar(); sfx.pickup(); picked.clear(); if ($('stGrid')) fillGrid();
+  toast(full ? `Added ${added}. Hotbar and bag are full: Clear inventory makes room` : `Added ${added} to your hotbar and bag` + (skipped ? ` (${skipped} can't go in a slot)` : '')); }
+function drawMultiBar() { let bar = $('stMulti'); const body = $('stBody'); if (!body) return; if (!bar) { bar = document.createElement('div'); bar.id = 'stMulti'; body.prepend(bar); }
+  bar.innerHTML = `<button id="stMSel" class="${multi ? 'on' : ''}">${multi ? 'Selecting: tap pieces' : 'Select several'}</button>${multi ? `<button id="stMAdd" ${picked.size ? '' : 'disabled'}>Add ${picked.size} to inventory</button><button id="stMNone">Clear selection</button>` : ''}<button id="stMClr" title="Empty the hotbar and bag">Clear inventory</button><button id="stMBag" title="Open the bag (27 slots)">Bag</button>`;
+  $('stMSel').onclick = () => { multi = !multi; if (!multi) picked.clear(); fillGrid(); };
+  if (multi) { $('stMAdd').onclick = () => addToInv([...picked.keys()]); $('stMNone').onclick = () => { picked.clear(); fillGrid(); }; }
+  $('stMClr').onclick = () => { for (let i = 0; i < 27; i++) slots[i] = null; drawHotbar(); toast('Hotbar and bag emptied'); };
+  $('stMBag').onclick = () => { closeOv('stOv'); openInv('bag'); }; }
+// selecting a slot puts its own piece back on the tool; a furniture slot spawns the piece into your hands
+let lastSlot = null; function syncSlot() { const s = cur(); if (s === lastSlot) return; lastSlot = s; if (s && s.st) for (const key in s.st) if (state[key]) Object.assign(state[key], structuredClone(s.st[key])); }
 
 // ---------- wear brush and decal sprayer (studio tools held in the hand) ----------
 // Wear brush: attack paints the chosen decay level (and kinds) onto the blocks you aim at, hold to keep painting; place resets
@@ -348,7 +377,7 @@ function placeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0
 function removeDoor() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id === B.doorC || id === B.doorO); const d = h && doorAt(h.x, h.y, h.z); if (!d) { toast('Aim at a door to remove it'); return; }
   for (const q of [d, d.pair].filter(Boolean)) { doorMap.delete(dKey(q.x, q.y, q.z)); doorMap.delete(dKey(q.x, q.y + 1, q.z)); setBlock(q.x, q.y, q.z, 0); setBlock(q.x, q.y + 1, q.z, 0); if (q.g) scene.remove(q.g); q.state = 'gone'; } sfx.click(); }
 const prevAtk = hooks.toolAttack, prevPlace = hooks.toolPlace;
-hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_prop') { if (pressed) placeProp(); return true; } if (state.studio && k === 'st_marker') { if (pressed) placeMarker(); return true; } if (state.studio && k === 'st_inspect') { if (pressed) inspect(); return true; } if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
+hooks.toolAttack = (k, pressed, dt) => { if (state.studio && k === 'st_furn') { if (pressed && cur()?.furn) spawnFurniture(cur().furn); return true; } if (state.studio && k === 'st_prop') { if (pressed) placeProp(); return true; } if (state.studio && k === 'st_marker') { if (pressed) placeMarker(); return true; } if (state.studio && k === 'st_inspect') { if (pressed) inspect(); return true; } if (state.studio && k === 'st_door') { if (pressed) placeDoor(); return true; } return prevAtk(k, pressed, dt); };
 hooks.toolPlace = k => { if (state.studio && k === 'st_prop') { removeProp(); return true; } if (state.studio && k === 'st_marker') { aim(); const sp = markerSpot(), m = MK.rayMarker(eyeV, dirV) || (sp && MK.nearMarker(sp, 1.4)); if (m) { MK.removeMarker(m); sfx.click(); } else toast('No marker here'); return true; } if (state.studio && k === 'st_inspect') { inspect(); return true; } if (state.studio && k === 'st_door') { removeDoor(); return true; } return prevPlace(k); };
 
 // ---------- Hospital tab: every hospital piece in one place, grouped ----------

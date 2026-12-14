@@ -132,7 +132,7 @@ function itemModel(k, hint) { const b = Bld();
     case 'st_door': { // studio door placer: a little door on a hinge pin with a brass knob
       b.box(0, 0, 0, 16, 30, 3, wood([150, 112, 74])); b.box(2, 3, -1, 14, 13, 0, mul([150, 112, 74], .85)); b.box(2, 16, -1, 14, 27, 0, mul([150, 112, 74], .85)); b.box(12, 14, -2, 14, 16, 0, BRASS);
       for (const y of [3, 25]) b.box(-1, y, 0, 1, y + 3, 3, DSTEEL); break; }
-    case 'st_prop': { // studio prop placer: a builder's suction lifter (two cups on a bar)
+    case 'st_furn': case 'st_prop': { // studio prop placer: a builder's suction lifter (two cups on a bar)
       b.box(0, 6, 4, 30, 9, 7, metal(STEEL, .2)); for (const x of [0, 22]) { b.box(x, 0, 0, x + 8, 3, 11, BLK); b.box(x + 2, 3, 3, x + 6, 6, 8, DSTEEL); } b.box(10, 9, 4, 20, 14, 7, [222, 150, 52]); break; }
     case 'st_marker': { // studio marker placer: a survey stake with a coloured flag
       b.box(0, 0, 0, 2, 40, 2, wood([196, 162, 96])); for (let y = 0; y < 3; y++) b.box(-1 + y * .5, y, -1 + y * .5, 3 - y * .5, y + 1, 3 - y * .5, STEEL); b.box(2, 28, 0, 16, 38, 1, (x, y) => (x + y) % 6 < 3 ? [220, 70, 50] : [240, 200, 60]); b.box(2, 38, 0, 4, 40, 2, BLK); break; }

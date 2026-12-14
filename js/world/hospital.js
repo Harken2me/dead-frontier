@@ -104,7 +104,7 @@ export function buildHospital(seed = 1952) {
           else if (skin === 'glass') n = corner ? 'column' : dy === 3 ? 'spandrel' : 'curtainGlass';
           else if (skin === 'metal') n = dy === 1 || corner ? 'concrete' : (along % 9 === 4 && dy === 2 ? winKinds() : 'galvanized');
           if (shut && L >= 0) n = 'air';
-          set(x, y, z, n, n === 'curtainGlass' || n === 'spandrel' ? (nx === 0 ? 0 : 1) : 0); }
+          set(x, y, z, n, n === 'curtainGlass' || n === 'spandrel' || n.startsWith('winJoin') ? (nx === 0 ? 0 : 1) : 0); } // panes run along the wall: state 1 on the east/west faces
         // slab edge band
         if (L >= 0 && !(L === 0)) set(x, y0, z, skin === 'brick' ? 'oldBrick' : skin === 'metal' ? 'concrete' : skin === 'glass' ? 'column' : 'precastWhite');
         if (L === 0 && skin !== 'glass') set(x, y0, z, skin === 'brick' ? 'castStone' : 'concrete'); });
@@ -428,11 +428,17 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     wallProp('psign', 143.04, y + .8, 92, 1, 0, { text: 'HELIPAD - AUTHORISED STAFF ONLY' });
     for (const W2 of [ORIG, SURG, SERV, ER]) { const yy = lvY(W2 === ORIG || W2 === SURG ? 3 : W2 === SERV ? 2 : 1) + 1; deco('roof', W2.x0 + 6, yy, W2.z0 + 6, 0); if (W2.x1 - W2.x0 > 30) deco('roof', W2.x1 - 7, yy, W2.z1 - 7, 1.57); } }
 
-  // ---- fire escape down the east face of the tower: landings at every floor outside the exit doors, flights in two lanes ----
-  for (let L = 4; L >= 0; L--) { const y0 = lvY(L); fill(168, y0, 94, 170, y0, 97, 'grateSlab', 4); // top half: walk level = floor level
-    for (let z = 94; z <= 97; z++) set(171, y0 + 1, z, 'rustRail', 1); for (const z of [93, 98]) set(171, y0 + 1, z, 'rustRail', 1);
-    if (L === 0) continue; set(170, y0, 98, 'grateStair', 0); set(170, y0 - 1, 99, 'grateStair', 0); fill(168, y0 - 2, 100, 170, y0 - 2, 101, 'grateSlab', 4); set(168, y0 - 2, 99, 'grateStair', 2); set(168, y0 - 3, 98, 'grateStair', 2);
-    for (const z of [100, 101]) set(171, y0 - 1, z, 'rustRail', 1); }
+  // ---- fire escape down the east face of the tower: landings at every floor outside the exit doors ----
+  // Each floor: a 3 x 8 m grating landing outside the exit doors (z95-96), pipe railing round the outside. Between floors one straight
+  // flight in the outer lane (x170), climbing toward +z from z92 to z95, through a hole in the landing above; the same lane every floor,
+  // so you walk back along the landing to the head of the next flight. The ground landing sits on the pavement.
+  for (let L = 4; L >= 0; L--) { const y0 = lvY(L);
+    fill(168, y0, 91, 170, y0, 98, 'grateSlab', 4); // top half: walk level = floor level
+    for (let z = 91; z <= 98; z++) set(171, y0 + 1, z, 'rustRail', 1); for (let x = 168; x <= 171; x++) { set(x, y0 + 1, 90, 'rustRail', 0); set(x, y0 + 1, 99, 'rustRail', 0); }
+    if (L === 0) continue;
+    for (let z = 93; z <= 95; z++) set(170, y0, z, 0); // the hole the flight goes down through
+    for (let i = 0; i < 4; i++) { const y = y0 - i, z = 95 - i; set(170, y, z, 'grateStair', 2); set(171, y + 1, z, 'rustRail', 1); } // flight with its outer handrail
+    for (let z = 93; z <= 95; z++) set(169, y0 + 1, z, 'rustRail', 1); } // guard rail along the hole; you reach the flight head from z96 in the outer lane
 
   // ---------------------------------------------------------------- the old brick wing (1950s) ----------------------------------------------------------------
   { const O = ORIG;
