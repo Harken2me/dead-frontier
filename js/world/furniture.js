@@ -42,8 +42,12 @@ export const disposeOwn = g => g.traverse(o => { if (o.geometry && !o.geometry.u
 function furnTpl(f) { const sv = (((f.sd ?? f.idx * 37 + 5) % FVAR) + FVAR) % FVAR, k = f.type + '|' + sv + '|' + (f.cond ?? 2) + '|' + (f.clean ? 1 : 0) + '|' + (f.paint ?? -1) + '|' + (f.v ?? '');
   let t = FCACHE.get(k); if (!t) { t = furnModel(f.type, sv * 37 + 5, f.cond ?? 2, !!f.clean, f.paint >= 0 ? PAINTS[f.paint][1] : null, f.v); t.traverse(o => { if (o.geometry) { o.geometry.userData.shared = true; freeOnUpload(o.geometry); } }); FCACHE.set(k, t); }
   return t.clone(); }
+// a tipped-over piece (or a model drawn below its origin) is raised so it rests on the floor instead of sinking into it
+const _fb = new THREE.Box3(), _fb2 = new THREE.Box3();
+function liftToFloor(g, m) { g.updateMatrixWorld(true); _fb.makeEmpty(); m.traverse(o => { if (!o.isMesh || !o.geometry || o.userData.noRay) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _fb2.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); _fb.union(_fb2); });
+  if (!_fb.isEmpty() && _fb.min.y < -.02) m.position.y -= _fb.min.y; }
 function furnVisual(f) { if (f.g) { scene.remove(f.g); disposeOwn(f.g); } const m = furnTpl(f); const g = new THREE.Group(); g.add(m);
-  if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; if (!f.tilt) addContact(g, f.x, f.y, f.z); }
+  if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } liftToFloor(g, m); g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; if (!f.tilt) addContact(g, f.x, f.y, f.z); }
 export const fKey = f => 'f:' + Wd.idOf(f, 'furn'); // a furniture container's key in CONT (Phase A4: by id, was by list position)
 function buildFurniture() { Wd.ensureIds(); Wd.furniture.forEach((f, i) => { f.idx = i; if (!f.lazy) furnVisual(f); /* B8 farm furniture: drawn when its column loads (foothills.js) */ f.cells.forEach(([x, y, z]) => furnMap.set(x + ',' + y + ',' + z, f)); }); }
 // ---- universal interactions (asset list section 24): inspect, search, clean, repair, move, rotate, dismantle, destroy ----

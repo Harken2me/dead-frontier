@@ -4,7 +4,7 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel, lettersModel, lightShaft, carModel, EXT } from '../props.js';
+  barrel, lettersModel, lightShaft, carModel, EXT, HOSP_PROPS } from '../props.js';
 import { RSIGN_KINDS, WRECK_KINDS } from './roadprops.js';
 import { rnd, freeOnUpload } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
@@ -228,9 +228,14 @@ function buildDecor() { for (const o of Wd.decor) if (!o.forest) decorVisual(o);
 // props are clones. Critters and dead screens keep their own (they hold live object references in userData).
 const DCACHE = new Map(), DVAR = 5, DOWN = new Set(['pigeons', 'rats', 'deadscreen']);
 const ROD_G = new THREE.BoxGeometry(.025, 1, .025), ROD_M = new THREE.MeshStandardMaterial({ color: 0x5a5c5e, roughness: .6, metalness: .4 }); ROD_G.userData.shared = true;
+// a knocked-over stand or trolley drawn below its origin is raised to rest on the floor (wall and ceiling pieces are left alone)
+const _rb = new THREE.Box3(), _rb2 = new THREE.Box3();
+function restOnFloor(type, t) { const M = HOSP_PROPS[type]; if (!M || M.mount === 'wall' || M.mount === 'ceil') return t; t.updateMatrixWorld(true); _rb.makeEmpty();
+  t.traverse(q => { if (!q.isMesh || !q.geometry || !q.geometry.boundingBox || q.userData.noRay) return; _rb2.copy(q.geometry.boundingBox).applyMatrix4(q.matrixWorld); _rb.union(_rb2); });
+  if (_rb.isEmpty() || _rb.min.y > -.02) return t; const g = new THREE.Group(); t.position.y -= _rb.min.y; g.add(t); return g; }
 function smallShared(o, sd) { if (DOWN.has(o.type)) return smallProp(o.type, sd, o.cond ?? 2, o.v, o.text);
   const sv = ((sd % DVAR) + DVAR) % DVAR, k = o.type + '|' + sv + '|' + (o.cond ?? 2) + '|' + (o.v ?? '') + '|' + (o.text ?? ''); let t = DCACHE.get(k);
-  if (!t) { t = smallProp(o.type, sv * 7919 + 13, o.cond ?? 2, o.v, o.text); t.traverse(q => { if (q.geometry) { q.geometry.userData.shared = true; freeOnUpload(q.geometry); } }); DCACHE.set(k, t); }
+  if (!t) { t = smallProp(o.type, sv * 7919 + 13, o.cond ?? 2, o.v, o.text); t.traverse(q => { if (q.geometry) { q.geometry.userData.shared = true; freeOnUpload(q.geometry); } }); t = restOnFloor(o.type, t); DCACHE.set(k, t); }
   return t.clone(); }
 function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((o.x * 7 + o.z * 13) | 0); let m;
   if (o.type === 'tag') { m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshStandardMaterial({ map: tagTex(o), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; }

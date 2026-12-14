@@ -317,7 +317,7 @@ export function furnModel(type, seed, cond = 2, clean = false, tint = null, v) {
       if (type === 'sink') b.push([3, 13, 3, 12, 15, 11, STEEL], [4, 14, 4, 11, 15, 10, null], [4, 13, 4, 11, 13, 10, [96, 98, 96]], [7, 16, 1, 8, 20, 2, STEEL], [7, 20, 2, 8, 20, 6, STEEL]);
       return bm(16, 21, 16, b, seed, { rust: .4 }); }
     case 'table': { const b = [[0, 11, 0, 15, 12, 15, WOOD], [1, 0, 1, 2, 10, 2, DWOOD], [13, 0, 1, 14, 10, 2, DWOOD], [1, 0, 13, 2, 10, 14, DWOOD], [13, 0, 13, 14, 10, 14, DWOOD]];
-      b.push([3, 13, 3, 6, 13, 6, [214, 208, 192]], [10, 13, 8, 13, 13, 11, [214, 208, 192]], [9, 13, 3, 10, 16, 4, [150, 50, 40]]); // plates and a can
+      if (v !== 1) b.push([3, 13, 3, 6, 13, 6, [214, 208, 192]], [10, 13, 8, 13, 13, 11, [214, 208, 192]], [9, 13, 3, 10, 16, 4, [150, 50, 40]]); // plates and a can (v 1 = bare top, for tables dressed with placed props)
       return bm(16, 17, 16, b, seed); }
     case 'chair': return bm(16, 17, 16, [[3, 7, 3, 12, 8, 12, WOOD], [3, 0, 3, 4, 6, 4, DWOOD], [11, 0, 3, 12, 6, 4, DWOOD], [3, 0, 11, 4, 6, 12, DWOOD], [11, 0, 11, 12, 6, 12, DWOOD], [3, 9, 3, 12, 16, 4, WOOD], [5, 11, 3, 10, 14, 4, null]], seed);
     case 'couch': { const f = fab, b = [[0, 2, 0, 31, 6, 13, f], [0, 7, 0, 31, 13, 4, mul(f, .92)], [0, 2, 0, 2, 10, 13, mul(f, .9)], [29, 2, 0, 31, 10, 13, mul(f, .9)], [3, 7, 5, 15, 8, 13, mul(f, 1.06)], [16, 7, 5, 28, 8, 13, mul(f, 1.06)],
@@ -348,7 +348,7 @@ export function furnModel(type, seed, cond = 2, clean = false, tint = null, v) {
       [0, 16, 15, 31, 19, 17, [46, 72, 50]], [0, 0, 1, 1, 0, 2, DARK], [30, 0, 1, 31, 0, 2, DARK], [0, 0, 13, 1, 0, 14, DARK], [30, 0, 13, 31, 0, 14, DARK], [0, 10, 15, 31, 11, 15, [40, 60, 44]]], seed, { rust: .55, dirtY: 8 });
     case 'desk': { const MT = [120, 118, 110], b = [[0, 11, 0, 15, 12, 13, MT], [0, 0, 0, 1, 10, 13, mul(MT, .8)], [14, 0, 0, 15, 10, 13, mul(MT, .8)], [10, 1, 1, 13, 10, 13, mul(MT, .9)], [11, 7, 14, 12, 7, 14, STEEL], [11, 3, 14, 12, 3, 14, STEEL], [2, 4, 0, 9, 10, 1, mul(MT, .7)],
         [3, 13, 2, 11, 13, 6, [40, 40, 42]], [6, 14, 3, 8, 15, 4, [40, 40, 42]], [3, 16, 2, 11, 23, 4, [52, 52, 54]], [4, 17, 5, 10, 22, 5, [24, 30, 34], 1], [3, 13, 8, 10, 13, 10, [70, 70, 72]], [12, 13, 8, 14, 13, 12, [226, 220, 204]], [12, 14, 9, 14, 14, 12, [214, 206, 190]]];
-      if (r(7) < .5) b.push([4, 17, 5, 10, 22, 5, [60, 70, 64], 1]); return bm(16, 24, 16, b, seed, { rust: .4 }); }
+      if (r(7) < .5) b.push([4, 17, 5, 10, 22, 5, [60, 70, 64], 1]); if (v === 1) b.splice(7); /* v 1 = bare desk: the monitor, keyboard and papers are placed props */ return bm(16, 24, 16, b, seed, { rust: .4 }); }
     case 'filing': { const G2 = [120, 126, 118], b = [[1, 0, 1, 14, 21, 13, G2]]; for (let i = 0; i < 4; i++) b.push([2, 1 + i * 5, 14, 13, 4 + i * 5, 14, mul(G2, 1.05)], [6, 3 + i * 5, 15, 9, 3 + i * 5, 15, STEEL]);
       if (r(8) < .6) b.push([2, 11, 14, 13, 14, 20, mul(G2, 1.02)], [3, 12, 15, 12, 14, 19, [214, 206, 186]], [6, 13, 21, 9, 13, 21, STEEL]); return bm(16, 22, 22, b, seed, { rust: .7 }); }
     case 'locker': { const G3 = [74, 86, 70]; return bm(16, 31, 14, [[0, 0, 0, 15, 30, 12, G3], [1, 1, 13, 7, 29, 13, mul(G3, 1.08)], [8, 1, 13, 14, 29, 13, mul(G3, 1.08)], [2, 24, 13, 6, 27, 13, DARK], [9, 24, 13, 13, 27, 13, DARK], [6, 14, 14, 9, 17, 14, [190, 160, 60]], [7, 12, 14, 8, 13, 15, STEEL]], seed, { rust: .35 }); }
@@ -711,7 +711,7 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
 // Box models at 1/16 m like the rest of the furniture. Variants (rails up/down, stripped, blood, overturned...) are a
 // setting on the placed piece (f.v), so changing a model later updates every copy that was placed.
 export const HOSP_VARIANTS = { hospbed: ['Rails up', 'Rails down', 'Stripped', 'Blood-stained', 'Head raised'], wheelchair: ['Upright', 'Overturned', 'Folded'], crashcart: ['Drawers shut', 'Drawers spilled'],
-  gurney: ['Made up', 'Stained sheet', 'Bare'], medcart: ['Closed', 'Ransacked'], ochair: ['Upright', 'Tipped over'], linencart: ['Full', 'Spilled'], bedcab: ['Closed', 'Drawer open'], vchair: ['Teal vinyl', 'Brown vinyl'],
+  gurney: ['Made up', 'Stained sheet', 'Bare'], medcart: ['Closed', 'Ransacked'], ochair: ['Upright', 'Tipped over'], linencart: ['Full', 'Spilled'], bedcab: ['Closed', 'Drawer open', 'Closed, bare top', 'Drawer open, bare top'], vchair: ['Teal vinyl', 'Brown vinyl'],
   recdesk: ['Screen intact', 'Screen smashed'], waitrow: ['Intact', 'Seat missing', 'Slashed seats'], vending: ['Smashed and looted', 'Dead, still stocked'], examtable: ['Fresh paper', 'Torn paper'], cot: ['Bare', 'Blanket and pillow'],
   optable: ['Clean', 'Bloody'], pharmcounter: ['Grille down', 'Grille forced up', 'Grille cut open'], medshelf: ['Stocked', 'Picked over'], drugcab: ['Locked', 'Forced open'], supplyshelf: ['Stocked', 'Picked over'],
   morguefr: ['All shut', 'Drawer out, empty', 'Drawer out, occupied', 'Damaged'], autopsy: ['Clean', 'Stained'] };
@@ -740,8 +740,8 @@ function hospFurn(type, seed, cond, clean, tint, v0) { const r = k => h3(seed, k
       if (v !== 1) b.push([19, 9, -0, 19, 11, 0, [50, 50, 52]]);
       return bm(32, 19, 16, b, { rust: .2, dirtY: 4 }); }
     case 'bedcab': { const b = [[2, 0, 2, 13, 13, 13, H_LAM], [1, 14, 1, 14, 14, 14, [150, 152, 150]], [3, 9, 14, 12, 12, 14, mul(H_LAM, 1.05)], [6, 10, 15, 9, 10, 15, H_CHR], [3, 1, 14, 12, 8, 14, mul(H_LAM, 1.05)], [10, 4, 15, 10, 6, 15, H_CHR], [2, 0, 2, 13, 0, 13, H_HG]];
-      if (v === 1) b.push([3, 9, 14, 12, 12, 18, mul(H_LAM, 1.05)], [4, 10, 15, 11, 12, 17, [40, 34, 28]], [6, 11, 16, 7, 12, 16, [220, 220, 214]], [8, 11, 15, 9, 11, 17, [150, 40, 30]], [6, 10, 19, 9, 10, 19, H_CHR]);
-      b.push([3, 15, 3, 5, 18, 5, [210, 214, 218]], [3, 18, 3, 5, 18, 5, null], [9, 15, 8, 13, 17, 12, [120, 150, 186]], [10, 18, 9, 12, 18, 11, [236, 236, 230]]); // plastic cup, tissue box
+      if (v === 1 || v === 3) b.push([3, 9, 14, 12, 12, 18, mul(H_LAM, 1.05)], [4, 10, 15, 11, 12, 17, [40, 34, 28]], [6, 11, 16, 7, 12, 16, [220, 220, 214]], [8, 11, 15, 9, 11, 17, [150, 40, 30]], [6, 10, 19, 9, 10, 19, H_CHR]);
+      if (v !== 2 && v !== 3) b.push([3, 15, 3, 5, 18, 5, [210, 214, 218]], [3, 18, 3, 5, 18, 5, null], [9, 15, 8, 13, 17, 12, [120, 150, 186]], [10, 18, 9, 12, 18, 11, [236, 236, 230]]); // plastic cup, tissue box (v 2/3 = bare top, for placed props)
       return bm(16, 19, 20, b, { rust: .1, dirtY: 3 }); }
     case 'otable': { const b = [[0, 0, 6, 15, 1, 9, H_HG], [1, 2, 7, 2, 12, 8, H_CHR], [0, 12, 6, 3, 12, 9, H_HG], [0, 13, 1, 15, 14, 14, H_LAM], [0, 13, 1, 15, 13, 14, mul(H_LAM, .85)]];
       caster(b, 0, 6); caster(b, 14, 6); caster(b, 0, 9); caster(b, 14, 9);
