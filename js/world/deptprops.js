@@ -7,7 +7,12 @@ export const DEPT_LOOKS = {
   incubator: ['Hood shut, empty', 'Hood cracked, blanket left in'], bassinet: ['Blanket folded', 'Tipped, tub on the floor'], babywarmer: ['Heater arm up', 'Arm bent down, tray pulled out'],
   birthbed: ['Leg rests up', 'Stripped, foot section dropped'], parallelbars: ['Standing', 'One rail fallen'], practicestairs: ['Standing', 'Top step split'],
   treadmill: ['Belt intact', 'Belt torn, console smashed'], fumehood: ['Sash down', 'Sash smashed, bottles left'], microscope: ['On the bench', 'On its side, slides spilled'],
-  centrifuge: ['Lid shut', 'Lid open, tubes left in'], pew: ['Hymn books left', 'Seat cracked, books gone'], lectern: ['Book left open', 'Bare, ledge chipped'] };
+  centrifuge: ['Lid shut', 'Lid open, tubes left in'], pew: ['Hymn books left', 'Seat cracked, books gone'], lectern: ['Book left open', 'Bare, ledge chipped'],
+  changetable: ['Nappies on the shelf', 'Pad torn, shelf empty'], rocker: ['Cushions on', 'Cushion gone, tipped back'], fetalmon: ['Paper strip hanging', 'Knocked over'],
+  plinth: ['Pillow left', 'Vinyl split'], gymmat: ['Laid flat', 'Half folded'], wallbars: ['Complete', 'Two rungs snapped'], weightrack: ['Full', 'Dumbbells on the floor'],
+  exbike: ['Upright', 'Seat gone'], labbench: ['Bottles on the shelf', 'Shelf cleared, glass broken'], labstool: ['Upright', 'Knocked over'],
+  altar: ['Cloth and candles', 'Cloth pulled half off'], stainedglass: ['Whole', 'Panes knocked out'], prayerboard: ['Covered in notes', 'Half torn down'],
+  nowserving: ['Dead display', 'Face cracked'] };
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const STEEL = [176, 178, 176], DSTEEL = [120, 122, 122], BLACK = [34, 34, 36], WOOD = [150, 118, 82], DWOOD = [104, 76, 50], CREAM = [214, 206, 188], WHITE = [222, 222, 216],
   PLEX = [176, 196, 200, 1], BLUE = [96, 140, 168], PINK = [214, 170, 176], VINYL = [72, 92, 104], GRIME = [92, 84, 70], RUBBER = [44, 44, 46];
@@ -89,6 +94,85 @@ export function deptModel(type, seed, lk, voxMesh, h3) {
     const NX = 10, NY = 20, NZ = 8; box(1, 0, 1, 8, 1, 6, DWOOD); box(3, 2, 2, 6, 14, 5, WOOD);
     for (let z = 0; z < 8; z++) box(0, 15 + Math.round(z * 4 / 7), z, 9, 15 + Math.round(z * 4 / 7), z, lk === 1 && z < 2 && h3(z, 0, 5, seed) < .6 ? null : DWOOD);
     if (lk === 0) for (let z = 1; z < 7; z++) box(1, 16 + Math.round(z * 4 / 7), z, 8, 16 + Math.round(z * 4 / 7), z, (x) => x === 4 || x === 5 ? [200, 190, 170] : [232, 226, 206]);
+    return out(NX, NY, NZ); }
+  // ---- second set: pieces that make each room read for what it is ----
+  if (type === 'changetable') { // baby changing station: cabinet, padded top with raised edges, open shelf of nappies, a wipes tub
+    const NX = 16, NY = 18, NZ = 10; box(0, 0, 0, 15, 13, 9, CREAM); box(1, 2, 9, 14, 7, 9, mul(CREAM, .82)); box(1, 9, 9, 14, 12, 9, mul(CREAM, .82)); box(2, 8, 2, 13, 8, 9, null);
+    box(0, 14, 0, 15, 14, 9, WHITE); box(1, 15, 1, 14, 15, 8, lk === 1 ? (x, y, z) => h3(x, z, 6, seed) < .3 ? [150, 120, 96] : PINK : PINK); box(0, 15, 0, 15, 17, 0, WHITE); box(0, 15, 0, 0, 17, 9, WHITE); box(15, 15, 0, 15, 17, 9, WHITE);
+    if (lk === 0) for (let x = 3; x < 13; x += 3) box(x, 8, 4, x + 1, 9, 7, [236, 236, 230]); box(11, 15, 2, 13, 16, 4, [140, 190, 210]);
+    return out(NX, NY, NZ); }
+  if (type === 'rocker') { // nursing glider: a padded seat and back on a wooden frame over curved runners
+    const NX = 12, NY = 18, NZ = 12, CU = [150, 166, 140];
+    for (const x of [0, 11]) { for (let z = 0; z < 12; z++) box(x, Math.round(Math.abs(z - 5.5) * Math.abs(z - 5.5) / 14), z, x, Math.round(Math.abs(z - 5.5) * Math.abs(z - 5.5) / 14), z, DWOOD); box(x, 2, 3, x, 6, 4, DWOOD); box(x, 2, 8, x, 6, 4 + 4, DWOOD); box(x, 7, 2, x, 7, 10, DWOOD); }
+    box(1, 5, 2, 10, 5, 10, WOOD); for (let y = 6; y < 17; y++) box(1, y, 1 + Math.floor((y - 6) / 4), 10, y, 1 + Math.floor((y - 6) / 4), WOOD);
+    if (lk === 0) { box(1, 6, 3, 10, 7, 10, CU); for (let y = 8; y < 16; y++) box(2, y, 2 + Math.floor((y - 6) / 4), 9, y, 2 + Math.floor((y - 6) / 4), CU); }
+    return out(NX, NY, NZ); }
+  if (type === 'fetalmon') { // fetal monitor on a rolling cart: grey box, dead screen, two transducer belts hanging, paper strip curling to the floor
+    const NX = 9, NY = 22, NZ = 8;
+    if (lk === 1) { box(0, 0, 0, 8, 4, 7, [190, 192, 188]); box(1, 0, 7, 7, 3, 7, [40, 46, 50]); for (let z = 0; z < 7; z++) box(-0, 0, z, 0, 0, z, z % 2 ? [236, 230, 214] : [200, 90, 90]); return out(NX, NY, NZ); }
+    casters(NX, NZ); box(3, 2, 3, 5, 12, 4, DSTEEL); box(1, 12, 1, 7, 12, 6, DSTEEL);
+    box(0, 13, 0, 8, 20, 7, [196, 198, 194]); box(1, 15, 7, 7, 19, 7, [40, 46, 50]); box(2, 13, 7, 6, 13, 7, [236, 230, 214]);
+    for (let y = 2; y < 13; y++) box(3 + (y % 2), y, 7, 4 + (y % 2), y, 7, (x, yy) => yy % 4 === 0 ? [200, 90, 90] : [236, 230, 214]); // the strip, red grid lines
+    for (const x of [0, 8]) { box(x, 8, 3, x, 13, 3, [210, 170, 190]); box(x, 7, 2, x, 7, 4, [210, 210, 206]); }
+    return out(NX, NY, NZ); }
+  if (type === 'plinth') { // treatment plinth: a wide blue vinyl couch on a steel frame, 2 m, the head end raised a little
+    const NX = 32, NY = 12, NZ = 14; for (const x of [1, 29]) for (const z of [1, 11]) box(x, 0, z, x + 1, 7, z + 1, DSTEEL); box(0, 4, 1, 31, 4, 12, DSTEEL);
+    box(0, 8, 0, 31, 10, 13, lk === 1 ? (x, y, z) => (y === 10 && x > 12 && x < 22 && z > 4 && z < 8) ? [200, 180, 150] : [52, 92, 140] : [52, 92, 140]); box(0, 11, 0, 7, 11, 13, [52, 92, 140]);
+    if (lk === 0) box(1, 11, 3, 5, 11, 10, WHITE); return out(NX, NY, NZ); }
+  if (type === 'gymmat') { // folding exercise mat, 2 x 1 m, panels with seams
+    const NX = 32, NY = 10, NZ = 16, M = [44, 84, 140];
+    if (lk === 0) box(0, 0, 0, 31, 1, 15, (x) => x % 8 === 0 ? mul(M, .7) : M);
+    else { box(0, 0, 0, 15, 1, 15, (x) => x % 8 === 0 ? mul(M, .7) : M); for (let k = 0; k < 2; k++) box(16 + k * 2, 2 + k * 2, 0, 31 - k * 2, 3 + k * 2, 15, M); box(31, 0, 0, 31, 5, 15, mul(M, .7)); }
+    return out(NX, NY, NZ); }
+  if (type === 'wallbars') { // wooden stall bars on the wall (back at the wall plane): two uprights, rungs every 15 cm
+    const NX = 16, NY = 38, NZ = 8; for (const x of [0, 15]) box(x, 0, 4, x, 37, 6, WOOD);
+    for (let y = 2; y < 37; y += 2 + (y > 30 ? 1 : 0)) { if (lk === 1 && (y === 10 || y === 18)) { box(1, y, 6, 5, y, 6, WOOD); box(11, y - 1, 6, 14, y, 6, WOOD); continue; } box(1, y, 6, 14, y, 6, mul(WOOD, 1.08)); }
+    return out(NX, NY, NZ); }
+  if (type === 'weightrack') { // two-tier dumbbell rack, coloured rubber dumbbells
+    const NX = 16, NY = 12, NZ = 8, DB = [[60, 60, 62], [180, 60, 50], [60, 100, 170], [210, 180, 60]];
+    for (const x of [0, 15]) box(x, 0, 1, x, 10, 6, DSTEEL); box(0, 5, 1, 15, 5, 6, DSTEEL); box(0, 10, 2, 15, 10, 6, DSTEEL);
+    const bells = []; for (let k = 0; k < 4; k++) bells.push([1 + k * 4, 11, 3], [1 + k * 4, 6, 3]);
+    bells.forEach(([x, y, z], k) => { if (lk === 1 && k % 3 === 0) { x = Math.floor(r(k) * 14); y = 0; z = 7 - (k % 2) * 7 + (k % 2); } const c = DB[k % 4]; box(x, y, z, x, y + 1, z + 2, c); box(x + 2, y, z, x + 2, y + 1, z + 2, c); box(x + 1, y, z + 1, x + 1, y, z + 1, DSTEEL); });
+    return out(NX, NY, NZ); }
+  if (type === 'exbike') { // upright exercise bike: heavy base, flywheel cover, seat post, handlebars, dead console
+    const NX = 8, NY = 20, NZ = 18; box(0, 0, 1, 7, 1, 2, [60, 62, 64]); box(0, 0, 15, 7, 1, 16, [60, 62, 64]); box(3, 1, 2, 4, 2, 15, [60, 62, 64]);
+    box(2, 2, 10, 5, 10, 16, [190, 192, 188]); box(3, 10, 13, 4, 17, 14, [60, 62, 64]); box(1, 17, 14, 6, 17, 16, BLACK); box(2, 18, 13, 5, 19, 14, [40, 46, 50]);
+    box(3, 2, 4, 4, 12, 5, [60, 62, 64]); box(3, 6, 5, 4, 7, 10, [60, 62, 64]); for (const x of [0, 7]) box(x, 6, 8, x, 7, 9, BLACK);
+    if (lk === 0) box(2, 13, 2, 5, 14, 6, BLACK); return out(NX, NY, NZ); }
+  if (type === 'labbench') { // 2 m lab bench: cream cabinets, black epoxy top (15/16 m), a sink at one end, a reagent shelf above with bottles
+    const NX = 32, NY = 30, NZ = 12; box(0, 0, 0, 31, 14, 11, CREAM); for (let x = 1; x < 31; x += 8) box(x, 2, 11, x + 6, 13, 11, mul(CREAM, .85)); box(0, 0, 11, 31, 1, 11, BLACK);
+    box(0, 15, 0, 31, 15, 11, [40, 42, 44]); box(25, 15, 3, 29, 15, 8, null); box(25, 13, 3, 29, 14, 8, [150, 152, 150]); box(27, 16, 1, 27, 19, 2, STEEL); box(27, 19, 2, 27, 19, 4, STEEL);
+    for (const x of [0, 22]) box(x, 16, 0, x, 28, 1, DSTEEL); box(0, 22, 0, 22, 22, 3, [210, 210, 204]); box(0, 28, 0, 22, 28, 3, [210, 210, 204]);
+    for (let i = 0; i < 9; i++) { if (lk === 1 && i % 3) continue; const x = 1 + i * 2 + (i > 4 ? 2 : 0), y = i % 2 ? 23 : 16, c = [[150, 110, 60, 1], [180, 200, 190, 1], [110, 70, 40], [200, 200, 196, 1]][i % 4]; box(x, y, 1, x + 1, y + 2 + (i % 3), 2, c, c[3] ? 1 : 0); }
+    if (lk === 1) for (let i = 0; i < 6; i++) box(2 + Math.floor(r(i) * 20), 16, 3 + Math.floor(r(i + 9) * 7), 2 + Math.floor(r(i) * 20), 16, 3 + Math.floor(r(i + 9) * 7), PLEX, 1);
+    return out(NX, NY, NZ); }
+  if (type === 'labstool') { // round lab stool on a five-star base
+    const NX = 6, NY = 11, NZ = 6;
+    if (lk === 1) { box(0, 0, 0, 5, 1, 1, BLACK); box(1, 0, 2, 4, 0, 5, DSTEEL); return out(NX, NY, NZ); }
+    box(0, 0, 2, 5, 0, 3, DSTEEL); box(2, 0, 0, 3, 0, 5, DSTEEL); box(2, 1, 2, 3, 8, 3, DSTEEL); box(0, 9, 0, 5, 10, 5, (x, y, z) => ((x === 0 || x === 5) && (z === 0 || z === 5)) ? null : BLACK);
+    return out(NX, NY, NZ); }
+  if (type === 'altar') { // chapel table: oak, a white cloth with a purple runner, two candlesticks, an open book, a small vase
+    const NX = 24, NY = 20, NZ = 10; box(0, 0, 0, 23, 14, 9, DWOOD); box(1, 1, 9, 22, 13, 9, WOOD);
+    const CL = (x, y, z) => (lk === 1 && x > 12) ? null : WHITE; box(0, 15, 0, 23, 15, 9, CL); box(0, 8, 9, 23, 15, 9, CL); box(10, 6, 9, 13, 15, 9, [100, 60, 120]); box(10, 15, 0, 13, 15, 9, [100, 60, 120]);
+    if (lk === 1) { box(14, 0, 9, 23, 6, 9 + 0, WHITE); box(14, 0, 9, 23, 0, 9, WHITE); }
+    for (const x of [2, 20]) { box(x, 16, 4, x + 1, 16, 5, [190, 160, 80]); box(x, 17, 4, x + 1, 18, 5, [190, 160, 80]); box(x, 19, 4, x + 1, 19, 5, [226, 220, 200]); }
+    if (lk === 0) { box(8, 16, 3, 15, 16, 7, [236, 230, 210]); box(11, 16, 3, 12, 16, 7, [200, 190, 170]); }
+    return out(NX, NY, NZ); }
+  if (type === 'stainedglass') { // stained glass panel (back at the wall plane): lead lines, a dove over hills and a sun, all in coloured glass
+    const NX = 16, NY = 28, NZ = 4; const pal = [[70, 110, 170], [200, 170, 70], [150, 50, 50], [80, 140, 80], [230, 226, 210], [110, 80, 150]];
+    box(0, 0, 2, 15, 27, 3, DSTEEL);
+    box(1, 1, 3, 14, 26, 3, (x, y) => { if (lk === 1 && h3(x >> 1, y >> 1, 3, seed) < .35) return null; if (x % 5 === 0 || y % 6 === 0) return [40, 40, 42];
+      const dx = x - 7.5, dy = y - 19; if (dx * dx + dy * dy < 7) return [...pal[4], 1]; if (y < 8 + Math.round(2 * Math.sin(x * .6))) return [...pal[3], 1]; if (y > 22 && x < 6) return [...pal[1], 1];
+      return [...pal[(x >> 2) % 2 ? 0 : 5], 1]; }, 1);
+    return out(NX, NY, NZ); }
+  if (type === 'prayerboard') { // cork board (back at the wall plane) covered in pinned notes, photos and names
+    const NX = 18, NY = 14, NZ = 4; box(0, 0, 2, 17, 13, 2, DWOOD); box(1, 1, 3, 16, 12, 3, [176, 130, 84]);
+    for (let i = 0; i < 16; i++) { if (lk === 1 && r(i) < .5) continue; const x = 1 + Math.floor(r(i + 3) * 13), y = 1 + Math.floor(r(i + 7) * 9), ph = r(i + 11) < .3;
+      box(x, y, 3, x + (ph ? 2 : 3), y + 2, 3, ph ? (xx, yy) => (xx + yy) % 2 ? [90, 80, 70] : [150, 130, 110] : [[236, 232, 214], [230, 220, 150], [210, 230, 236]][i % 3]); box(x + 1, y + 2, 3, x + 1, y + 2, 3, [200, 50, 40]); }
+    return out(NX, NY, NZ); }
+  if (type === 'nowserving') { // 'NOW SERVING' queue display (back at the wall plane): black box, dead red digits, a white label strip
+    const NX = 14, NY = 6, NZ = 6; const tilt = lk === 1;
+    box(0, tilt ? 0 : 0, 3, 13, 5, 5, BLACK); box(1, 1, 5, 12, 3, 5, tilt ? (x, y) => h3(x, y, 7, seed) < .4 ? [150, 150, 150] : [70, 24, 20] : [70, 24, 20]); box(1, 4, 5, 12, 4, 5, [226, 222, 210]); for (let x = 2; x < 12; x += 3) box(x, 1, 5, x + 1, 3, 5, [110, 34, 28]);
     return out(NX, NY, NZ); }
   return null;
 }

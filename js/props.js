@@ -1875,7 +1875,10 @@ Object.assign(HOSP_PROPS, { fallenlog: { name: 'Fallen tree trunk', mount: 'floo
 // Riverside General upper floors: maternity/nursery, rehab gym, labs, chapel (deptprops.js). solid = blocks the cells it stands in.
 Object.assign(HOSP_PROPS, Object.fromEntries([['incubator', 'Neonatal incubator', 1], ['bassinet', 'Hospital bassinet', 0], ['babywarmer', 'Radiant infant warmer', 1], ['birthbed', 'Delivery bed', 1],
   ['parallelbars', 'Parallel walking bars', 1], ['practicestairs', 'Rehab practice stairs', 1], ['treadmill', 'Medical treadmill', 1], ['fumehood', 'Lab fume hood', 1], ['microscope', 'Microscope', 0],
-  ['centrifuge', 'Benchtop centrifuge', 0], ['pew', 'Chapel pew', 1], ['lectern', 'Lectern', 0]].map(([k, name, solid]) => [k, { name, mount: 'floor', set: 'dept', ...(solid ? { solid: true } : {}), looks: DEPT_LOOKS[k] }])));
+  ['centrifuge', 'Benchtop centrifuge', 0], ['pew', 'Chapel pew', 1], ['lectern', 'Lectern', 0], ['changetable', 'Baby changing table', 1], ['rocker', 'Nursing rocking chair', 0],
+  ['fetalmon', 'Fetal monitor', 0], ['plinth', 'Treatment plinth', 1], ['gymmat', 'Exercise mat', 0], ['wallbars', 'Wall bars', 0, 'wall'], ['weightrack', 'Dumbbell rack', 0], ['exbike', 'Exercise bike', 1],
+  ['labbench', 'Lab bench with reagent shelf', 1], ['labstool', 'Lab stool', 0], ['altar', 'Chapel altar table', 1], ['stainedglass', 'Stained glass panel', 0, 'wall'], ['prayerboard', 'Prayer and missing board', 0, 'wall'],
+  ['nowserving', 'Now Serving display', 0, 'wall']].map(([k, name, solid, mount]) => [k, { name, mount: mount || 'floor', set: 'dept', ...(solid ? { solid: true } : {}), looks: DEPT_LOOKS[k] }])));
 // Riverside General ground floor: lobby, gift shop, cafeteria and kitchen (lobbyprops.js)
 Object.assign(HOSP_PROPS, { infokiosk: { name: 'Information kiosk', mount: 'floor', set: 'lobby', solid: true, looks: LOBBY_LOOKS.infokiosk }, secarch: { name: 'Security arch (metal detector)', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.secarch },
   bagtable: { name: 'Security bag table', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.bagtable }, giftshelf: { name: 'Gift shop shelves', mount: 'floor', set: 'lobby', looks: LOBBY_LOOKS.giftshelf },
