@@ -54,6 +54,10 @@ if (!process.env.QUICK) {
   await shot('erwait', 125.5, G + 1.8, 61, 137, G + .6, 50, 10 * 60);
   await shot('erwait2', 137, G + 1.8, 50, 128, G + 1.6, 61.9, 10 * 60);
   await shot('chapel2', 85, G + 1.7, 68, 88, G + 1.4, 57, 10 * 60);
+  await shot('admin', 125.4, G + 16 + 1.7, 85.6, 121.5, G + 16 + .8, 81.5, 10 * 60);
+  await shot('oldoffice', 76.5, G + 8 + 1.7, 58, 66, G + 8 + .8, 62, 10 * 60);
+  await shot('matroom', 131.4, G + 12 + 1.7, 105.4, 127.5, G + 12 + .8, 109.5, 10 * 60);
+  await shot('clinic', 125.4, G + 1.7, 105.4, 121.5, G + .8, 109.5, 10 * 60);
   await shot('east', 230, 25, 95, 150, 20, 95, 7 * 60);
 }
 ok('errs', errs.slice(0, 8));

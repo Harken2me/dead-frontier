@@ -176,12 +176,13 @@ export function buildHospital(seed = 1952) {
   // ---------------------------------------------------------------- shared room fittings ----------------------------------------------------------------
   const y1 = L => lvY(L) + 1; // walking level of floor L
   // a room's walls get a sign beside the door, a dead light in the middle of the ceiling and a smoke detector
-  const roomKit = (x0, z0, x1, z1, L, o = {}) => { const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2, top = lvY(L) + 3;
+  const rooms = [], corridors = []; // every dressed room and corridor, for the life pass at the end
+  const roomKit = (x0, z0, x1, z1, L, o = {}) => { const cx = (x0 + x1 + 1) / 2, cz = (z0 + z1 + 1) / 2, top = lvY(L) + 3; rooms.push({ x0, z0, x1, z1, L });
     if (o.ceil !== false) ceiling(x0, z0, x1, z1, L, o.miss ?? .05);
     if (o.light !== false) light(o.lamp || 'panel', Math.round(cx * 2) / 2, top, Math.round(cz * 2) / 2, 0);
     if (o.det !== false && chance(.7)) deco('smokedet', cx + .8, top - .06, cz - .4, 0); };
   // corridor dressing: dead tube lights every 6 m, wall handrails, a few gurneys and wheelchairs pushed against the walls, floor dirt
-  const corridorKit = (x0, z0, x1, z1, L, o = {}) => { const top = lvY(L) + 3, alongX = x1 - x0 >= z1 - z0;
+  const corridorKit = (x0, z0, x1, z1, L, o = {}) => { const top = lvY(L) + 3, alongX = x1 - x0 >= z1 - z0; corridors.push({ x0, z0, x1, z1, L, alongX });
     ceiling(x0, z0, x1, z1, L, o.miss ?? .07);
     if (alongX) { for (let x = x0 + 2; x < x1; x += 6) light('panel', x + .5, top, (z0 + z1 + 1) / 2, 0); } else { for (let z = z0 + 2; z < z1; z += 6) light('panel', (x0 + x1 + 1) / 2, top, z + .5, PI / 2); }
     const n = Math.floor((alongX ? x1 - x0 : z1 - z0) / 9); for (let i = 0; i < n; i++) { if (!chance(o.clutter ?? .5)) continue;
@@ -608,6 +609,74 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
   const st = [], wr = [];
   for (const [k, v] of states) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); st.push([x, y, z, v]); }
   for (const [k, v] of wear) { const x = k % SX, z = Math.floor(k / SX) % SZ, y = Math.floor(k / (SX * SZ)); wr.push([x, y, z, v]); }
+  // ---- life pass: every room gets what people left in it before the collapse (desks, mugs, photos, charts, coats), then what the
+  // months after did to it (dust, water, looting, someone camping, a fight, nature coming in). Room 214's ward (tower floor 2) is already
+  // dressed by hand and is skipped. Everything here is ordinary decor, so Lucas can move or delete any of it in the studio.
+  { const SH = { desk: .8125, table: .8125, bedcab: .9375, otable: .9375, filing: 1.375, cabinet: 1, workbench: 1 };
+    const wallish = n => n !== 'air' && n !== 'furn' && n !== 'collide' && !n.startsWith('door') && !/win|Win|glass|Glass|spandrel|obs|curtain|rail|Rail|grate|plant|ivy|Stair|stair|ladder/.test(n);
+    const signs = decor.filter(d => d.type === 'deptsign' && d.text);
+    const used = new Set(); for (const d of decor) used.add([Math.floor(d.x), Math.floor(d.y + .05), Math.floor(d.z)].join());
+    const doorNear = new Set(); for (const d of doors) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) doorNear.add([d.x + a, d.y, d.z + b].join());
+    const inRm = (rm, x, z) => x > rm.x0 && x < rm.x1 + 1 && z > rm.z0 && z < rm.z1 + 1;
+    const kindOf = rm => { const y0 = lvY(rm.L), t = signs.filter(g => g.y > y0 && g.y < y0 + 4 && g.x > rm.x0 - 1.6 && g.x < rm.x1 + 2.6 && g.z > rm.z0 - 1.6 && g.z < rm.z1 + 2.6).map(g => g.text).join(' ');
+      const fs = furniture.filter(f => f.y === y1(rm.L) && inRm(rm, f.x, f.z)).map(f => f.type);
+      if (/MEDICAL STAFF|OFFICE|ADMIN|DIRECTOR|FINANCE|HUMAN|BOARD|CONFERENCE|\bIT\b|RECORDS|ADMISSIONS|INTERVIEW|SECURITY|COMMAND|CONSULT|CHAPLAIN/.test(t)) return 'office';
+      if (/STAFF/.test(t)) return 'staff'; if (/STORE|LINEN|SUPPLY|STERILE|FILM|TOOL|WASTE|PHARMACY|ARCHIVE|SAMPLE|SERVER|SHELTER|SWITCH|BATTERY|PLANT/.test(t)) return 'store';
+      if (fs.some(f => f === 'hospbed' || f === 'cot')) return 'patient';
+      if (/EXAM|CLINIC|TRIAGE|BAY|TRAUMA|OBSERVATION|ISOLATION|X-RAY|ULTRASOUND|THEATRE|SCRUB|RECOVERY|LAB|CT |MRI|RADIOLOGY|CONTROL|DELIVERY|NURSERY|MORGUE|REHAB/.test(t)) return 'clinic';
+      return fs.includes('desk') ? 'office' : 'other'; };
+    const free = rm => { const y = y1(rm.L), c = []; for (let z = rm.z0; z <= rm.z1; z++) for (let x = rm.x0; x <= rm.x1; x++) { const k = x + ',' + y + ',' + z; if (get(x, y, z) === 'air' && get(x, y - 1, z) !== 'air' && !used.has(k) && !doorNear.has(k)) c.push([x, z]); } return c; };
+    const slots = rm => { const y = y1(rm.L) + 1, w = [], ok = (x, z) => !doorNear.has(x + ',' + y1(rm.L) + ',' + z), wl = (x, z) => wallish(get(x, y, z)) && wallish(get(x, y + 1, z)); /* solid at 1 and 2 m: a sill under glass is not a wall */
+      for (let z = rm.z0; z <= rm.z1; z++) { if (ok(rm.x0, z) && wl(rm.x0 - 1, z)) w.push([rm.x0, z + .5, 1, 0]); if (ok(rm.x1, z) && wl(rm.x1 + 1, z)) w.push([rm.x1 + 1, z + .5, -1, 0]); }
+      for (let x = rm.x0; x <= rm.x1; x++) { if (ok(x, rm.z0) && wl(x, rm.z0 - 1)) w.push([x + .5, rm.z0, 0, 1]); if (ok(x, rm.z1) && wl(x, rm.z1 + 1)) w.push([x + .5, rm.z1 + 1, 0, -1]); }
+      for (let i = w.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [w[i], w[j]] = [w[j], w[i]]; } return w; };
+    const outer = rm => { const y = y1(rm.L) + 1; for (let z = rm.z0; z <= rm.z1; z++) for (const x of [rm.x0 - 1, rm.x1 + 1]) if (/win|Win|glass|Glass|spandrel|boarded/.test(get(x, y, z))) return true;
+      for (let x = rm.x0; x <= rm.x1; x++) for (const z of [rm.z0 - 1, rm.z1 + 1]) if (/win|Win|glass|Glass|spandrel|boarded/.test(get(x, y, z))) return true; return false; };
+    const GR = ['gr_dead', 'gr_meds', 'gr_roof', 'gr_bitten', 'gr_forgive', 'gr_help'], NOTES = ['THIS ROOM IS TAKEN', 'DAY 41', 'WATER BOIL FIRST', 'NO MEDS LEFT', 'KNOCK TWICE', 'MOM WE WENT TO|THE HIGH SCHOOL', 'DONT GO TO B2', 'GONE TO THE ROOF', 'BITTEN = OUT'];
+    const dress = (rm, kind) => { const y = y1(rm.L), W = slots(rm), area = (rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1), big = area > 40 ? 2 : 1;
+      const tops = furniture.filter(f => SH[f.type] && !f.tilt && f.y === y && inRm(rm, f.x, f.z));
+      const floor = (type, o = {}) => { const c = free(rm); if (!c.length) return null; const [x, z] = pick(c); used.add(x + ',' + y + ',' + z); return deco(type, x + .2 + R() * .6, y, z + .2 + R() * .6, R() * 6.28, o); };
+      const onTop = (f, type, o = {}) => deco(type, f.x + (R() - .5) * .5, f.y + SH[f.type], f.z + (R() - .5) * .36, R() * 6.28, o);
+      const wall = (fn) => { const s2 = W.pop(); if (s2) fn(...s2); };
+      const wDecal = (kind2, w, h, yo, o = {}) => wall((x, z, nx, nz) => decal(kind2, x + nx * .02, y + yo, z + nz * .02, w, h, wallRy(nx, nz), o));
+      const wProp = (type, yo, o = {}) => wall((x, z, nx, nz) => wallProp(type, x, y + yo, z, nx, nz, o));
+      const fDecal = (kind2, w, h, o = {}) => decal(kind2, rm.x0 + .5 + R() * (rm.x1 - rm.x0), y + .01, rm.z0 + .5 + R() * (rm.z1 - rm.z0), w, h, R() * 6.28, { floor: true, ...o });
+      const fewOf = (f, list, n) => { const l = [...list]; for (let i = 0; i < n && l.length; i++) onTop(f, l.splice(Math.floor(R() * l.length), 1)[0]); };
+      // before: the room as it was used
+      if (kind === 'office') { for (const f of tops) fewOf(f, f.type === 'filing' ? ['binders', 'evbox', 'dflowers', 'papers'] : ['mug', 'papers', 'deskset', 'deskphone', 'photoframe', 'keyboard', 'binders', 'tissuebox', 'snacks', 'desklamp', 'glasses', 'pchart'], f.type === 'filing' ? 1 : 3);
+        floor('wastebin'); if (chance(.3)) floor('cplanter'); if (chance(.35)) floor('coatrack'); else if (chance(.4)) wProp('wallcoat', 1.1); if (chance(.2)) floor('pbag');
+        if (chance(.6)) wDecal('calendar', .5, .7, 1.2); if (chance(.4)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); if (chance(.35)) wProp('bboard', 1.1); if (chance(.4)) wProp('hclock', 2.2); if (chance(.25)) wDecal('photos', .6, .45, 1.3); }
+      else if (kind === 'patient') { for (const f of tops) fewOf(f, ['cards', 'dflowers', 'mealtray', 'tissuebox', 'glasses', 'cellphone', 'mug', 'books', 'photoframe', 'vase'], 2);
+        if (chance(.6)) floor('slippers'); if (chance(.4)) floor('pbag'); if (chance(.4)) floor('wastebin'); if (rm.L === 3 && rm.z1 < 90) floor('teddy');
+        if (chance(.35)) wDecal('drawing', .6, .6, 1.4); if (chance(.3)) wProp('whiteboard', 1.4); }
+      else if (kind === 'clinic') { for (const f of tops) fewOf(f, ['gloveboxes', 'pchart', 'stethoscope', 'papers', 'tissuebox', 'basin', 'mug', 'bpcuff'].filter(t => t !== 'bpcuff'), 2);
+        floor('wastebin'); if (chance(.4)) floor('biobin'); if (chance(.3)) wProp('wallcoat', 1.1); if (chance(.5)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); if (chance(.4)) wProp('sharps', 1.2); if (chance(.4)) wProp('sanitizer', 1.2); if (chance(.3)) wProp('hclock', 2.2); }
+      else if (kind === 'staff') { for (const f of tops) fewOf(f, ['mug', 'mug', 'coffee', 'microwave', 'snacks', 'papers', 'cards', 'cellphone'], 3);
+        floor('wastebin'); floor('coatrack'); if (chance(.5)) floor('pbag'); wProp('bboard', 1.1); wDecal('calendar', .5, .7, 1.2); if (chance(.5)) wDecal('photos', .6, .45, 1.3); }
+      else if (kind === 'store') { for (let i = 0; i < big; i++) floor(pick(['cases', 'archive', 'evbox'])); if (chance(.5)) floor('mopbucket'); if (chance(.3)) wDecal('board', .9, .6, 1.2); }
+      else { if (chance(.4)) floor('wastebin'); if (chance(.3)) wProp('poster', 1.3, { v: pick([0, 1, 2]) }); }
+      // after: dust and water for everyone, then what happened in this room
+      fDecal(pick(['dirt', 'dirt', 'dustprints', 'scuff']), 1.5 + R() * 2, 1.5 + R() * 2); if (chance(.5)) wDecal('cobweb', .8, .8, 2.45); if (chance(.35)) wDecal(pick(['water', 'stain', 'peel']), 1 + R(), 1.2 + R(), .9);
+      if (rm.L < 0 || chance(.15)) wDecal('mold', 1.2 + R(), 1 + R(), .4 + R()); if (chance(.22)) floor('ctiles');
+      const fate = R(), nat = outer(rm);
+      if (fate < .38) { if (chance(.5)) floor(pick(['masks', 'gloves', 'papers'])); }
+      else if (fate < .7) { floor('drawerspill'); if (big > 1 || chance(.4)) floor('drawerspill'); fDecal('papers', 1.5, 1.2); if (chance(.5)) floor('glass'); if (kind === 'clinic' || kind === 'store') floor('pillspill');
+        for (const f of furniture) if ((f.type === 'vchair' || f.type === 'ochair') && f.y === y && inRm(rm, f.x, f.z) && chance(.6)) f.tilt = true;
+        if (chance(.25)) { floor('spraycan'); wDecal(pick(GR), 1.4, .8, 1.2); } if (chance(.3)) floor('clipspill'); }
+      else if (fate < .8) { floor(chance(.5) ? 'bedroll' : 'sleeparea'); floor('canpile'); floor('candles'); if (chance(.6)) floor('evacbag'); if (chance(.5)) floor('jugs'); if (chance(.4)) floor('campstove');
+        if (chance(.5)) { const t = floor('firetin'); if (t) wDecal('soot', 1, 1.4, .6); } wDecal('tally', .6, .5, 1.3); wProp('notice', 1.4, { text: pick(NOTES), cond: 3 }); }
+      else if (fate < .88) { fDecal(pick(['trail', 'blood']), 1.2, 1.6, { age: 4 }); wDecal('blood', .8, .9, .8 + R(), { age: 4 }); wDecal('scratches', .8, 1, 1); floor('glass'); if (chance(.5)) floor('masks');
+        if (chance(.5)) wDecal(pick(['gr_bitten', 'gr_dead']), 1.4, .8, 1.3); for (const f of furniture) if ((f.type === 'vchair' || f.type === 'ochair') && f.y === y && inRm(rm, f.x, f.z)) f.tilt = true; }
+      else { fDecal('leaves', 1.6, 1.4); if (nat) { floor('leafpile'); if (chance(.6)) floor('weeds'); if (chance(.4)) wDecal('vines', 1.2, 1.8, .2); if (chance(.3)) floor('pigeons'); if (chance(.4)) floor('birdnest'); } else if (chance(.4)) floor('rats'); } };
+    for (const rm of rooms) { if (rm.L === 1 && rm.x0 >= T.x0 && rm.x1 <= T.x1 && rm.z0 >= T.z0 && rm.z1 <= T.z1) continue; /* Room 214's ward, dressed by hand */
+      if ((rm.x1 - rm.x0 + 1) * (rm.z1 - rm.z0 + 1) < 6) continue; dress(rm, kindOf(rm)); }
+    // corridors: notices and posters from before, dirt, water, missing-person posters and the odd message after
+    for (const c of corridors) { if (c.L === 1 && c.x0 >= T.x0 && c.x1 <= T.x1 && c.z0 >= T.z0 && c.z1 <= T.z1) continue; const y = y1(c.L), W = slots(c), len = c.alongX ? c.x1 - c.x0 : c.z1 - c.z0;
+      for (let i = 0; i < len / 7; i++) { const s2 = W.pop(); if (!s2) break; const [x, z, nx, nz] = s2, k = R();
+        if (k < .3) wallProp(pick(['poster', 'bboard', 'sanitizer']), x, y + 1.3, z, nx, nz, { v: pick([0, 1, 2]) }); else if (k < .55) decal('missing', x + nx * .02, y + 1.3 + R() * .3, z + nz * .02, .45, .6, wallRy(nx, nz));
+        else if (k < .75) decal(pick(['water', 'stain', 'peel', 'mold']), x + nx * .02, y + .6 + R(), z + nz * .02, 1 + R(), 1 + R(), wallRy(nx, nz)); else if (k < .85) decal(pick(GR), x + nx * .02, y + 1.2, z + nz * .02, 1.4, .8, wallRy(nx, nz));
+        else if (k < .92) wallProp('notice', x, y + 1.4, z, nx, nz, { text: pick(NOTES), cond: 3 }); }
+      for (let i = 0; i < len / 9; i++) decal(pick(['dirt', 'dustprints', 'wheeltrack', 'papers']), c.x0 + .5 + R() * (c.x1 - c.x0), y + .01, c.z0 + .5 + R() * (c.z1 - c.z0), 1.4 + R() * 2, 1 + R(), c.alongX ? 0 : PI / 2, { floor: true }); } }
   // ---- final clean-up (found by the audit in test/rgh.js) ----
   // nothing parked in a doorway: furniture on the cell either side of a door slides along the wall, or is dropped;
   // furniture with nothing under it (a stair hole cut later) is dropped; ceiling lights in rooms without ceiling tiles go up to the slab;
