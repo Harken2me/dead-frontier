@@ -37,6 +37,19 @@ if (!process.env.QUICK) {
   await shot('cafeteria', 109.5, G + 2.2, 103, 109.5, G + 1, 110.5, 9 * 60);
   await shot('kitchen', 137, G + 2.4, 120.5, 133, G + 1, 116, 9 * 60);
   await shot('oldward', 80, G + 4 + 1, 60, 80, G + 5.5, 100, 9 * 60);
+  await shot('archive', 137, G - 4 + 1.6, 92.5, 147, G - 4 + .8, 98.5, 10 * 60);
+  await shot('switchrm', 137, G - 8 + 1.6, 92.5, 147, G - 8 + 1, 99.5, 10 * 60);
+  await shot('oldstairs', 74, G + 4 + 1.6, 98, 66, G + 4 + 1, 98, 10 * 60);
+  await shot('staffroom', 160.5, G + 1.6, 88.5, 166, G + .6, 92.5, 10 * 60);
+  await shot('icu', 150, G + 8 + 1.6, 89, 125, G + 8 + 1, 89, 10 * 60);
+  await shot('er', 130, G + 1.6, 60, 165, G + 1, 70, 10 * 60);
+  await shot('morgue', 133, G - 4 + 1.6, 85, 122, G - 4 + .8, 82, 10 * 60);
+  await shot('rehab', 160.5, G + 12 + 1.6, 82, 166, G + 12 + .4, 92, 10 * 60);
+  await shot('nursery', 160.4, G + 12 + 1.6, 102.6, 165, G + 12 + .4, 99, 10 * 60);
+  await shot('delivery', 160.4, G + 12 + 1.6, 105.4, 166, G + 12 + .4, 109, 10 * 60);
+  await shot('lab', 121.3, G + 16 + 1.6, 105.3, 125, G + 16 + .6, 109.6, 10 * 60);
+  await shot('chapel', 83.4, G + 1.6, 57.5, 93, G + .6, 65, 10 * 60);
+  await shot('erwait', 125.5, G + 1.8, 61, 137, G + .6, 50, 10 * 60);
   await shot('east', 230, 25, 95, 150, 20, 95, 7 * 60);
 }
 ok('errs', errs.slice(0, 8));
