@@ -434,11 +434,12 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
   // so you walk back along the landing to the head of the next flight. The ground landing sits on the pavement.
   for (let L = 4; L >= 0; L--) { const y0 = lvY(L);
     fill(168, y0, 91, 170, y0, 98, 'grateSlab', 4); // top half: walk level = floor level
-    for (let z = 91; z <= 98; z++) set(171, y0 + 1, z, 'rustRail', 1); for (let x = 168; x <= 171; x++) { set(x, y0 + 1, 90, 'rustRail', 0); set(x, y0 + 1, 99, 'rustRail', 0); }
+    // rails sit on the cell edge that touches the landing: the side run on the west edge of x171, the ends on the south edge of z90 / north edge of z99, so they meet at the corners
+    for (let z = 91; z <= 98; z++) set(171, y0 + 1, z, 'rustRail', 1); for (let x = 168; x <= 170; x++) { set(x, y0 + 1, 90, 'rustRail', 2); set(x, y0 + 1, 99, 'rustRail', 0); }
     if (L === 0) continue;
     for (let z = 93; z <= 95; z++) set(170, y0, z, 0); // the hole the flight goes down through
-    for (let i = 0; i < 4; i++) { const y = y0 - i, z = 95 - i; set(170, y, z, 'grateStair', 2); set(171, y + 1, z, 'rustRail', 1); } // flight with its outer handrail
-    for (let z = 93; z <= 95; z++) set(169, y0 + 1, z, 'rustRail', 1); } // guard rail along the hole; you reach the flight head from z96 in the outer lane
+    for (let i = 0; i < 4; i++) { const y = y0 - i, z = 95 - i; set(170, y, z, 'grateStair', 2); if (i) set(171, y, z, 'rustRailStair', 1); } // flight with its sloped outer handrail (the top step is under the landing rail)
+    for (let z = 93; z <= 95; z++) set(169, y0 + 1, z, 'rustRail', 3); } // guard rail along the hole; you reach the flight head from z96 in the outer lane
 
   // ---------------------------------------------------------------- the old brick wing (1950s) ----------------------------------------------------------------
   { const O = ORIG;
