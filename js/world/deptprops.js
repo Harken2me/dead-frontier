@@ -16,7 +16,7 @@ export const DEPT_LOOKS = {
   votive: ['Tea lights burnt down', 'Cups knocked to the floor'], candlestand: ['Standing', 'Knocked over'], standcross: ['Standing', 'Arm snapped off'],
   organ: ['Lid shut, hymn book on the stand', 'Lid open, keys smashed'], hymnboard: ['Hymn numbers in', 'Numbers fallen out'], hymnshelf: ['Full of hymn books', 'Pulled apart'],
   altarrail: ['Intact', 'Rail broken, cushion torn'], offerbox: ['Locked', 'Prised open'], flowerstand: ['Dead flowers', 'Vase smashed'],
-  bookstand: ['Open under glass', 'Glass smashed, pages torn out'], chbanner: ['Hanging', 'Torn and faded'], photowall: ['Photos, names and ribbons', 'Faded, half fallen'] };
+  bookstand: ['Open under glass', 'Glass smashed, pages torn out'], chbanner: ['Hanging', 'Torn and faded'], mri: ['Table run out', 'Cover pulled off, coils showing'], photowall: ['Photos, names and ribbons', 'Faded, half fallen'] };
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const STEEL = [176, 178, 176], DSTEEL = [120, 122, 122], BLACK = [34, 34, 36], WOOD = [150, 118, 82], DWOOD = [104, 76, 50], CREAM = [214, 206, 188], WHITE = [222, 222, 216],
   BRASS = [190, 160, 80], WAX = [228, 222, 200], PURPLE = [96, 58, 116], CRIMSON = [120, 40, 40],
@@ -249,6 +249,13 @@ export function deptModel(type, seed, lk, voxMesh, h3) {
       if (k < .45) box(x, y, 3, x + 1, y + 2, 3, (xx, yy) => fade((xx + yy + i) % 3 ? [110, 96, 84] : [170, 150, 126]));
       else if (k < .8) { box(x, y, 3, x + 2, y + 1, 3, fade([232, 228, 212])); box(x, y + 1, 3, x + 1, y + 1, 3, [50, 50, 60]); }
       else box(x, y, 3, x, y + 3, 3, fade(r(i + 13) < .5 ? [214, 184, 60] : [30, 30, 34])); }
+    return out(NX, NY, NZ); }
+  if (type === 'mri') { // MRI scanner: a deep housing with the bore through it, the patient table run out to the +z side
+    const NX = 32, NY = 32, NZ = 40, cx = 15.5, cy = 16.5, CO = [176, 110, 60];
+    box(0, 0, 0, 31, 31, 13, (x, y, z) => { const d = Math.hypot(x - cx, y - cy); if (d < 8.5) return null; if (y < 2) return DSTEEL;
+      if (lk === 1 && z > 10 && d < 15 && x < 18) return (x + y) % 2 ? CO : mul(CO, .8); if (z === 13 && d < 10) return [70, 76, 84]; return y > 28 || x < 1 || x > 30 ? mul(WHITE, .93) : WHITE; });
+    box(4, 4, 13, 27, 5, 13, BLUE); box(12, 0, 16, 19, 8, 36, WHITE); box(11, 9, 14, 20, 9, 39, mul(WHITE, .9)); box(11, 10, 4, 20, 10, 39, (x, y, z) => z < 14 ? mul(WHITE, .8) : (lk === 1 && z > 26 && x > 15) ? [220, 214, 200] : VINYL);
+    box(12, 11, 34, 19, 12, 38, lk === 1 ? null : [200, 210, 214]); box(14, 11, 14, 17, 13, 15, BLACK);
     return out(NX, NY, NZ); }
   return null;
 }
