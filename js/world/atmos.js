@@ -215,6 +215,7 @@ export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = came
   // grade, darkness, mist light, critters, papers, breath, screens, creaking doors
   const ga = gradeU.uAmt.value + (moodA - gradeU.uAmt.value) * Math.min(1, dt * 1.5); gradeU.uAmt.value = ga; gradeU.uTint.value.lerp(moodT, Math.min(1, dt * 1.5)); gradeU.uSat.value += (moodS - gradeU.uSat.value) * Math.min(1, dt * 1.5);
   const dk = 1 - .6 * (atmosInside += (inside - atmosInside) * Math.min(1, dt * .8)); hemi.intensity *= dk; RU.uAmb.value = hemi.intensity; vmHemi.intensity *= .45 + .55 * dk;
+  if (state.studio && state.bright && !hooks.playtesting?.()) { hemi.color.setRGB(1, .98, .95); hemi.groundColor.setRGB(.75, .72, .68); hemi.intensity = 3.2; RU.uAmb.value = 3.2; vmHemi.intensity = 1.2; gradeU.uAmt.value = 0; gradeU.uVig.value = 0; } // studio work light: see every corner at any hour (off in playtest)
   mistU.uL.value = Math.min(1, hemi.intensity * .6 + (flash.intensity ? .25 : 0));
   critters(dt, cp); drift(dt); breath(dt, coldMood || (state.clock > 21 * 60 || state.clock < 5.5 * 60) && !state.studio);
   for (let i = screens.length - 1; i >= 0; i--) { const o = screens[i], m = o.g && o.g.userData.screen; if (!m || !o.g.parent) { screens.splice(i, 1); continue; } m.material.map.offset.y = Math.random(); const f = Math.sin(t * 13 + (o.sd || 0)) > .7 || Math.random() < .03 ? .15 : .5; m.material.opacity = f * (o.cond >= 4 ? .4 : 1); }
