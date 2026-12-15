@@ -137,9 +137,10 @@ export async function studioBoot() { state.studio = true; state.enemies = false;
   hooks.startGame(); toast(isTouch ? 'Developer Studio · ☰ opens the library and tools' : 'Developer Studio · B library · G fly · N noclip · ☰ tools'); }
 
 // studio bar: name, position, quick toggles
-function drawStudioBar() { $('stPlay').textContent = playtesting() ? 'Stop test' : 'Play'; $('stPlay').classList.toggle('on', playtesting()); $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
+function drawStudioBar() { $('stPlay').textContent = playtesting() ? 'Stop test' : 'Play'; $('stPlay').classList.toggle('on', playtesting()); $('stFloors').classList.toggle('on', BT.floorViewOn()); $('stFloors').textContent = BT.floorViewOn() ? 'Floors ≤' + (state.cutY - 1) : 'Floors'; $('stFly').classList.toggle('on', !!state.fly); $('stClip').classList.toggle('on', !!state.noclip); $('stBright').classList.toggle('on', !!state.bright); $('stSpd').textContent = '×' + (state.flySpeed || 1); }
 state.onDoubleJump = () => toggleFly();
 export function toggleFly(v = !state.fly) { state.fly = v; if (!v) state.noclip = false; P.vel.set(0, 0, 0); drawStudioBar(); toast(v ? 'Flying · Space up, C down · double jump to land' : 'Walking'); }
+export function toggleBright() { state.bright = !state.bright; try { localStorage.setItem('df_st_bright', state.bright ? '1' : ''); } catch (_) {} drawStudioBar(); toast(state.bright ? 'Work light on: everything lit, any hour' : 'Work light off: real lighting'); }
 export function toggleClip() { state.noclip = !state.noclip; if (state.noclip) state.fly = true; drawStudioBar(); toast(state.noclip ? 'Noclip on: fly through walls' : 'Noclip off'); }
 function cycleSpeed() { const S = [1, 2, 4, 8, .5]; state.flySpeed = S[(S.indexOf(state.flySpeed || 1) + 1) % S.length]; drawStudioBar(); }
 let coordT = 0;
@@ -147,7 +148,7 @@ export function studioTick(dt) { if (!state.studio) return; syncSlot(); updatePr
   if (state.playtest) { if (P.hp <= 1) { stopPlaytest('You died in the playtest. Back in the studio'); } else { const res = 1; P.food = Math.max(0, P.food - dt * .085); P.water = Math.max(0, P.water - dt * .12); } } else { P.hp = 100; P.food = P.water = P.sleep = 100; P.hurtT = 0; }
   if ((coordT -= dt) <= 0) { coordT = .2; $('stPos').textContent = `${Math.floor(P.pos.x)}, ${Math.floor(P.pos.y)}, ${Math.floor(P.pos.z)}`; } }
 if (STUDIO) {
-  $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => { if (playtesting()) { toast('Stop the playtest to save'); return; } saveProject(); };
+  $('stFly').onclick = () => toggleFly(); $('stClip').onclick = toggleClip; $('stBright').onclick = toggleBright; $('stSpd').onclick = cycleSpeed; $('stMenu').onclick = () => openTools('library'); $('stSave').onclick = () => { if (playtesting()) { toast('Stop the playtest to save'); return; } saveProject(); };
   $('stSelB').onclick = () => { giveTool('st_select'); openTools('build'); }; $('stPlay').onclick = () => { if (playtesting()) stopPlaytest(); else startPlaytest(); }; $('stInspB').onclick = () => giveTool('st_inspect'); $('stUndo').onclick = () => BT.undo(); $('stFloors').onclick = () => { BT.toggleFloorView(P.pos.y); drawStudioBar(); };
   addEventListener('keydown', e => { if (!state.studio || !state.playing || (e.target && e.target.tagName === 'INPUT')) return;
     const ctl = e.ctrlKey || e.metaKey;
@@ -155,7 +156,7 @@ if (STUDIO) {
     if (ctl && e.code === 'KeyC') { BT.copy(); return; } if (ctl && e.code === 'KeyX') { BT.copy(true); return; } if (ctl && e.code === 'KeyV') { if (BT.startPaste()) giveTool('st_select'); return; }
     if (e.code === 'Delete' && BT.selBox()) { BT.clearSel(); return; } if (e.code === 'PageUp') { e.preventDefault(); BT.moveCut(1); drawStudioBar(); } if (e.code === 'PageDown') { e.preventDefault(); BT.moveCut(-1); drawStudioBar(); }
     if (ctl) return;
-    if (e.code === 'KeyG') toggleFly(); if (e.code === 'KeyN') toggleClip(); if (e.code === 'KeyB') { if ($('stOv').classList.contains('show')) closeOv('stOv'); else openTools('library'); } });
+    if (e.code === 'KeyG') toggleFly(); if (e.code === 'KeyN') toggleClip(); if (e.code === 'KeyL') toggleBright(); if (e.code === 'KeyB') { if ($('stOv').classList.contains('show')) closeOv('stOv'); else openTools('library'); } });
   $('pQuit').textContent = 'Save and leave the studio'; $('pQuit').onclick = async () => { if (playtesting()) stopPlaytest(); $('pQuit').disabled = true; $('pQuit').textContent = 'Saving…'; await saveProject(true); leaveStudio(true); };
   $('saveB').onclick = () => saveProject(); $('night').style.display = 'none'; $('pMp').style.display = 'none';
   $('stClose').onclick = () => closeOv('stOv');
@@ -635,7 +636,8 @@ export function stopPlaytest(why) { if (!PT) return; const S2 = PT; PT = null; s
   TW.stamp(S2.tpl, 0, 0, 0, { air: 'clear' }); P.pos.copy(S2.pos); P.yaw = S2.yaw; P.pitch = S2.pitch; P.vel.set(0, 0, 0); S2.slots.forEach((s, i) => slots[i] = s); drawHotbar();
   state.fly = S2.set.fly; state.noclip = S2.set.noclip; state.enemies = S2.set.enemies; state.timeFrozen = S2.set.frozen; state.clock = S2.set.clock; applyTime(); if (S2.set.cut != null) BT.setFloorView(S2.set.cut);
   P.hp = 100; document.body.classList.remove('playtest'); drawStudioBar(); toast(why || 'Back in the studio. Everything is as you left it'); }
-export const playtesting = () => !!PT;
+export const playtesting = () => !!PT; hooks.playtesting = playtesting;
+try { state.bright = !!localStorage.getItem('df_st_bright'); } catch (_) {}
 
 const prevRot = hooks.toolRotate; hooks.toolRotate = () => { if (state.studio && cur()?.k === 'st_prop') { state.stProp.rot = (state.stProp.rot + 45) % 360; toast('Turned ' + state.stProp.rot + '°'); return true; } return prevRot(); };
 if (STUDIO) { window.__bt.zlist = () => zombies.filter(z => !z.dead); window.__bt.startPlaytest = startPlaytest; window.__bt.stopPlaytest = stopPlaytest; window.__bt.placeProp = placeProp; window.__bt.setSolid = setSolid; window.__bt.removeDecorObj = removeDecorObj; window.__bt.inspect = inspect; window.__bt.decorVisual = decorVisual; }
