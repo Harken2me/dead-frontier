@@ -609,7 +609,7 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
   for (let x = 102; x <= 200; x += 3) for (const z of [165, 184, 191, 210]) if (chance(.4) && !(x >= 170 && x <= 181)) car(x + 1.5, z + .5, (z === 165 || z === 191 ? 0 : PI) + (R() - .5) * .2, pick(kinds), { y: G + 1 });
   // memorial garden west of the old wing: paths, benches, the memorial wall of the missing
   pave(40, 60, 61, 61, 'sidewalk'); pave(50, 62, 51, 100, 'sidewalk'); for (const [x, z] of [[46, 70], [55, 70], [46, 85], [55, 85]]) furn('chair', x, G + 1, z, 0, { cond: 3 });
-  deco('memorial', 51, G + 1, 104, 0); for (let i = 0; i < 6; i++) deco(pick(['candles', 'dflowers', 'photoframe']), 48 + R() * 6, G + 1, 105 + R() * 2, R() * 6); for (let x = 44; x <= 58; x += 2) decal('missing', x, G + 1.6, 107.04, .6, .8, 0);
+  deco('memorial', 51, G + 1, 104, 0); fill(43, G + 1, 106, 59, G + 2, 106, 'castStone'); /* the low wall the missing posters are pasted on */ for (let i = 0; i < 6; i++) deco(pick(['candles', 'dflowers', 'photoframe']), 44 + R() * 14, G + 1, 105.15 + R() * .6, R() * 6); for (let x = 44; x <= 58; x += 2) decal('missing', x + .5, G + 1.6, 105.988, .6, .8, PI); /* facing the path in */
   // courtyard: grass gone long, wheelchairs and benches where patients sat in the sun
   for (let z = 72; z <= 99; z++) for (let x = 96; x <= 119; x++) if (get(x, G + 1, z) === 'air' && R() < .35) set(x, G + 1, z, 'plant');
   furn('wheelchair', 104, G + 1, 80, .6, { v: 0 }); furn('wheelchair', 110, G + 1, 88, 2.2, { v: 1 }); for (const [x, z] of [[100, 76], [114, 76], [100, 94], [114, 94]]) furn('chair', x, G + 1, z, PI / 2, { cond: 3 });
@@ -813,6 +813,49 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
     for (const f of [...furniture]) if (f.cells.some(([x, y, z]) => y === f.y && get(x, y - 1, z) === 'air')) drop(f);
     for (const o of decor) if (o.type === 'light') for (let k = 0; k < 2 && get(Math.floor(o.x), o.y, Math.floor(o.z)) === 'air' && get(Math.floor(o.x), o.y + 1, Math.floor(o.z)) !== 'air'; k++) o.y += 1;
     for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type === 'light' || o.type === 'decal' || o.type === 'letters') continue; if (get(Math.floor(o.x), Math.floor(o.y + .05), Math.floor(o.z)) === 'collide') decor.splice(i, 1); } }
+  // ---- elbow room: a survivor (0.6 m across, 1.75 m tall) must be able to walk into every room and get to what is in it ----
+  // Per floor, free cells split into spaces by walls, partitions, doors and furniture. A space with a door is a room you can walk into;
+  // a pocket of floor with no door, closed off by furniture, is a dead corner nobody can reach: the piece shutting it moves to a free
+  // wall spot in the same room, or goes. Rooms where furniture covers more than half the floor lose loose pieces (not against a wall)
+  // until you can move around. Things that sat on a removed piece go with it.
+  { const fAt = new Map(); furniture.forEach(f => f.cells.forEach(c => fAt.set(c.join(), f)));
+    const walk = n => n === 'air' || n === 'doorO' || n === 'doorC' || /Stair|Slab|stair|slab|ramp|ceil|Tile$/.test(n);
+    const body = n => n === 'air' || n === 'doorO' || n === 'doorC' || /ceil|sign|vine|ivy|Tile$/.test(n);
+    const keep = f => f.id || f.type === 'hospbed' && f.y === y1(1) && f.x > 159 && f.x < 167 && f.z > 87 && f.z < 94;
+    let moved = 0, dropped = 0, pockets = 0;
+    const dropF = f => { f.cells.forEach(c => { if (get(...c) === 'furn') set(...c, 0); fAt.delete(c.join()); }); furniture.splice(furniture.indexOf(f), 1);
+      for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type === 'light' || o.type === 'decal' || o.mount) continue; if (f.cells.some(([x, y, z]) => Math.floor(o.x) === x && Math.floor(o.z) === z && o.y > y + .2 && o.y < y + 2.6)) decor.splice(i, 1); } };
+    for (let L = -2; L <= 4; L++) { const y = y1(L);
+      const space = (x, z) => inb(x, y, z) && walk(get(x, y, z)) && body(get(x, y + 1, z)) && get(x, y - 1, z) !== 'air' && get(x, y, z) !== 'doorO' && get(x, y, z) !== 'doorC';
+      const isDoor = (x, z) => { const n = get(x, y, z); return n === 'doorO' || n === 'doorC'; };
+      const label = () => { const lab = new Int32Array(SX * SZ).fill(-1), comps = []; for (let z0 = 0; z0 < SZ; z0++) for (let x0 = 0; x0 < SX; x0++) { if (lab[z0 * SX + x0] >= 0 || !space(x0, z0)) continue;
+          const c = { cells: [], door: false, furn: new Set(), id: comps.length }; const q = [[x0, z0]]; lab[z0 * SX + x0] = c.id;
+          while (q.length) { const [x, z] = q.pop(); c.cells.push([x, z]); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + a, zz = z + b; if (!inb(xx, y, zz)) continue;
+              if (isDoor(xx, zz)) c.door = true; const f = fAt.get([xx, y, zz].join()); if (f) c.furn.add(f);
+              if (lab[zz * SX + xx] >= 0 || !space(xx, zz)) continue; lab[zz * SX + xx] = c.id; q.push([xx, zz]); } }
+          // open to the sky (roof, yard) or a big hall: not a room
+          c.roofed = c.cells.every(([x, z]) => { for (let k = 2; k <= 4; k++) if (get(x, y + k, z) !== 'air') return true; return false; }); comps.push(c); }
+        return { lab, comps }; };
+      // 1. dead pockets
+      for (let pass = 0; pass < 3; pass++) { const { lab, comps } = label(); let changed = false;
+        for (const c of comps) { if (c.door || !c.roofed || c.cells.length > 150 || !c.furn.size) continue; pockets++;
+          // a piece between this pocket and a room with a door
+          const cand = [...c.furn].filter(f => !keep(f) && f.cells.some(([x, , z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => { const k = lab[(z + b) * SX + x + a]; return k >= 0 && comps[k].door; })));
+          if (!cand.length) continue; cand.sort((a, b) => a.cells.length - b.cells.length); const f = cand[0];
+          const room = comps[f.cells.map(([x, , z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => lab[(z + b) * SX + x + a]).find(k => k >= 0 && comps[k].door)).find(k => k !== undefined)];
+          // move it into the pocket's own wall side if the pocket is at a wall (the room keeps the piece, the gap closes up), else drop
+          let done = false; if (f.cells.length === 1 && !Wd.TALL.has(f.type)) for (const [x, z] of c.cells) { const wallN = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => { const n = get(x + a, y, z + b); return n !== 'air' && n !== 'furn' && !walk(n); });
+              if (!wallN) continue; set(...f.cells[0], 0); fAt.delete(f.cells[0].join()); f.cells = [[x, y, z]]; set(x, y, z, 'furn'); fAt.set([x, y, z].join(), f);
+              for (const o of decor) if (o.type !== 'light' && o.type !== 'decal' && !o.mount && Math.abs(o.x - f.x) < .5 && Math.abs(o.z - f.z) < .5 && o.y > y + .2 && o.y < y + 2) { o.x += x + .5 - f.x; o.z += z + .5 - f.z; }
+              f.x = x + .5; f.z = z + .5; f.ry = Math.atan2(-wallN[0], -wallN[1]); moved++; done = true; break; }
+          if (!done) { dropF(f); dropped++; } changed = true; void room; }
+        if (!changed) break; }
+      // 2. crowded rooms: furniture over half the floor of a small room
+      const { comps } = label();
+      for (const c of comps) { if (!c.door || !c.roofed || c.cells.length > 60) continue; let fc = 0; for (const f of c.furn) fc += f.cells.filter(([, yy]) => yy === y).length;
+        const loose = [...c.furn].filter(f => !keep(f) && f.cells.every(([x, , z]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([a, b]) => { const n = get(x + a, y, z + b); return walk(n) || n === 'furn'; })));
+        while (fc > c.cells.length * .9 && loose.length) { const f = loose.pop(); fc -= f.cells.filter(([, yy]) => yy === y).length; c.cells.push(...f.cells.filter(([, yy]) => yy === y).map(([x, , z]) => [x, z])); dropF(f); dropped++; } } }
+    buildHospital.elbow = { pockets, moved, dropped }; }
   // the opening ward (where the player wakes): fittings stay up, so the first corridor the player sees is not a row of swinging panels
   for (const o of decor) if (o.type === 'light' && o.x >= 138 && o.x <= 168 && o.z >= 80 && o.z <= 112 && o.y >= lvY(1) && o.y < lvY(2)) o.cond = Math.min(o.cond, 2);
   // wall props onto the real wall face. Everything here is placed against the cell face (.04 / .96), which is right for brick and
@@ -845,7 +888,25 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
       if (o.type === 'grabrail' && o.v === undefined) o.v = 0; /* straight rail: the fold-up looks stand off the wall */
       if (o.type !== 'decal' && HD[o.type] !== undefined) want = HD[o.type] + .006;
       const surf = hit === 1 ? face - sgn * .4375 : hit === 4 ? face - sgn * .47 : face, np = surf + sgn * Math.max(.012, want);
-      if (nx) o.x = np; else o.z = np; } }
+      if (nx) o.x = np; else o.z = np; }
+    // last check: anything still not touching a wall (a sign over a door at the top of a stair core where the wall stops, a notice in
+    // open air, a poster with nothing behind it) turns to the nearest wall within reach; a sign with a ceiling over it hangs from rods;
+    // what has neither goes. Things on glass: only paper (decals, notices) is taped to it.
+    const surfBack = (o, nx, nz, cy) => { const p = nx ? o.x : o.z, sgn = nx || nz, c0 = Math.floor(p), cellAt = cc => nx ? get(cc, cy, Math.floor(o.z)) : get(Math.floor(o.x), cy, cc);
+      for (let k = 0; k <= 2; k++) { const cell = c0 - sgn * k, kd = kindOf(cellAt(cell)); if (!kd) { if (cellAt(cell) !== 'air' && k) return null; continue; }
+        const surf = kd === 2 ? (sgn > 0 ? cell + 1 : cell) : kd === 1 ? cell + .5 + sgn * .0625 : cell + .5 + sgn * .03; return { gap: (p - surf) * sgn, surf, kd }; } return null; };
+    const PAPER = new Set(['notice', 'letters', 'poster']); let rehung = 0, gone = 0;
+    for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; const wallish = o.type === 'decal' ? !o.floor && !o.ceil : WALLP.has(o.type); if (!wallish || o.hang) continue;
+      const nx = Math.round(Math.sin(o.ry || 0)), nz = Math.round(Math.cos(o.ry || 0)); if (Math.abs(nx) + Math.abs(nz) !== 1) continue;
+      const cy = Math.floor(o.y + (o.type === 'decal' ? 0 : .15)), hd = o.type === 'decal' ? 0 : HD[o.type] ?? .05, paper = o.type === 'decal' || PAPER.has(o.type);
+      const ok = r => r && r.gap > -.06 && r.gap < hd + .12 && (r.kd !== 3 || paper);
+      if (ok(surfBack(o, nx, nz, cy))) continue;
+      if (o.type === 'deptsign') { hangUp(o); if (o.hang) { rehung++; continue; } }
+      let best = null; for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const r = surfBack(o, ax, az, cy); if (r && r.gap > -.06 && r.gap < .8 && (r.kd !== 3 || paper) && (!best || r.gap < best.r.gap)) best = { r, ax, az }; }
+      if (best) { const { r, ax, az } = best, np = r.surf + (ax || az) * Math.max(.012, hd + .006); if (ax) o.x = np; else o.z = np; o.ry = wallRy(ax, az); rehung++; continue; }
+      decor.splice(i, 1); gone++; }
+    buildHospital.wallFix = { rehung, gone };
+  }
   // ceiling fittings onto the drop ceiling: the tiles sit at the top of their cell (.875), but lights, smoke detectors, sprinklers,
   // vents, cables and ceiling stains were set at the bottom of that cell, so they hung almost a metre below the ceiling
   { const CEIL = new Set(['vent', 'hangsign', 'ceilcables', 'ctrack', 'sprinkler', 'smokedet', 'accesspanel', 'paspeaker', 'liftrack', 'hangtile', 'leak', 'wiring', 'icuboom']), CEILL = new Set(['panel', 'tube', 'bulb', 'surgical', 'pendant', 'downlight']);
@@ -880,7 +941,21 @@ furn('ivstand', 166, y, 91, 0, { cond: 2 }); furn('wardrobe', 164, y, 93, 0, { c
         const sp = spots(ff).filter(([x, z]) => clear(x, z, r, kept)).sort((a, b) => Math.hypot(a[0] - o.x, a[1] - o.z) - Math.hypot(b[0] - o.x, b[1] - o.z))[0];
         if (sp) { o.x = sp[0]; o.z = sp[1]; kept.push(o); } else drop.add(o); }
     }
-    for (let i = decor.length - 1; i >= 0; i--) if (drop.has(decor[i])) decor.splice(i, 1); }
+    for (let i = decor.length - 1; i >= 0; i--) if (drop.has(decor[i])) decor.splice(i, 1);
+    // nothing small in mid-air: a cup, chart or screen with no furniture top and no bench, trolley or crate prop under it falls to the
+    // floor (on a tipped piece or with no floor either, it goes)
+    const SMALLS = new Set([...Object.keys(RAD), ...FLAT, 'cctvmon', 'deadscreen', 'cans', 'dishes', 'pillspill', 'syringe', 'scalpel', 'bandage', 'meds', 'pillbottle', 'clipboard', 'radio', 'flashlight', 'lighter', 'wallet', 'keys', 'purse', 'masks', 'gloves']);
+    const holders = decor.filter(d => d.type !== 'decal' && d.type !== 'light' && d.type !== 'letters' && !SMALLS.has(d.type)); let fell = 0, lost = 0;
+    for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (!SMALLS.has(o.type) || o.hang) continue; const cx = Math.floor(o.x), cy = Math.floor(o.y), cz = Math.floor(o.z); if (o.y - cy < .1) continue;
+      const ff = cellF.get([cx, cy, cz].join()); if (ff && !ff.tilt) continue; const fb = cellF.get([cx, cy - 1, cz].join()); if (!ff && fb && !fb.tilt && (TOP[fb.type] ?? 1) >= o.y - fb.y - .45) continue;
+      if (!ff && holders.some(d => Math.abs(d.x - o.x) < .75 && Math.abs(d.z - o.z) < .75 && d.y <= o.y - .25 && d.y >= cy - .05)) continue;
+      let yy = cy; while (yy > cy - 4 && get(cx, yy - 1, cz) === 'air') yy--; const below = get(cx, yy - 1, cz); if (ff || get(cx, cy, cz) !== 'air' || below === 'air' || below === 'furn' || /^(win|obs|curtain)/.test(below)) { decor.splice(i, 1); lost++; continue; } o.y = yy; fell++; }
+    buildHospital.fell = { fell, lost };
+    // bed curtains (a 1 m rail) must not run into a wall or partition: slide along the rail up to half a metre, or take it down
+    const hard = n => n !== 'air' && n !== 'furn' && !/^ceil/.test(n);
+    for (let i = decor.length - 1; i >= 0; i--) { const o = decor[i]; if (o.type !== 'curtain') continue; const ax = Math.cos(o.ry || 0), az = -Math.sin(o.ry || 0);
+      const clear = (cx, cz) => { for (let t = -.5; t <= .5; t += .25) for (let dy = 0; dy <= 2; dy++) if (hard(get(Math.floor(cx + ax * t), Math.floor(o.y) + dy, Math.floor(cz + az * t)))) return false; return true; };
+      if (clear(o.x, o.z)) continue; const sh = [.25, -.25, .5, -.5].find(d => clear(o.x + ax * d, o.z + az * d)); if (sh !== undefined) { o.x += ax * sh; o.z += az * sh; } else decor.splice(i, 1); } }
   // partition axis: part() writes no state, so a run along z read as an x run and grew a fin every metre. Bit 0 = runs along z.
   { const isP = n => n !== 'air' && Wd.B[n] !== undefined && Wd.DEF[Wd.B[n]].conn === 'part';
     for (let y = 0; y < SY; y++) for (let z = 0; z < SZ; z++) for (let x = 0; x < SX; x++) { const n = get(x, y, z); if (!isP(n)) continue;

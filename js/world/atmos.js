@@ -169,11 +169,24 @@ function scanRain(cp) { rainSrc.length = 0; const B = Wd.B, x0 = Math.floor(cp.x
   for (let x = x0 - 10; x <= x0 + 10; x++) for (let z = z0 - 10; z <= z0 + 10; z++) for (let y = y0 - 2; y <= y0 + 8; y++) { if (Wd.get(x, y, z) !== B.ceilBroken) continue; let sky = true; for (let k = y + 1; k < y + 30; k++) if (Wd.solid(x, k, z)) { sky = false; break; } if (sky) rainSrc.push({ x: x + .3 + Math.random() * .4, y, z: z + .3 + Math.random() * .4, v: 1, rain: true }); } }
 const nearCrit = [], paperSrc = [];
 
+// torch exposure: a real torch at arm's length lights a wall far less than the spot model's 1/d^1.4 says (the eye and the camera stop down).
+// Cast a few rays along the beam, keep the light on the nearest surface near a fixed level, and soften the hot spot up close.
+const TDIR = new THREE.Vector3(), TQ = new THREE.Quaternion(), TOFF = [[0, -.02], [.06, -.02], [-.06, -.02], [0, .05], [0, -.09]]; let tDist = 6;
+const torchHit = id => id !== 0 && id !== Wd.B.collide && !Wd.DEF[id].liquid && !Wd.isPlant(id);
+function torchAdapt(dt, cp) { camera.getWorldQuaternion(TQ); let d = 12;
+  for (const [ox, oy] of TOFF) { TDIR.set(ox, oy, -1).normalize().applyQuaternion(TQ); const h = Wd.raycast(cp, TDIR, 12, torchHit); if (h) d = Math.min(d, Math.max(.2, h.dist)); }
+  tDist += (d - tDist) * Math.min(1, dt * (d < tDist ? 14 : 5)); // close in fast, open up slower (like an eye)
+  const near = Math.max(.25, tDist); flash.intensity = Math.max(.4, Math.min(38, 1.8 * Math.pow(near, 1.4) + .3));
+  flash.target.position.set(0, -.1 * Math.min(1, near / 5), -Math.max(.6, Math.min(8, near))); // aim at what the crosshair is on, so the spot stays centred up close
+  flash.penumbra = .55 + .2 * Math.max(0, 1 - near / 3); torchMat.uniforms.uC.value.setScalar(1).multiply(TCOL).multiplyScalar(.05 * Math.min(1, (near / 4) ** 2)); }
+const TCOL = new THREE.Color(0xfff1d6);
+
 // ---------- per-frame update (called from updateLights) ----------
 let srcT = 0, atmosInside = 0; const near = [];
 export function updateAtmos(dt, t, LIT) { beamU.uTime.value = t; const cp = camera.position;
   const day = Math.max(0, Math.min(1, sun.intensity / 3)); dustU.uDay.value = day;
   // torch
+  if (flash.intensity > 0) torchAdapt(dt, cp);
   torchMat.uniforms.uK.value = flash.intensity > 0 ? 1 : 0; dustU.uTorch.value = flash.intensity > 0 ? 1 : 0; camera.getWorldDirection(dustU.uDir.value); dustU.uCam.value.copy(cp);
   // sparks
   for (let i = 0; i < SPN; i++) { const s = spVel[i]; if (s.life <= 0) { spPos[i * 3 + 1] = -999; continue; } s.life -= dt; s.v.y -= 9.8 * dt; spPos[i * 3] += s.v.x * dt; spPos[i * 3 + 1] += s.v.y * dt; spPos[i * 3 + 2] += s.v.z * dt; } spGeo.attributes.position.needsUpdate = true;
