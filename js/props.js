@@ -646,7 +646,7 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
     if (dead && r(4) < .5) { g.remove(m); // diffuser fallen out: open housing with two tubes, one broken, and loose wires
       const b2 = [[0, 0, 0, 9, 1, 18, WS], [1, 0, 1, 8, 0, 17, [60, 58, 54]], [2, 0, 2, 3, 0, 16, [206, 206, 200]], [6, 0, 2, 7, 0, 8, [206, 206, 200]], [6, 0, 9, 7, 0, 16, null], [1, 0, 1, 1, 0, 1, [190, 60, 40]]];
       m = boxModel(10, 2, 19, b2, seed, { cond }); m.position.y = -2 / 16; g.add(m); g.add(wires(2 / 16, 2 / 16, 6 + Math.floor(r(5) * 6), 400)); }
-    else if (cond >= 3 && r(1) < (dead ? 1 : .5)) { m.position.set(0, -2 / 16, 0); const piv = new THREE.Group(); piv.position.z = -9.5 / 16; m.position.z = 9.5 / 16; piv.add(m); piv.rotation.x = dead ? 1.15 + r(2) * .35 : .5 + r(2) * .5; g.add(piv); if (dead) g.add(wires(-3 / 16, 8 / 16, 8, 420)); } }
+    else if (cond >= 3 && r(1) < (dead ? 1 : .5)) { m.position.set(0, -2 / 16, 0); const piv = new THREE.Group(); piv.position.z = -9.5 / 16; m.position.z = 9.5 / 16; piv.add(m); piv.rotation.x = dead ? .68 + r(2) * .17 : .35 + r(2) * .4; /* one end down, but the low end stays above head height (about 1.95 m) */ g.add(piv); if (dead) g.add(wires(-3 / 16, 8 / 16, 8, 420)); } }
   else if (kind === 'tube') { const hang = 6 + Math.floor(r(1) * 5); const b = [[0, 0, 0, 2, 2, 19, WS], [1, 0, 1, 1, 0, 18, L, 2], [0, 0, 0, 2, 0, 0, DK], [0, 0, 19, 2, 0, 19, DK]];
     for (const z of [3, 16]) for (let y = 3; y < 3 + hang; y++) b.push([1, y, z, 1, y, z, (y & 1) ? CH : [96, 96, 98]]);
     m = bm(3, 3 + hang, 20, b); m.position.y = -(3 + hang) / 16; if (dead) { const piv = new THREE.Group(), cz = (16.5 - 10) / 16; piv.position.set(0, 0, cz); m.position.set(0, -(3 + hang) / 16, -cz); piv.add(m); piv.rotation.x = -1.05 - r(3) * .3; g.add(piv); m = null; } // one chain snapped: hangs from the other
@@ -685,7 +685,7 @@ export function lightModel(kind, seed, cond = 2) { const r = k => h3(seed, k, 41
     if (dead) { b.splice(3); b.push([3, 3, 4, 3, 4, 4, [150, 146, 130]], [2, 2, 3, 2, 2, 3, null]); } else if (cond >= 3) b.push([1, 6, 3, 2, 7, 3, null], [5, 7, 6, 5, 7, 6, null]);
     m = bm(7, 9, 7, b); m.position.z = 3.5 / 16; m.position.y = -4 / 16; if (dead) m.rotation.z = (r(7) - .5) * .4; g.add(m); }
   else if (kind === 'pendant') { // ceiling canopy, two drop rods, a bronze box lantern with glowing panes (the lobby lights)
-    const drop = 10 + Math.floor(r(1) * 10), BZ = [64, 50, 36], b = [[1, drop + 8, 1, 6, drop + 8, 6, BZ]];
+    const drop = 2 + Math.floor(r(1) * 5) /* short rods: the lantern's bottom stays above 1.9 m in a 2.9 m room, clear of a walking survivor's head */, BZ = [64, 50, 36], b = [[1, drop + 8, 1, 6, drop + 8, 6, BZ]];
     for (const x of [2, 5]) b.push([x, 8, 3, x, drop + 7, 3, CH]); b.push([0, 7, 0, 7, 7, 7, BZ], [0, 0, 0, 7, 0, 7, BZ], [1, 1, 1, 6, 6, 6, L, 2]);
     for (const [x, z] of [[0, 0], [7, 0], [0, 7], [7, 7]]) b.push([x, 0, z, x, 7, z, BZ]); for (const y of [3]) b.push([0, y, 0, 7, y, 0, BZ], [0, y, 7, 7, y, 7, BZ], [0, y, 0, 0, y, 7, BZ], [7, y, 0, 7, y, 7, BZ]);
     if (cond >= 3 && r(3) < .5) b.push([1, 1, 0, 3, 3, 0, null]); if (dead) { b.push([1, 1, 0, 6, 6, 0, null], [0, 1, 1, 0, 6, 6, null], [5, 8, 3, 5, drop + 7, 3, null], [5, 8, 3, 5, 10, 3, CH]); }
