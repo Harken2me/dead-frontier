@@ -4,7 +4,7 @@ import './furniture.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { lightModel, LIGHT_KINDS, MATS, vehModel, smallProp, rugModel, clutterModel, signPost, candle, bedModel, awningModel, acUnit, roofUnit, drainPipe, trashBag, tyre, pallet, 
-  barrel, lettersModel, lightShaft, carModel, EXT } from '../props.js';
+  barrel, lettersModel, lightShaft, carModel, EXT, HOSP_PROPS } from '../props.js';
 import { RSIGN_KINDS, WRECK_KINDS } from './roadprops.js';
 import { rnd, freeOnUpload } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
@@ -227,9 +227,15 @@ function buildDecor() { for (const o of Wd.decor) if (!o.forest) decorVisual(o);
 // Shared prop models (see furnTpl in furniture.js): one model per type/look/condition/text and one of DVAR seed variants; placed
 // props are clones. Critters and dead screens keep their own (they hold live object references in userData).
 const DCACHE = new Map(), DVAR = 5, DOWN = new Set(['pigeons', 'rats', 'deadscreen']);
+const ROD_G = new THREE.BoxGeometry(.025, 1, .025), ROD_M = new THREE.MeshStandardMaterial({ color: 0x5a5c5e, roughness: .6, metalness: .4 }); ROD_G.userData.shared = true;
+// a knocked-over stand or trolley drawn below its origin is raised to rest on the floor (wall and ceiling pieces are left alone)
+const _rb = new THREE.Box3(), _rb2 = new THREE.Box3();
+function restOnFloor(type, t) { const M = HOSP_PROPS[type]; if (!M || M.mount === 'wall' || M.mount === 'ceil') return t; t.updateMatrixWorld(true); _rb.makeEmpty();
+  t.traverse(q => { if (!q.isMesh || !q.geometry || !q.geometry.boundingBox || q.userData.noRay) return; _rb2.copy(q.geometry.boundingBox).applyMatrix4(q.matrixWorld); _rb.union(_rb2); });
+  if (_rb.isEmpty() || _rb.min.y > -.02) return t; const g = new THREE.Group(); t.position.y -= _rb.min.y; g.add(t); return g; }
 function smallShared(o, sd) { if (DOWN.has(o.type)) return smallProp(o.type, sd, o.cond ?? 2, o.v, o.text);
   const sv = ((sd % DVAR) + DVAR) % DVAR, k = o.type + '|' + sv + '|' + (o.cond ?? 2) + '|' + (o.v ?? '') + '|' + (o.text ?? ''); let t = DCACHE.get(k);
-  if (!t) { t = smallProp(o.type, sv * 7919 + 13, o.cond ?? 2, o.v, o.text); t.traverse(q => { if (q.geometry) { q.geometry.userData.shared = true; freeOnUpload(q.geometry); } }); DCACHE.set(k, t); }
+  if (!t) { t = smallProp(o.type, sv * 7919 + 13, o.cond ?? 2, o.v, o.text); t.traverse(q => { if (q.geometry) { q.geometry.userData.shared = true; freeOnUpload(q.geometry); } }); t = restOnFloor(o.type, t); DCACHE.set(k, t); }
   return t.clone(); }
 function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((o.x * 7 + o.z * 13) | 0); let m;
   if (o.type === 'tag') { m = new THREE.Mesh(new THREE.PlaneGeometry(o.w, o.h), new THREE.MeshStandardMaterial({ map: tagTex(o), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 })); m.receiveShadow = true; }
@@ -255,6 +261,7 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else if (o.type === 'bed') { m = bedModel(sd); furn.push({ m, cells: o.cells, y: o.y }); }
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
+  if (o.hang > 0 && !m.isMesh) { for (const sx of [-.62, .62]) { const rod = new THREE.Mesh(ROD_G, ROD_M); rod.scale.y = o.hang; rod.position.set(sx, .5 + o.hang / 2, .03); m.add(rod); } } // a sign hung from the ceiling on two rods
   m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type) && o.type !== 'mtree' && !o.type.startsWith('mt_')) addContact(m, o.x, o.y, o.z); } }
 function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.tree) { const keep = o._own && o._own.G; o.g.traverse(m => { if (m.geometry && m.geometry.userData.own && (!keep || (m.geometry !== keep.wood && m.geometry !== keep.leaf))) m.geometry.dispose(); }); for (const G of o.g.userData.shared || []) G.users--; o.g.userData.shared = []; } /* the current own slab stays for the redraw */ if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
