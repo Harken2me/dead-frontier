@@ -13,7 +13,7 @@ import { WITEMS, addWItem } from '../game/worlditems.js';
 const { B, DEF, GY } = Wd;
 const PI = Math.PI;
 // runtime-only fields that never go into a template (meshes, animation state, live indexes)
-const skip = new Set(['g', 'm', 'idx', 'gone', 'ang', 'tgt', 'pair', 'read', 'uid', 'lampMats', 'tintC', 'beamM', 'swingG', 'flk', '_sp', '_fire', '_fy', '_dt', 'haloM', '_fl', '_away', '_cr', 'cc']);
+const skip = new Set(['g', 'm', 'idx', 'gone', 'ang', 'tgt', 'pair', 'read', 'uid', 'lampMats', 'tintC', 'beamM', 'swingG', 'flk', '_sp', '_fire', '_fy', '_dt', 'haloM', '_fl', '_away', '_cr', 'cc', '_bb', '_bbg', '_back']);
 const AUTO_ID = /^(?:.*\/)?(?:door|furn)_-?\d+_-?\d+_-?\d+(?:_\d+)?$/; // position-made ids (A4) are not kept in templates; authored ids are
 const copyRec = (o, ox, oy, oz, extra) => { const q = {}; for (const k in o) if (!skip.has(k) && !(k === 'id' && typeof o.id === 'string' && AUTO_ID.test(o.id)) && !(extra && extra.has(k)) && typeof o[k] !== 'function' && !(o[k] instanceof THREE.Object3D)) q[k] = o[k] && typeof o[k] === 'object' ? JSON.parse(JSON.stringify(o[k])) : o[k];
   if ('x' in q) q.x = +(q.x - ox).toFixed(6); if ('y' in q && typeof q.y === 'number') q.y = +(q.y - oy).toFixed(6); if ('z' in q) q.z = +(q.z - oz).toFixed(6); return q; };

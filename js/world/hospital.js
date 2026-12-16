@@ -133,8 +133,9 @@ export function buildHospital(seed = 1952) {
     // headroom: cut the slab above the first three steps
     for (let i = 0; i < 3; i++) for (let k = 0; k < w; k++) set(x + k, lvY(L + 1), z + dz * i, 0); };
   // a stair core 5 x 8: two lanes, flights alternate so they stack; landings at both ends; guard rail between lanes
-  const stairCore = (x0, z0, Lb, Lt, label) => { for (let L = Lb; L < Lt; L++) { const up = (L - Lb) % 2 === 0; flight(up ? x0 : x0 + 3, up ? z0 + 5 : z0 + 2, up ? -1 : 1, 2, L); }
-    for (let L = Lb; L <= Lt; L++) if (L < Lt + 1) { sign('STAIRS ' + label, x0 + 2.5, lvY(L) + 3.2, z0 - .5, 0, -1); /* over the door, on the wall above it */ } };
+  const cores = []; // stairwell insides, for the exit signs
+  const stairCore = (x0, z0, Lb, Lt, label) => { cores.push([x0 - 1, z0, x0 + 4, z0 + 7, lvY(Lb), lvY(Lt) + 4]); for (let L = Lb; L < Lt; L++) { const up = (L - Lb) % 2 === 0; flight(up ? x0 : x0 + 3, up ? z0 + 5 : z0 + 2, up ? -1 : 1, 2, L); }
+    for (let L = Lb; L <= Lt; L++) if (L < Lt + 1) { sign('STAIRS ' + label, x0 + 2.5, lvY(L) + 3.3, z0 - .5, 0, -1); /* over the door, on the wall above it */ } };
   // lift shaft: doors on every level facing (nx, nz), the car long gone: an empty shaft with a service ladder down the back
   const lift = (x, z, w, nx, nz, Lb, Lt) => { const yb = lvY(Lb), yt = lvY(Lt) + 2;
     for (let y = yb + 1; y <= yt; y++) for (let k = 0; k < w; k++) for (let d = 0; d < 2; d++) { const cx = nz ? x + k : x - nx * d, cz = nz ? z - nz * d : z + k; set(cx, y, cz, 0); }
@@ -775,9 +776,28 @@ export function buildHospital(seed = 1952) {
   // wall props onto the real wall face. Everything here is placed against the cell face (.04 / .96), which is right for brick and
   // block walls; a partition is a thin board in the middle of its cell (.4375-.5625), so signs, boards, clocks and decals hung on
   // one floated half a metre out into the room. Signs put one cell short (in the corridor, a metre off the wall) are pulled in too.
+  // ---- exit signs (Lucas 2026-12-16): a dead EXIT box over every fire door on the side you come from (the stairwells and the fire
+  // escape), one hung from the ceiling out in the corridor in front of it, and one over each way out of the ground floor. No power: unlit.
+  { const ESC = /stair|Stair|grate|ladder/, solidN = n => n !== 'air' && !/^door/.test(n), seen = new Set(); let walls = 0, ceils = 0;
+    const escSide = (d, sx, sz) => { const x = d.x + sx, z = d.z + sz; if (cores.some(c => x >= c[0] && x <= c[2] && z >= c[1] && z <= c[3] && d.y >= c[4] && d.y <= c[5])) return true; for (let k = 1; k <= 2; k++) if (ESC.test(get(d.x + sx * k, d.y - 1, d.z + sz * k))) return true; return false; }; // into a stairwell, or out onto the fire escape grating
+    const sky = (x, y, z) => { for (let k = 0; k < 8; k++) if (get(x, y + k, z) !== 'air') return false; return true; };
+    const ceilAt = (x, y, z) => { for (let k = 1; k <= 4; k++) { const n = get(x, y + k, z); if (n === 'air') continue; return /^ceil/.test(n) ? y + k + .875 : y + k; } return -1; };
+    for (let i = 0; i < doors.length; i++) { const d = doors[i]; if (seen.has(i)) continue; const p = d.pair !== undefined ? doors[d.pair] : null; if (p) seen.add(d.pair);
+      const sx = d.axis === 'x' ? 1 : 0, sz = d.axis === 'z' ? 1 : 0; let side = 0; // which way is "in" (where people come from)
+      const out = (ex, ez) => { for (let k = 1; k <= 2; k++) { const x = d.x + ex * k, z = d.z + ez * k; if (solidN(get(x, d.y, z))) return false; if (sky(x, d.y, z) || /grass|sidewalk|asphalt|gravel|dirt|pavers|curb/.test(get(x, d.y - 1, z))) return true; } return false; }; // open sky or paving just outside (entrance canopies are allowed)
+      const ground = d.y === lvY(0) + 1, aOut = out(-sx, -sz), bOut = out(sx, sz);
+      const ea = escSide(d, -sx, -sz), eb = escSide(d, sx, sz), esc = ea !== eb; if (esc) side = ea ? 1 : -1;
+      else if (ground && aOut !== bOut) side = aOut ? 1 : -1;
+      if (!side) continue; const cx = (p ? (d.x + p.x) / 2 : d.x) + .5, cz = (p ? (d.z + p.z) / 2 : d.z) + .5; const nx = sx * side, nz = sz * side;
+      if (solidN(get(d.x, d.y + 2, d.z)) && !/win|[Gg]lass/.test(get(d.x, d.y + 2, d.z))) { const pn = /^part/.test(get(d.x, d.y + 2, d.z)), fpx = sx ? (pn ? d.x + .5 + nx * .0625 : d.x + (nx > 0 ? 1 : 0)) + nx * .004 : cx, fpz = sz ? (pn ? d.z + .5 + nz * .0625 : d.z + (nz > 0 ? 1 : 0)) + nz * .004 : cz; deco('exitsign', fpx, d.y + 2.04, fpz, wallRy(nx, nz), { v: 0, cond: [1, 2, 2, 3][i % 4] }); walls++; } // placed exactly on the face, so the wall passes below leave it alone (not in their list) // over the door, on solid wall only (no rng draws here: the passes after keep their rolls)
+      const fx = sx ? Math.floor(cx + nx * 2.5) : Math.floor(cx), fz = sz ? Math.floor(cz + nz * 2.5) : Math.floor(cz);
+      if (get(fx, d.y, fz) !== 'air' || get(fx, d.y - 1, fz) === 'air') continue; const cy = ceilAt(fx, d.y, fz); if (cy < 0 || cy - d.y < 2.6) continue;
+      if (decor.some(o => (o.type === 'light' || o.type === 'hangsign' || o.type === 'exitceil') && Math.abs(o.y - cy) < 1.2 && Math.hypot(o.x - (fx + .5), o.z - (fz + .5)) < .8)) continue;
+      deco('exitceil', fx + .5, cy, fz + .5, sx ? 0 : Math.PI / 2, { v: 0, cond: [1, 2, 2, 3, 4][i % 5] }); ceils++; }
+    buildHospital.exits = { walls, ceils }; }
   { const WALLP = new Set(['deptsign', 'firealarm', 'extcab', 'grabrail', 'roomplate', 'dirsign', 'bboard', 'whiteboard', 'sharps', 'walltv', 'headwall', 'vitals', 'callcord', 'examlight', 'hazsign', 'wallbars', 'poster', 'letters', 'notice', 'sanitizer', 'bmspanel', 'stainedglass', 'hymnboard', 'prayerboard', 'photowall', 'fountain', 'nowserving', 'hclock', 'apronrack', 'qtape', 'wallcoat', 'xray', 'xrayon', 'instrack', 'tvmount', 'mirror', 'paspeaker', 'switchplate', 'towelpaper', 'soap', 'aed', 'maghold', 'nameslot', 'blinds']);
     // how far each model reaches behind its origin (most are centred on it): the origin sits that far off the wall, so the back is on the face
-    const HD = { firealarm: .063, extcab: .156, grabrail: .047, roomplate: .063, bboard: .094, whiteboard: .063, sharps: .156, walltv: .281, headwall: .125, vitals: .438, callcord: .094, examlight: .469, sanitizer: .094, bmspanel: .219, fountain: .281, hclock: .063, apronrack: .188, xray: .156, instrack: .094, deptsign: .031, dirsign: .031, hazsign: .031, poster: .031, qtape: .031, xrayon: .02,
+    const HD = { exitsign: 0, exitflag: 0, firealarm: .063, extcab: .156, grabrail: .047, roomplate: .063, bboard: .094, whiteboard: .063, sharps: .156, walltv: .281, headwall: .125, vitals: .438, callcord: .094, examlight: .469, sanitizer: .094, bmspanel: .219, fountain: .281, hclock: .063, apronrack: .188, xray: .156, instrack: .094, deptsign: .031, dirsign: .031, hazsign: .031, poster: .031, qtape: .031, xrayon: .02,
       wallbars: 0, letters: 0, notice: 0, stainedglass: 0, hymnboard: 0, prayerboard: 0, nowserving: 0, wallcoat: 0, photowall: 0 };
     const kindOf = n => { if (n === 'air' || n === 'furn') return 0; const id = Wd.B[n]; if (id === undefined) return 2; const D = Wd.DEF[id]; if (D.conn === 'part') return 1; if (D.conn === 'win') return 3; if (!D.solid || D.shape || D.conn) return 0; return 2; };
     // a sign in open air (over a corridor, under the drop ceiling) hangs from the ceiling on two rods
@@ -820,10 +840,12 @@ export function buildHospital(seed = 1952) {
       if (best) { const { r, ax, az } = best, np = r.surf + (ax || az) * Math.max(.012, hd + .006); if (ax) o.x = np; else o.z = np; o.ry = wallRy(ax, az); rehung++; continue; }
       decor.splice(i, 1); gone++; }
     buildHospital.wallFix = { rehung, gone };
+    // a department sign left in open air becomes a real ceiling-hung corridor sign (thin panel on two cables) where its plate on rods was
+    let hungUp = 0; for (const o of decor) if (o.type === 'deptsign' && o.hang) { o.y = Math.round((o.y + .5 + o.hang) * 1000) / 1000; o.type = 'hangsign'; o.text = o.text || 'WARD A >'; delete o.hang; delete o.v; hungUp++; } buildHospital.wallFix.hungUp = hungUp;
   }
   // ceiling fittings onto the drop ceiling: the tiles sit at the top of their cell (.875), but lights, smoke detectors, sprinklers,
   // vents, cables and ceiling stains were set at the bottom of that cell, so they hung almost a metre below the ceiling
-  { const CEIL = new Set(['vent', 'hangsign', 'ceilcables', 'ctrack', 'sprinkler', 'smokedet', 'accesspanel', 'paspeaker', 'liftrack', 'hangtile', 'leak', 'wiring', 'icuboom']), CEILL = new Set(['panel', 'tube', 'bulb', 'surgical', 'pendant', 'downlight']);
+  { const CEIL = new Set(['vent', 'exitceil', 'hangsign', 'ceilcables', 'ctrack', 'sprinkler', 'smokedet', 'accesspanel', 'paspeaker', 'liftrack', 'hangtile', 'leak', 'wiring', 'icuboom']), CEILL = new Set(['panel', 'tube', 'bulb', 'surgical', 'pendant', 'downlight']);
     for (const o of decor) { const ceil = o.type === 'light' ? CEILL.has(o.kind) : o.type === 'decal' ? !!o.ceil : CEIL.has(o.type); if (!ceil) continue; const cy = Math.round(o.y); if (o.y < cy - .12 || o.y > cy + .02) continue;
       const n = get(Math.floor(o.x), cy, Math.floor(o.z)); if (n === 'ceilTile' || n === 'ceilBroken' || n === 'ceilGrid') o.y += .875; } }
   // tipped-over furniture lies toward its local -z: if that side is a wall or another piece, it falls the other way (or stays up)

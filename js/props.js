@@ -6,6 +6,7 @@ import { roadModel, ROAD_LOOKS } from './world/roadprops.js';
 import { farmModel, FARM_LOOKS } from './world/farmprops.js';
 import { lobbyModel, LOBBY_LOOKS } from './world/lobbyprops.js';
 import { deptModel, DEPT_LOOKS } from './world/deptprops.js';
+import { wayfindSign, exitModel, EXIT_LOOKS } from './world/signprops.js';
 import { lifeModel, LIFE_LOOKS } from './world/lifeprops.js';
 import { MSPECIES, MT_LOOKS } from './world/treegen.js';
 
@@ -16,6 +17,7 @@ function vn3(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi = Ma
   for (let k = 0; k < 8; k++) { const dx = k & 1, dy = k >> 1 & 1, dz = k >> 2 & 1; r += h3(xi + dx, yi + dy, zi + dz, s) * (dx ? fx : 1 - fx) * (dy ? fy : 1 - fy) * (dz ? fz : 1 - fz); } return r; }
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const EXT = {}; // models other modules register (items.js adds the detailed radio)
+for (const k of ['exitsign', 'exitceil', 'exitflag']) EXT[k] = (o, seed) => exitModel(k, o.v === undefined || o.v === null ? Math.floor(h3(seed, 50, 37) * 4) : ((o.v % 5) + 5) % 5, seed, o.cond ?? 2);
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 const lin = v => Math.pow(Math.max(0, Math.min(255, v)) / 255, 2.2);
 
@@ -1751,7 +1753,9 @@ function sceneProp(type, seed, cond, v) { const r = k => h3(seed, k, 43); const 
 // o.text ('|' starts a new line, a leading '+' adds a red cross emblem), o.lh letter height in metres, o.style. Back face at local z = 0.
 export const LETTER_STYLES = { metal: ['Raised metal', [216, 212, 200], 2], white: ['White, on red bands', [236, 232, 222], 2], red: ['Red letters', [176, 40, 34], 2], bronze: ['Dark bronze', [92, 70, 46], 2], painted: ['Painted on the wall', [226, 220, 204], 1] };
 Object.assign(HOSP_PROPS, { letters: { name: 'Building lettering', mount: 'wall', back0: true, set: 'sign', looks: ['RIVERSIDE|GENERAL HOSPITAL'] },
-  hangsign: { name: 'Hanging corridor sign', mount: 'ceil', set: 'sign', text: true, looks: ['PATIENT ROOMS|201 - 214 >', '< EMERGENCY', 'MORGUE SERVICE|AUTHORIZED STAFF ONLY', '< ELEVATORS', 'RADIOLOGY >', '2F - PATIENT WARD'] },
+  hangsign: { name: 'Hanging corridor sign', mount: 'ceil', set: 'sign', text: true, looks: ['< PATIENT ROOMS 201-214|ELEVATORS >', '< EMERGENCY', 'RADIOLOGY >|< LABORATORY|^ CAFETERIA', '< ELEVATORS|RESTROOMS >', 'WARD A >|< WARD B|STAIRS >', 'SURGERY >|< INTENSIVE CARE', '< MAIN ENTRANCE|^ INFORMATION', 'MORGUE >|AUTHORIZED STAFF ONLY'] },
+  exitsign: { name: 'Exit sign (wall)', mount: 'wall', back0: true, set: 'sign', looks: EXIT_LOOKS }, exitceil: { name: 'Exit sign (hung from the ceiling)', mount: 'ceil', set: 'sign', looks: EXIT_LOOKS },
+  exitflag: { name: 'Exit sign (sticks out from the wall)', mount: 'wall', back0: true, set: 'sign', looks: EXIT_LOOKS },
   ceilcables: { name: 'Dangling cables', mount: 'ceil', set: 'clutter' } });
 const LETTER_PX = new Map();
 function letterPixels(text) { if (LETTER_PX.has(text)) return LETTER_PX.get(text); const lines = text.split('|').map(s => s.trim()).filter(Boolean).slice(0, 4), RH = 16, cv = document.createElement('canvas'), c = cv.getContext('2d');
@@ -1767,16 +1771,9 @@ export function lettersModel(o, seed, cond = 2) { const text = (o.text || 'HOSPI
     const n = (h(x, y, z) - .5) * 18, rust = cond >= 2 && h(x, y, 7) < .02 * cond ? [120, 70, 40] : null, grime = y < 2 ? .85 : 1;
     return rust || [Math.max(0, (col[0] + n) * grime), Math.max(0, (col[1] + n) * grime), Math.max(0, (col[2] + n) * grime)]; }, 0, 0, 0);
   g.position.set(-W * s / 2, 0, 0); const grp = new THREE.Group(); grp.add(g); grp.userData.size = new THREE.Vector3(W * s, H * s, depth * s); return grp; }
-// ceiling-hung corridor sign: two rods, a double-sided dark plate with white letters
-function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n, text = tx || M.looks[li];
-  const lines = text.split('|').slice(0, 2), pw = 22, ph = lines.length > 1 ? 7 : 5;
-  const tex = signTex('hs' + text, 352, ph * 16, seed, cond, (c, w, h) => { c.fillStyle = '#34322e'; c.fillRect(0, 0, w, h); c.strokeStyle = '#cfcac0'; c.lineWidth = 2; c.strokeRect(5, 5, w - 10, h - 10); c.fillStyle = '#e8e4da'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    lines.forEach((l0, i) => { let t = l0.trim(), L = 0, Rr = 0; if (t.startsWith('<')) { L = 1; t = t.slice(1).trim(); } if (t.endsWith('>')) { Rr = 1; t = t.slice(0, -1).trim(); } const y = lines.length > 1 ? h * (.3 + i * .42) : h / 2, sz = lines.length > 1 ? 30 : 40;
-      fitText(c, t, w - 40 - (L + Rr) * 50, sz); c.fillText(t, w / 2 + (L - Rr) * 24, y + 2); if (L) arrow(c, 34, y, 30, -1); if (Rr) arrow(c, w - 34, y, 30, 1); }); });
-  const drop = 6 + Math.floor(h3(seed, 3, 37) * 6), g = new THREE.Group(), b = [[0, 0, 0, pw - 1, ph - 1, 0, [70, 68, 64]]]; for (const x of [2, pw - 3]) b.push([x, ph, 0, x, ph + drop - 1, 0, [60, 60, 62]], [x - 1, ph + drop, 0, x + 1, ph + drop, 0, [90, 90, 92]]);
-  const m = boxModel(pw, ph + drop + 1, 1, b, seed, { rust: .3, cond }); g.add(m);
-  for (const sd of [1, -1]) { const f = new THREE.Mesh(new THREE.PlaneGeometry(pw / 16, ph / 16), new THREE.MeshStandardMaterial({ map: tex, roughness: .7 })); f.position.set(0, ph / 32, sd * (1 / 32 + .003)); if (sd < 0) f.rotation.y = Math.PI; g.add(f); }
-  const tilt = cond >= 3 && h3(seed, 9, 37) < .5; g.children.forEach(q => q.position.y -= (ph + drop + 1) / 16); if (tilt) { g.rotation.z = .18; } const outer = new THREE.Group(); outer.add(g); return outer; }
+// ceiling-hung corridor sign: a thin double-sided aluminium panel on two steel cables (signprops.js wayfindSign; the old plate on rods
+// looked wrong to Lucas 2026-12-16). Text rows split by '|', '<' / '>' / '^' arrows, pictograms by keyword.
+function hangSign(type, seed, cond, v, tx) { const M = HOSP_PROPS.hangsign, n = M.looks.length, li = v === undefined || v === null ? Math.floor(h3(seed, 50, 37) * n) : ((v % n) + n) % n; return wayfindSign(tx || M.looks[li], seed, cond); }
 
 // ---- light shafts: soft beams of daylight with drifting dust, slanting in from a window to the floor. Additive, no shadows,
 // they fade out at night and in rain (SHAFT_U.uDay, set by the day cycle). Back face at local z = 0 (the window), beam runs out along +z.

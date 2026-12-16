@@ -4,7 +4,7 @@ import '../game/tasks.js';
 import * as THREE from 'three';
 import * as Wd from '../world.js';
 import { furnModel, HOSP_VARIANTS, hospVariant, HOSP_PROPS } from '../props.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { $, isTouch, rnd, freeOnUpload } from '../core/util.js';
 import { scene } from '../core/render.js';
 import { pxTex } from './scenery.js';
@@ -46,6 +46,23 @@ function furnTpl(f) { const sv = (((f.sd ?? f.idx * 37 + 5) % FVAR) + FVAR) % FV
 const _fb = new THREE.Box3(), _fb2 = new THREE.Box3();
 function liftToFloor(g, m) { g.updateMatrixWorld(true); _fb.makeEmpty(); m.traverse(o => { if (!o.isMesh || !o.geometry || o.userData.noRay) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); _fb2.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld); _fb.union(_fb2); });
   if (!_fb.isEmpty() && _fb.min.y < -.02) m.position.y -= _fb.min.y; }
+// ---- furniture tops that things can stand on (Lucas 2026-12-16: decorations go on desks, tables, cabinets...) ----
+// Wd.SURF has the home pieces (with shelf levels); the hospital pieces use their known work-top height, and flat-topped units
+// (shelving, carts, lockers, counters) their model's top. Half sizes come from the model, so wide desks and counters work.
+const TOP_H = { bedcab: [.9375], otable: [.9375], nstation: [.8125], nscorner: [.8125], optable: [.8125], medcrate: [.6], cardbox: [.5], hospbed: [.75], gurney: [.87], labbench: [.94] };
+const FLAT = new Set(['supplyshelf', 'medshelf', 'recdesk', 'pharmcounter', 'medcart', 'crashcart', 'linencart', 'examtable', 'autopsy', 'morguefr', 'wardrobe', 'mlocker', 'fridge', 'vending', 'drugcab', 'chartrack', 'cot', 'locker', 'counter', 'tv']);
+const SURF_C = new Map(), _sb = new THREE.Box3(), _sb2 = new THREE.Box3(), _sinv = new THREE.Matrix4(), _sm = new THREE.Matrix4();
+function localBox(f) { const bb = new THREE.Box3(); if (!f.g) return bb; f.g.updateMatrixWorld(true); _sinv.copy(f.g.matrixWorld).invert();
+  f.g.traverse(o => { if (!o.isMesh || !o.geometry || o.userData.noRay) return; if (!o.geometry.boundingBox) { if (!o.geometry.attributes.position?.array) return; o.geometry.computeBoundingBox(); } _sb2.copy(o.geometry.boundingBox).applyMatrix4(_sm.multiplyMatrices(_sinv, o.matrixWorld)); bb.union(_sb2); }); return bb; }
+export function surfOf(f) { if (!f || f.tilt || f.gone) return null; const S = Wd.SURF[f.type]; if (S && !TOP_H[f.type]) return S; if (!TOP_H[f.type] && !FLAT.has(f.type)) return null;
+  const k = f.type + '|' + (f.v ?? ''); if (SURF_C.has(k)) return SURF_C.get(k); const bb = localBox(f); if (bb.isEmpty()) return null;
+  const r = { h: TOP_H[f.type] || [Math.round(bb.max.y * 32) / 32], w: Math.max(.2, Math.max(-bb.min.x, bb.max.x) - .03), d: Math.max(.15, Math.max(-bb.min.z, bb.max.z) - .03) }; SURF_C.set(k, r); return r; }
+// the furniture top the aim lands on first: { t, x, y, z, on } (shelf levels count); null when the ray meets no top within maxT
+export function surfHit(eye, dir, maxT = 3.2, skip = null) { let best = null; if (dir.y >= 0) return null;
+  for (const f of Wd.furniture) { if (f === skip || f.gone || !f.g || Math.abs(f.x - eye.x) > maxT + 1.5 || Math.abs(f.z - eye.z) > maxT + 1.5 || Math.abs(f.y - eye.y) > 3) continue; const S = surfOf(f); if (!S) continue;
+    for (const h of S.h) { const py = f.y + h; if (eye.y <= py + .05) continue; const t = (py - eye.y) / dir.y; if (t > maxT || (best && t >= best.t)) continue; const px = eye.x + dir.x * t, pz = eye.z + dir.z * t;
+      const c = Math.cos(f.ry), sn = Math.sin(f.ry), lx = (px - f.x) * c - (pz - f.z) * sn, lz = (px - f.x) * sn + (pz - f.z) * c; if (Math.abs(lx) > S.w || Math.abs(lz) > S.d) continue; best = { t, x: px, y: py, z: pz, on: f }; } }
+  return best; }
 function furnVisual(f) { if (f.g) { scene.remove(f.g); disposeOwn(f.g); } const m = furnTpl(f); const g = new THREE.Group(); g.add(m);
   if (f.tilt) { m.rotation.x = -Math.PI / 2; m.position.set(0, .3, -.45); } liftToFloor(g, m); g.position.set(f.x, f.y, f.z); g.rotation.y = f.ry; scene.add(g); f.g = g; if (!f.tilt) addContact(g, f.x, f.y, f.z); }
 export const fKey = f => 'f:' + Wd.idOf(f, 'furn'); // a furniture container's key in CONT (Phase A4: by id, was by list position)
@@ -65,7 +82,7 @@ const repairCost = f => { const c = f.cond ?? 2; return { k: MATK[matOf(f)], n: 
 function giveSalvage(f, careful) { const mt = matOf(f), n = salvage(f, careful); give(MATK[mt], n, true); if (mt === 'fabric' && careful) give(B.planks, 1, true); if (careful && (f.type === 'wardrobe' || f.type === 'armchair' || f.type === 'couch')) give('cloth', 2, true);
   (CONT.get(fKey(f))?.items || []).forEach(it => isAmmo(it.k) ? addAmmo(it.k, it.n) : give(it.k, it.n, true)); CONT.delete(fKey(f)); return n; }
 function clearFurnCells(f) { f.cells.forEach(([x, y, z]) => { furnMap.delete(x + ',' + y + ',' + z); if (get(x, y, z) === B.furn) setBlock(x, y, z, 0); }); }
-function breakFurn(f, careful) { scene.remove(f.g); clearFurnCells(f); f.gone = true; const n = giveSalvage(f, careful); const mk = MATK[matOf(f)];
+function breakFurn(f, careful) { if (hooks.furnBroken) hooks.furnBroken(f, careful); scene.remove(f.g); clearFurnCells(f); f.gone = true; const n = giveSalvage(f, careful); const mk = MATK[matOf(f)];
   if (careful) toast(`Dismantled the ${f.name.toLowerCase()}: +${n} ${itemLabel(mk)}`); else { toast(`Smashed the ${f.name.toLowerCase()}: +${n} ${itemLabel(mk)}`); for (const z of zombies) if (!z.dead && z.pos.distanceTo(P.pos) < 18) { z.state = 'chase'; z.alert = 6; } } }
 const DIS_TOOLS = { wood: ['hammer', 'crowbar', 'hatchet', 'fireaxe'], metal: ['wrench', 'crowbar'], ceramic: ['hammer', 'crowbar'], fabric: ['knife', 'machete', 'hatchet'] }, REP_TOOLS = { wood: ['hammer'], metal: ['wrench'], ceramic: [], fabric: ['sewkit'] };
 const hasTool = f => haveAny(DIS_TOOLS[matOf(f)]);

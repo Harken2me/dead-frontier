@@ -597,7 +597,10 @@ const crate = (x, y, z) => { set(x, y, z, B.crate); loot.add(lootKey(x, y, z)); 
 export function resetWorld() { decorGone.clear(); clearBlocks(); crack.fill(-1); ovl.fill(-1); dec.fill(-1); loot.clear(); wear.clear(); bst.clear(); signs.length = cars.length = poles.length = doors.length = decor.length = furniture.length = letters.length = witems.length = markers.length = 0; byId.clear(); decorRev++; }
 export let decorRev = 0; export const bumpDecor = () => { decorRev++; };
 // objects players removed for good (logs cut up): their keys, so a regenerated column or a reload leaves them out (saved with the trees)
-export const decorGone = new Set(); export const decorKey = o => o.type + '|' + Math.round(o.x * 4) + '|' + Math.round(o.z * 4); // changes whenever objects are added to or dropped from the decor list in bulk
+export const decorGone = new Set(); export const decorKey = o => o.type + '|' + Math.round(o.x * 4) + '|' + Math.round(o.z * 4);
+// a broken decoration (hit until it breaks): its key carries the height too, so the same prop on the floor above stays (saved in decorGone like cut logs)
+export const decorKeyY = o => 'b|' + o.type + '|' + Math.round(o.x * 4) + '|' + Math.round(o.y * 4) + '|' + Math.round(o.z * 4);
+export const isDecorGone = o => decorGone.has(decorKey(o)) || decorGone.has(decorKeyY(o)); // changes whenever objects are added to or dropped from the decor list in bulk
 export function generateFlat(top = 'grass') {
   resetWorld();
   const t = B[top] ?? B.grass, st = Math.max(1, GY - 4);

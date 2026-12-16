@@ -25,7 +25,8 @@ import { markDirty, scene } from '../core/render.js';
 import { decorVisual, removeDecorVisual, DECAL_KINDS, decalPreview, LIGHT_MODES, LIGHT_TINTS, LIGHT_SIZES, BLOOD_SET, BLOOD_AGES } from '../world/decor.js';
 import { REMAINS_KINDS, REMAINS_OUTFITS, POSES, POSE_SURF, remainsModel, boneModel } from '../world/remains.js';
 import { LIGHT_KINDS, doorModel, HOSP_DOORS, HOSP_PROPS, smallProp, lightModel, READABLE, LETTER_STYLES, lettersModel, SHAFT_TONES } from '../props.js';
-import { furnAt, openActions } from '../world/furniture.js';
+import { furnAt, openActions, surfHit } from '../world/furniture.js';
+import { doorFaceHit } from '../world/doors.js';
 import { makeZombie, zombies } from '../game/zombies.js';
 import { doorMap, dKey, doorVisual, doorAt } from '../world/doors.js';
 import { setBlock } from '../game/interact.js';
@@ -252,13 +253,16 @@ function brushCells(t) { const n = state.stWear.size, r = (n - 1) / 2, out = [];
 function paintWear(v) { const t = state.target; if (!t) return false; for (const c of brushCells(t)) { if (v === undefined) Wd.setWear(c.x, c.y, c.z, -1); else Wd.setWear(c.x, c.y, c.z, v); markDirty(c.x, c.z); } return true; }
 let wearCD = 0, lastWearKey = '';
 // where a decal would go for the current aim: on the face of the block hit, oriented to it
-function decalSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null;
+// a door leaf in front of the aim (open or shut): the prop goes onto the leaf itself and moves with it (doors.js)
+function doorSpot() { const dh = doorFaceHit(eyeV, dirV, 9); if (!dh) return null; const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant && id !== B.doorC && id !== B.doorO); if (h && h.dist < dh.dist - .01) return null; return dh; }
+function decalSpot() { aim(); { const D = state.stDecal, dh = doorSpot(); if (dh) return { x: dh.x, y: dh.y, z: dh.z, ry: dh.ry, rz: D.rot * Math.PI / 180, onDoor: 1, pv: dh.pv }; }
+  const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant && id !== B.doorC && id !== B.doorO); if (!h) return null;
   const p = eyeV.clone().addScaledVector(dirV, h.dist), D = state.stDecal, rot = D.rot * Math.PI / 180;
   if (h.ny === 1) return { x: p.x, y: h.y + 1 + .012, z: p.z, ry: P.yaw + Math.PI + rot, floor: true };
   if (h.ny === -1) return { x: p.x, y: h.y - .012, z: p.z, ry: P.yaw + Math.PI + rot, ceil: true };
   const off = .015; return { x: p.x + h.nx * off, y: p.y, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz), rz: rot }; }
 function placeDecal() { const sp = decalSpot(); if (!sp) { toast('Aim at a floor, wall or ceiling'); return; } const D = state.stDecal;
-  const o = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp, sd: (Math.random() * 1e6) | 0 }; if (BLOOD_SET[D.kind]) o.age = D.age ?? 1; if (!o.floor) delete o.floor; if (!o.ceil) delete o.ceil; if (!o.rz) delete o.rz;
+  const o = { type: 'decal', kind: D.kind, w: D.w, h: D.h, ...sp, sd: (Math.random() * 1e6) | 0 }; delete o.pv; if (o.onDoor) { const k = Math.min(1, .9 / o.w, 1.9 / o.h); o.w *= k; o.h *= k; } // shrunk to fit the leaf if (BLOOD_SET[D.kind]) o.age = D.age ?? 1; if (!o.floor) delete o.floor; if (!o.ceil) delete o.ceil; if (!o.rz) delete o.rz;
   Wd.decor.push(o); decorVisual(o); sfx.place(); }
 function removeDecal() { const sp = decalSpot(); if (!sp) return; let best = null, bd = .9;
   for (const o of Wd.decor) if (o.type === 'decal') { const d = Math.hypot(o.x - sp.x, o.y - sp.y, o.z - sp.z); if (d < bd) { bd = d; best = o; } }
@@ -267,9 +271,9 @@ function removeDecal() { const sp = decalSpot(); if (!sp) return; let best = nul
 let pv = null, pvSig = '';
 function updatePreview() { const k = cur()?.k, on = state.studio && state.playing && k === 'st_decal' && !P.carry; const sp = on ? decalSpot() : null;
   if (!sp) { if (pv) pv.g.visible = false; return; } const D = state.stDecal, sig = [D.kind, D.w, D.h, D.age, sp.floor ? 'f' : sp.ceil ? 'c' : 'w'].join();
-  if (sig !== pvSig || !pv) { if (pv) removeDecorVisual(pv); pv = { type: 'decal', kind: D.kind, w: D.w, h: D.h, age: D.age, ...sp }; decorVisual(pv); pvSig = sig;
+  const q = sp.pv || sp; if (sig !== pvSig || !pv) { if (pv) removeDecorVisual(pv); pv = { type: 'decal', kind: D.kind, w: D.w, h: D.h, age: D.age, ...sp }; delete pv.onDoor; delete pv.pv; decorVisual(pv); pvSig = sig;
     pv.g.traverse(m => { if (m.material) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = .55; } }); }
-  pv.g.visible = true; pv.g.position.set(sp.x, sp.y, sp.z); pv.g.rotation.y = sp.ry; if (!sp.floor && !sp.ceil) pv.g.rotation.z = sp.rz || 0; }
+  pv.g.visible = true; pv.g.position.set(q.x, q.y, q.z); pv.g.rotation.y = q.ry; if (!sp.floor && !sp.ceil) pv.g.rotation.z = sp.rz || 0; }
 // lights: ceiling fixtures snap to a half-metre grid and turn in 90 degree steps; wall units face out of the wall; work lights stand on the floor
 function lightSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null;
   const p = eyeV.clone().addScaledVector(dirV, h.dist), L = state.stLight, K = LIGHT_KINDS[L.kind], sn = v => Math.round(v * 2) / 2, turn = Math.round(P.yaw / (Math.PI / 2)) * Math.PI / 2 + L.rot * Math.PI / 180;
@@ -476,11 +480,14 @@ const SEAT_FACE = { wheelchair: 0 }, SEAT_H = { vchair: .56, ochair: .56, wheelc
 const propIcons = new Map();
 function propIcon(t, o) { const key = o ? t + JSON.stringify(o) : t; if (!propIcons.has(key)) { let u = ''; try { const m = t === 'mtree' || t.startsWith('mt_') ? treeVisual({ type: t, x: 0, y: 0, z: 0, ry: 0, v: o && o.v || 0 }).levels[2].object.clone() : t === 'remains' ? remainsModel({ pose: 'back', ...o }, 11) : BONES[t] ? boneModel(t, 11) : smallProp(t, 11, 1); m.userData.size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3()); u = renderIcon(m, 64).toDataURL(); } catch (_) {} propIcons.set(key, u); } return propIcons.get(key); }
 const META = t => HOSP_PROPS[t] || (t === 'letter' ? { name: 'Readable note', mount: 'surface' } : t === 'remains' ? { name: REMAINS_KINDS[state.stRemains.kind], mount: POSE_SURF[state.stRemains.pose] ? 'surface' : 'floor' } : BONES[t] ? { name: BONES[t], mount: 'surface' } : { name: t, mount: 'floor' });
-function propSpot() { aim(); const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = curMeta(), rot = state.stProp.rot * Math.PI / 180;
+function propSpot() { aim(); { const M0 = curMeta(); if (M0.mount === 'wall' && !M0.toFloor && state.stProp.type !== 'letters') { const dh = doorSpot(); if (dh) return { x: dh.x, y: Math.round(dh.y * 16) / 16, z: dh.z, ry: dh.ry, onDoor: 1, pv: dh.pv }; } } // signs and graffiti on a door leaf
+  const h = Wd.raycast(eyeV, dirV, 9, id => id !== 0 && id !== B.collide && !DEF[id].plant && id !== B.doorC && id !== B.doorO); if (!h) return null; const p = eyeV.clone().addScaledVector(dirV, h.dist), M = curMeta(), rot = state.stProp.rot * Math.PI / 180;
   if (M.mount === 'ceil') { if (h.ny !== -1) return null; return { x: p.x, y: h.y - propBox().top, z: p.z, ry: Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot }; }
   if (M.mount === 'wall' && M.toFloor) { if (h.ny) return null; const cx = Math.floor(p.x + h.nx * .5), cz = Math.floor(p.z + h.nz * .5); let fy = Math.floor(p.y); while (fy > 1 && !(DEF[Wd.get(cx, fy - 1, cz)]?.solid)) fy--; // sits on the floor below the window
     return { x: p.x + h.nx * .004, y: fy, z: p.z + h.nz * .004, ry: Math.atan2(h.nx, h.nz) }; }
   if (M.mount === 'wall') { if (h.ny) return null; const off = M.back0 ? .004 : M.d ? M.d / 32 + .004 : propBox().back + .004; return { x: p.x + h.nx * off, y: Math.round(p.y * 16) / 16, z: p.z + h.nz * off, ry: Math.atan2(h.nx, h.nz) }; }
+  const turnTo = Math.round((P.yaw + Math.PI) / (Math.PI / 12)) * (Math.PI / 12) + rot, onTop = M.mount === 'surface' || (M.mount !== 'wall' && M.mount !== 'ceil' && !M.solid && state.stProp.type !== 'remains');
+  if (onTop && !(state.stProp.type === 'remains' && POSE_SURF[state.stRemains.pose])) { const s = surfHit(eyeV, dirV, h.dist + 1.8); if (s && s.t <= h.dist + 1.75) return { x: s.x, y: s.y, z: s.z, ry: turnTo }; } // desk, table, cabinet and shelf tops (their real height)
   if (h.ny !== 1) return null; let y = h.y + 1;
   if (h.id === B.furn) { if (M.mount !== 'surface') return null; const f = furnAt(h.x, h.y, h.z);
     const surf = state.stProp.type === 'remains' && POSE_SURF[state.stRemains.pose]; if (f && surf) { // sit in the chair or lie in the bed, lined up with it
@@ -491,10 +498,10 @@ let ppv = null, ppvSig = '';
 function updatePropPreview() { const on = state.studio && state.playing && cur()?.k === 'st_prop' && !P.carry, sp = on ? propSpot() : null;
   if (!sp) { if (ppv) ppv.g.visible = false; return; } const t = state.stProp.type, R2 = state.stRemains, sig = t === 'remains' ? [t, R2.kind, R2.outfit, R2.pose].join() : t === 'letters' ? [t, state.stLetters.text, state.stLetters.lh, state.stLetters.style].join() : t + (gameCk() || '');
   if (!ppv || ppvSig !== sig) { if (ppv) removeDecorVisual(ppv); ppv = { type: t, ...structuredClone(curMeta().ex || {}), ...(t === 'letters' ? { text: state.stLetters.text, lh: state.stLetters.lh, style: state.stLetters.style } : {}), x: sp.x, y: sp.y, z: sp.z, ry: sp.ry, sd: 11, cond: 1 }; if (t === 'remains') Object.assign(ppv, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); decorVisual(ppv); ppvSig = sig; ppv.g.traverse(m => { if (m.material) { m.material = (Array.isArray(m.material) ? m.material : [m.material]).map(q => { q = q.clone(); q.transparent = true; q.opacity = .5; return q; }); if (m.material.length === 1) m.material = m.material[0]; } m.castShadow = false; }); }
-  ppv.g.visible = true; ppv.g.position.set(sp.x, sp.y, sp.z); ppv.g.rotation.y = sp.ry; }
+  const q = sp.pv || sp; ppv.g.visible = true; ppv.g.position.set(q.x, q.y, q.z); ppv.g.rotation.y = q.ry; }
 function placeProp() { const sp = propSpot(), t = state.stProp.type, M = curMeta(); if (!sp) { toast(`Aim at ${M.mount === 'wall' ? 'a wall' : M.mount === 'ceil' ? 'a ceiling' : M.mount === 'surface' ? 'a floor or a table top' : 'the floor'} for the ${M.name.toLowerCase()}`); return; }
-  const o = { type: t, ...structuredClone(M.ex || {}), ...sp, sd: (Math.random() * 1e6) | 0, cond: HOSP_PROPS[t] ? newCond() : 2 }; if (t === 'letters') { const L = state.stLetters, a = prompt('Lettering (| starts a new line, + at the start adds a red cross)', L.text); if (a === null) return; L.text = a.slice(0, 80) || L.text; Object.assign(o, { text: L.text, lh: L.lh, style: L.style }); delete o.v; }
-  if (t === 'tag') { const a = prompt('What does the graffiti say?', o.text); if (a === null) return; o.text = a.slice(0, 40) || o.text; o.w = Math.max(1.2, Math.min(8, o.text.length * .33)); } if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
+  const o = { type: t, ...structuredClone(M.ex || {}), ...sp, sd: (Math.random() * 1e6) | 0, cond: HOSP_PROPS[t] ? newCond() : 2 }; delete o.pv; if (t === 'letters') { const L = state.stLetters, a = prompt('Lettering (| starts a new line, + at the start adds a red cross)', L.text); if (a === null) return; L.text = a.slice(0, 80) || L.text; Object.assign(o, { text: L.text, lh: L.lh, style: L.style }); delete o.v; }
+  if (t === 'tag') { const a = prompt('What does the graffiti say?', o.text); if (a === null) return; o.text = a.slice(0, 40) || o.text; o.w = Math.max(1.2, Math.min(8, o.text.length * .33)); if (o.onDoor) { const k = Math.min(1, .9 / o.w, 1.9 / (o.h || 1)); o.w *= k; o.h = (o.h || 1) * k; } } if (t === 'remains') { const R2 = state.stRemains; Object.assign(o, { kind: R2.kind, outfit: R2.outfit, pose: R2.pose }); } if (READABLE(t)) { const d = state.stProp.doc?.model === t ? state.stProp.doc : null; const title = prompt('Title', d?.title || 'Note'); if (title === null) return; const text = prompt('What does it say?', d?.text || '') ?? ''; Wd.letters.push({ x: o.x, y: o.y, z: o.z, title: title.slice(0, 80), text: text.slice(0, 2000) }); }
   Wd.decor.push(o); decorVisual(o); setSolid(o); sfx.place(); }
 // big machines (HOSP_PROPS solid) fill the cells they stand in with invisible collider blocks, like parked cars, so you can't walk through a CT scanner.
 // A cell counts when the machine covers at least 30 cm of it both ways. The cells are kept on the prop (o.cc) and cleared when it is removed or turned.
