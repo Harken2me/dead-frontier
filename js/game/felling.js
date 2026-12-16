@@ -235,7 +235,7 @@ function lookLog(eye, dir) { let best = null, bd = 1e9; const v = new THREE.Vect
   for (const o of Wd.decor) { if (!isLog(o)) continue; const A = logAxis(o); if (Math.hypot(o.x - eye.x, o.z - eye.z) > A.L + 4) continue;
     for (let t = 0; t <= A.L; t += .5) { v.set(A.a[0] + A.d[0] * t - eye.x, A.y - eye.y, A.a[1] + A.d[1] * t - eye.z); const d = v.length(); if (d > 3.2) continue; if (v.normalize().dot(dir) > .82 && d < bd) { bd = d; best = o; } } }
   return best; }
-function dropGone() { let gone = 0; for (let q = Wd.decor.length - 1; q >= 0; q--) { const o = Wd.decor[q]; if (!Wd.decorGone.has(Wd.decorKey(o))) continue; removeDecorVisual(o); if (o._own) { o._own.G.wood.dispose(); o._own.G.leaf.dispose(); o._own = null; } Wd.decor.splice(q, 1); gone++; } if (gone) Wd.bumpDecor(); }
+export function dropGone() { let gone = 0; for (let q = Wd.decor.length - 1; q >= 0; q--) { const o = Wd.decor[q]; if (!Wd.isDecorGone(o)) continue; removeDecorVisual(o); if (o._own) { o._own.G.wood.dispose(); o._own.G.leaf.dispose(); o._own = null; } Wd.decor.splice(q, 1); gone++; } if (gone) Wd.bumpDecor(); }
 function cutUpLog(o) { Wd.decorGone.add(Wd.decorKey(o)); dropGone(); if (hooks.treeNet) hooks.treeNet({ k: 'gone', key: Wd.decorKey(o) }); }
 const _tp = hooks.treePrompt, _tu = hooks.treeUse;
 hooks.treePrompt = (eye, dir) => { const t = _tp(eye, dir); if (t) return t; const o = lookLog(eye, dir); if (!o) return ''; const what = o.type === 'fallenlog' ? 'the log' : 'the fallen tree';

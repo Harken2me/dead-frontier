@@ -9,7 +9,7 @@ import { RSIGN_KINDS, WRECK_KINDS } from './roadprops.js';
 import { rnd, freeOnUpload } from '../core/util.js';
 import { remainsModel, boneModel } from './remains.js';
 import { treeVisual } from './treemodel.js';
-import { state } from '../core/state.js';
+import { state, hooks } from '../core/state.js';
 import { scene, camera } from '../core/render.js';
 import { boxM, paintMat, pxTex, signEdge, speck } from './scenery.js';
 import { addBeam, setBeam, updateAtmos, emitSparks, SWAY_SET, addContact, mistVisual, addScreen } from './atmos.js';
@@ -262,8 +262,8 @@ function decorVisual(o) { { if (o.g) removeDecorVisual(o); const sd = o.sd ?? ((
   else m = { awning: () => awningModel(o.len, o.a, o.b, sd), ac: () => acUnit(sd), roof: () => roofUnit(sd), pipe: () => drainPipe(o.h, sd), bag: () => trashBag(sd), tyre: () => tyre(sd), pallet: () => pallet(sd), barrel: () => barrel(sd) }[o.type]();
   if (SWAY_SET.has(o.type) && m.isMesh) { const g = new THREE.Group(); g.add(m); m = g; }
   if (o.hang > 0 && !m.isMesh) { for (const sx of [-.62, .62]) { const rod = new THREE.Mesh(ROD_G, ROD_M); rod.scale.y = o.hang; rod.position.set(sx, .5 + o.hang / 2, .03); m.add(rod); } } // a sign hung from the ceiling on two rods
-  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type) && o.type !== 'mtree' && !o.type.startsWith('mt_')) addContact(m, o.x, o.y, o.z); } }
-function removeDecorVisual(o) { if (!o.g) return; scene.remove(o.g); if (o.g.userData.tree) { const keep = o._own && o._own.G; o.g.traverse(m => { if (m.geometry && m.geometry.userData.own && (!keep || (m.geometry !== keep.wood && m.geometry !== keep.leaf))) m.geometry.dispose(); }); for (const G of o.g.userData.shared || []) G.users--; o.g.userData.shared = []; } /* the current own slab stays for the redraw */ if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
+  m.position.set(o.x, o.y, o.z); m.rotation.y = o.ry; if (isGore(o) && (state.gore ?? 3) === 0) m.visible = false; scene.add(m); o.g = m; if (o.onDoor && hooks.doorDecor) { hooks.doorDecor(o); return; } if (o.type === 'deadscreen') addScreen(o, m); if (!NO_CT.has(o.type) && !SWAY_SET.has(o.type) && o.type !== 'mtree' && !o.type.startsWith('mt_')) addContact(m, o.x, o.y, o.z); } }
+function removeDecorVisual(o) { if (!o.g) return; if (o.onDoor && hooks.doorDecorOff) hooks.doorDecorOff(o); if (o.g.parent) o.g.parent.remove(o.g); if (o.g.userData.tree) { const keep = o._own && o._own.G; o.g.traverse(m => { if (m.geometry && m.geometry.userData.own && (!keep || (m.geometry !== keep.wood && m.geometry !== keep.leaf))) m.geometry.dispose(); }); for (const G of o.g.userData.shared || []) G.users--; o.g.userData.shared = []; } /* the current own slab stays for the redraw */ if (o.g.userData.pud) scene.remove(o.g.userData.pud); if (o.type === 'light') { const i = LIT.indexOf(o); if (i >= 0) LIT.splice(i, 1); } if (o.type === 'bed') { const i = furn.findIndex(f => f.m === o.g); if (i >= 0) furn.splice(i, 1); } o.g = null; }
 function buildPoles() { const wood = paintMat([84, 62, 42], 0), wireM = new THREE.LineBasicMaterial({ color: 0x15110e });
   const tops = Wd.poles; for (const [x, y, z] of tops) { const g = new THREE.Group(); boxM(2.6, .18, .18, wood, 0, 0, 0, g); g.position.set(x, y, z); scene.add(g); }
   for (let i = 0; i < tops.length - 1; i++) for (const off of [-1.1, 0, 1.1]) { const a = tops[i], b = tops[i + 1], pts = [];

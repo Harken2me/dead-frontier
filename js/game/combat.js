@@ -16,6 +16,7 @@ import { addXP, stats } from './survival.js';
 import { STR, drawBars, magOf, toast } from '../ui/hud.js';
 import { sfx } from '../core/audio.js';
 import { aim, breakBlock, dirV, eyeV, setBlock } from './interact.js';
+import { lookDecor, decorHard, breakDecor } from './decorbreak.js';
 import { animals, hurtAnimal, rayAnimal, sv } from './creatures.js';
 import { reload } from '../ui/input.js';
 const { B, DEF, get, solid, isPlant } = Wd;
@@ -76,6 +77,8 @@ function fire(k, G) { if (G.flame && magOf(k) > 0) { P.mags[k]--; state.atkCD = 
     else if (hb) { const p = eyeV.clone().addScaledVector(sv, hb.dist); burst(p, blockColor(hb.id), G.pel ? 2 : 5, 2); if (hb.id === B.glass || hb.id === B.window || hb.id === B.windowLit) { setBlock(hb.x, hb.y, hb.z, 0); burst(p, 0x9ab0b8, 8); } } }
   if (G.bow && P.am[G.am] > 0 && !P.mags[k]) { P.am[G.am]--; P.mags[k] = 1; state.atkCD = G.rt + G.rl; }
   drawBars(); }
+// a plain solid cube: a prop can't be inside it, so it must be in front of the hit face; partitions, doors, furniture and shaped blocks are thinner than their cell
+const fullCube = id => { const d = DEF[id]; return !!d && d.solid && !d.shape && !d.conn && id !== B.furn && id !== B.doorC && id !== B.doorO && id !== B.bed; };
 function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) placeCarry(); return; } const s = cur(), k = s?.k; if (hooks.toolAttack && hooks.toolAttack(k, pressed, dt)) return;
   const G = GUNS[k]; if (G) { const held = state.mouseL || state.holdAtk; if (G.spin) { spinT = held && magOf(k) > 0 ? Math.min(1, spinT + dt * 1.5) : Math.max(0, spinT - dt * .8); if (held && spinT < .6) { if (rnd() < dt * 8) sfx.click(); return; } } if ((pressed || (G.auto && held)) && state.atkCD <= 0) fire(k, G); if (G.flame && !held) flameOn = false; return; }
   if (!state.mouseL && !state.holdAtk) { state.breakT = 0; return; }
@@ -85,6 +88,9 @@ function attack(dt, pressed) { if (task) return; if (P.carry) { if (pressed) pla
   if (ha && (!state.target || ha.t < state.target.dist) && (!hz || ha.t < hz.t)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtAnimal(ha.a, Math.round(STR() * M.dmg), dirV); } state.breakT = 0; return; }
   if (hz && (!state.target || hz.t < state.target.dist)) { if (state.atkCD <= 0) { state.atkCD = M.cd; state.swing = 1; sfx.chop(); hurtZombie(hz.z, Math.round(STR() * M.dmg), dirV, hz.part, M.sh); } state.breakT = 0; return; }
   if (hooks.treeHit && hooks.treeHit(k, dt, pressed, eyeV, dirV)) { state.breakT = 0; return; } /* master trees: chop or saw (felling.js) */
+  { const hd = lookDecor(eyeV, dirV, 2.6); if (hd && (!state.target || hd.t < state.target.dist + (fullCube(state.target.id) ? .02 : 1.75))) { /* a prop in front of the block: break the prop (decorbreak.js) */
+    const key = 'd:' + Wd.decorKeyY(hd.o); if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; } state.breakT += dt / (state.studio ? .12 : Math.max(.05, decorHard(hd.o) * M.other));
+    if (state.swing <= 0) { state.swing = 1; sfx.chop(); } if (state.breakT >= 1) { breakDecor(hd.o); state.breakT = 0; state.breakKey = ''; } return; } }
   if (!state.target) { state.breakT = 0; return; } const id = state.target.id, d = DEF[id]; if (d.hard >= 999) { state.breakT = 0; return; }
   const key = state.target.x + ',' + state.target.y + ',' + state.target.z; if (key !== state.breakKey) { state.breakKey = key; state.breakT = 0; state.rootMsg = hooks.rootBlock ? hooks.rootBlock(state.target.x, state.target.y, state.target.z) : ''; }
   if (state.rootMsg) { state.breakT = 0; if (pressed || !state.rootT || performance.now() - state.rootT > 2500) { state.rootT = performance.now(); toast(state.rootMsg); } return; } /* tree roots hold this ground (felling.js) */
