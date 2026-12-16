@@ -12,7 +12,7 @@ ok('bootMs', Date.now() - t0); await wait(3000);
 ok('stamp', await ev(async () => { const W = __wd.Wd, R2 = await import('/js/data/registry.js'), H = await import('/js/world/hospital.js'), T = await import('/js/world/template.js'); const t = H.buildHospital();
   const v = T.validate(t, R2.known()); const known = R2.known(); const decorTypes = [...new Set(t.decor.map(d => d.type))];
   const DK = (await import('/js/world/decor.js')).DECAL_KINDS, decals = [...new Set(t.decor.filter(d => d.type === 'decal').map(d => d.kind))].filter(k => !(DK.includes ? DK.includes(k) : DK[k]));
-  return { warnings: __rgh.warnings.slice(0, 30), valid: v.ok, errs: v.errs.slice(0, 10), warn: v.warn.slice(0, 10), blocks: t.palette.length, doors: t.doors.length, furniture: t.furniture.length, decor: t.decor.length, letters: t.letters.length, markers: t.markers.map(m => m.id),
+  return { wardCheck: (H.buildHospital.wardCheck || ['no check']).slice(0, 20), warnings: __rgh.warnings.slice(0, 30), valid: v.ok, errs: v.errs.slice(0, 10), warn: v.warn.slice(0, 10), blocks: t.palette.length, doors: t.doors.length, furniture: t.furniture.length, decor: t.decor.length, letters: t.letters.length, markers: t.markers.map(m => m.id),
     noVisual: [...new Set(W.decor.filter(o => !o.g || !o.g.children || (o.g.children.length === 0 && !o.g.isMesh)).map(o => o.type + (o.kind ? ':' + o.kind : '')))].slice(0, 40), badDecals: decals, world: { furn: W.furniture.length, doors: W.doors.length, decor: W.decor.length, nblocks: W.DEF.length }, off: [__rgh.ox, __rgh.oy, __rgh.oz] }; }));
 ok('spawn', await ev(() => [__dbg.P.pos.x, __dbg.P.pos.y, __dbg.P.pos.z].map(v => +v.toFixed(1))));
 const O = R.stamp.off, G = 9; // local -> world
@@ -26,8 +26,8 @@ if (!process.env.QUICK) {
   await shot('brick', 40, 12, 72, 66, 16, 82, 10 * 60);
   await shot('roof', 128, 32, 104, 160, 28, 92, 10 * 60);
   await shot('front', 112, 11, 20, 112, 16, 60, 8 * 60);
-  await shot('room214', 165.7, G + 4 + 1.2, 90.5, 165.7 - Math.cos(.2) * 6, G + 5.3, 90.5 - Math.sin(.2) * 6, 6.2 * 60);
-  await shot('room214b', 160.6, G + 4 + 1, 93.4, 166, G + 5, 89.5, 6.2 * 60);
+  await shot('room214', 163.5, G + 4 + 1.4, 88.9, 159.5, G + 5.8, 93.5, 6.2 * 60); // the wake-up view: down the bed to the door
+  await shot('room214b', 160.4, G + 4 + 1.6, 93.4, 165, G + 5, 88.5, 6.2 * 60);
   await shot('ward', 157, G + 4 + 1, 89, 122, G + 5.5, 89, 7 * 60);
   await shot('lobby', 111.5, G + 1, 50, 111.5, G + 3, 66, 9 * 60);
   await shot('fireesc', 178, G + 11, 104, 169, G + 6, 94, 6.2 * 60);
